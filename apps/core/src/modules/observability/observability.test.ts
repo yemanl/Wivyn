@@ -445,3 +445,30 @@ test('summary aggregation and protocol contract validate cleanly and emit Swift-
     assert.ok(z.toJSONSchema(method.output, { unrepresentable: 'any', io: 'output' }));
   }
 });
+
+test('inspectEntries includes M9 contextEngineering metrics and diagnostics', () => {
+  const { inspection } = inspectEntries({
+    conversationId: CONV_ID,
+    entries: [makeEntry(1, 'pi.user', [userMsg('Hi')])],
+    contextWindow: 100_000,
+    observedAt: OBSERVED_AT,
+    contextEngineering: {
+      clearedToolResults: 3,
+      spillFilesCount: 2,
+      workingStateReminderCount: 1,
+      hasWorkingStateReminder: true,
+      budgetBand: 'warn',
+    },
+  });
+  const parsed = ContextInspectionSchema.parse(inspection);
+  assert.deepEqual(parsed.contextEngineering, {
+    clearedToolResults: 3,
+    spillFilesCount: 2,
+    workingStateReminderCount: 1,
+    hasWorkingStateReminder: true,
+    budgetBand: 'warn',
+  });
+  const codes = new Set(parsed.diagnostics.map(d => d.code));
+  assert.ok(codes.has('tool_results_cleared'));
+  assert.ok(codes.has('tool_output_spilled'));
+});

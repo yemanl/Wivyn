@@ -1,4 +1,7 @@
-import { MAX_SNIPPET_CHARS, MAX_TEXT_CHARS } from './html.js';
+import { MAX_SNIPPET_CHARS } from './html.js';
+
+/** Upstream Exa `/contents` character request limit (distinct from local recoverable truncation). */
+export const MAX_EXA_UPSTREAM_CHARS = 500_000;
 
 export type WebConfig =
   | { provider: 'brave'; apiKey: string; baseUrl?: string }
@@ -12,6 +15,9 @@ export type ProviderFetchResult = {
   contentType: string;
   content: string;
   truncated: boolean;
+  upstreamTruncated?: boolean | undefined;
+  upstreamTruncationReason?: 'confirmed' | 'suspected' | undefined;
+  upstreamLimitChars?: number | undefined;
   provider: 'exa' | 'tavily';
 };
 
@@ -45,22 +51,45 @@ export async function fetchViaProvider(
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': config.apiKey },
-      body: JSON.stringify({ urls: [target.href], text: { maxCharacters: MAX_TEXT_CHARS } }),
+      body: JSON.stringify({ urls: [target.href], text: { maxCharacters: MAX_EXA_UPSTREAM_CHARS } }),
       signal,
     });
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      results?: { title?: string; url?: string; text?: string }[];
+      results?: {
+        title?: string;
+        url?: string;
+        text?: string;
+        truncated?: boolean;
+        textTruncated?: boolean;
+      }[];
     };
     const item = (body.results ?? []).find(r => typeof r.text === 'string' && r.text.trim().length > 0);
     if (!item?.text) return null;
-    const text = item.text.trim();
+    // Measure raw returned string BEFORE trimming so trailing whitespace never masks upstream truncation.
+    const rawText = item.text;
+    const text = rawText.trim();
+    const confirmedTruncated = item.truncated === true || item.textTruncated === true;
+    const suspectedTruncated = !confirmedTruncated && rawText.length >= MAX_EXA_UPSTREAM_CHARS;
+    const upstreamTruncated = confirmedTruncated || suspectedTruncated;
+    const upstreamTruncationReason: 'confirmed' | 'suspected' | undefined = confirmedTruncated
+      ? 'confirmed'
+      : suspectedTruncated
+        ? 'suspected'
+        : undefined;
     return {
       url: (item.url ?? target.href).trim() || target.href,
       title: (item.title ?? '').trim().slice(0, 240),
       contentType: 'text/markdown',
-      content: text.slice(0, MAX_TEXT_CHARS),
-      truncated: text.length > MAX_TEXT_CHARS,
+      content: text,
+      truncated: upstreamTruncated,
+      ...(upstreamTruncated
+        ? {
+            upstreamTruncated: true,
+            upstreamTruncationReason,
+            upstreamLimitChars: MAX_EXA_UPSTREAM_CHARS,
+          }
+        : {}),
       provider: 'exa',
     };
   }
@@ -75,19 +104,23 @@ export async function fetchViaProvider(
     });
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      results?: { url?: string; title?: string; raw_content?: string }[];
+      results?: { url?: string; title?: string; raw_content?: string; truncated?: boolean }[];
     };
     const item = (body.results ?? []).find(
       r => typeof r.raw_content === 'string' && r.raw_content.trim().length > 0,
     );
     if (!item?.raw_content) return null;
     const text = item.raw_content.trim();
+    const confirmedTruncated = item.truncated === true;
     return {
       url: (item.url ?? target.href).trim() || target.href,
       title: (item.title ?? '').trim().slice(0, 240),
       contentType: 'text/markdown',
-      content: text.slice(0, MAX_TEXT_CHARS),
-      truncated: text.length > MAX_TEXT_CHARS,
+      content: text,
+      truncated: confirmedTruncated,
+      ...(confirmedTruncated
+        ? { upstreamTruncated: true, upstreamTruncationReason: 'confirmed' as const }
+        : {}),
       provider: 'tavily',
     };
   }

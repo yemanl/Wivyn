@@ -225,6 +225,57 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return rows.map(toRecord);
   }
 
+  function listActiveFirstByOwner(
+    ownerConversationId: string,
+    options?: { limit?: number },
+  ): BackgroundTaskRecord[] {
+    const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+    // The history budget must never hide an active or unreported task.
+    const rows = db
+      .prepare(
+        `WITH ranked AS (
+           SELECT rowid AS sequence, *,
+             CASE
+               WHEN status IN ('queued', 'running') THEN 0
+               WHEN status IN ('finished', 'failed') AND reported_at IS NULL THEN 1
+               ELSE 2
+             END AS priority
+           FROM background_tasks WHERE owner_conversation_id = ?
+         )
+         SELECT * FROM ranked ORDER BY priority, created_at DESC, sequence DESC
+         LIMIT MAX(?, (SELECT COUNT(*) FROM ranked WHERE priority < 2))`,
+      )
+      .all(ownerConversationId, limit) as DbRow[];
+    return rows.map(toRecord);
+  }
+
+  function listActiveOrUnreportedByOwner(
+    ownerConversationId: string,
+    options?: { limit?: number },
+  ): { readonly tasks: BackgroundTaskRecord[]; readonly total: number } {
+    const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+    const whereClause = `owner_conversation_id = ?
+      AND (
+        status IN ('queued', 'running')
+        OR (status IN ('finished', 'failed') AND reported_at IS NULL)
+      )`;
+    const countRow = db
+      .prepare(`SELECT COUNT(*) AS count FROM background_tasks WHERE ${whereClause}`)
+      .get(ownerConversationId) as { count: number } | undefined;
+    const total = Number(countRow?.count ?? 0);
+    const rows = db
+      .prepare(
+        `SELECT * FROM background_tasks
+         WHERE ${whereClause}
+         ORDER BY
+           CASE WHEN status IN ('queued', 'running') THEN 0 ELSE 1 END ASC,
+           created_at DESC, rowid DESC
+         LIMIT ?`,
+      )
+      .all(ownerConversationId, limit) as DbRow[];
+    return { tasks: rows.map(toRecord), total };
+  }
+
   function listUnsettled(): BackgroundTaskRecord[] {
     const rows = db
       .prepare(
@@ -400,6 +451,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
     getByReportRequestId,
     insertQueued,
     listByOwner,
+    listActiveFirstByOwner,
+    listActiveOrUnreportedByOwner,
     listTasksForBriefing,
     listUnsettled,
     listUnreported,

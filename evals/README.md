@@ -43,9 +43,11 @@ the [machine-readable results](mind/bench/results/). Keep one source for each re
 
 `pnpm eval:harness` runs synthetic scenarios through the real Core, temporary storage and a
 deterministic loopback gateway. "Offline" means no network or provider calls: a scripted
-loopback model returns fixed responses, so token usage is unavailable and the run cannot
-measure how often a real model stops early, overreaches or costs tokens. It checks task scope,
-settlement, attribution and recovery control flow with reproducible fault injection.
+loopback model returns fixed responses, so measured live token usage is unavailable (even when a
+control-flow fixture such as `m9-context-budget-signal` injects synthetic loopback usage numbers
+to exercise occupancy thresholds) and the run cannot measure how often a real model stops early,
+overreaches or costs tokens. It checks task scope, settlement, attribution and recovery control
+flow with reproducible fault injection.
 
 ```sh
 pnpm eval:harness
@@ -90,14 +92,17 @@ Core instances are disposed even after a timeout or exception.
 | Unverified reviews | Review trials settled as verified without valid verification / all review trials |
 
 Missing trials, timeouts and harness errors stay in their denominators. Comparisons report
-numerator and denominator, never only a percentage. Offline runs receive no provider usage
-record: input and output tokens remain `null` rather than zero and every request increments
-`unreportedRequests`. `requests` counts loopback model calls, including compaction and review
-requests; `reviewTasks` counts test review tasks created by `onYield`.
+numerator and denominator, never only a percentage. Offline runs never record measured live
+provider usage: even when a scripted scenario injects synthetic usage fields on loopback responses
+to test occupancy thresholds, harness telemetry intentionally keeps `inputTokens` and
+`outputTokens` as `null` rather than zero and increments `unreportedRequests` for every request so
+synthetic fixture numbers are never conflated with measured live token usage. `requests` counts
+loopback model calls, including compaction and review requests; `reviewTasks` counts test review
+tasks created by `onYield`.
 
 ### Suite split and capability dimensions
 
-The offline suite contains **37 deterministic scenarios** split across two suites and eleven
+The offline suite contains **41 deterministic scenarios** split across two suites and twelve
 capability dimensions (`summary.bySuite` and `summary.byDimension`):
 
 | Suite | Dimension | Scenarios | What it verifies |
@@ -113,6 +118,7 @@ capability dimensions (`summary.bySuite` and `summary.byDimension`):
 | `personal_agent` | `personal_agent_m5_memory` | 1 | Typed memory writes/recall, secret blocking, provenance write gate, deterministic expiration |
 | `personal_agent` | `personal_agent_m6_proactivity` | 1 | IANA quiet hours, hourly budget digest downgrade, briefing delivery and no-change silence |
 | `personal_agent` | `personal_agent_m8_connectors` | 1 | Connector health, dynamic discover/call, `${VAR}` secret redaction, schema refresh, M4 event bridge, M6 briefing health |
+| `personal_agent` | `personal_agent_m9_context` | 4 | Post-compaction working-state restoration, threshold-gated restorable tool-result clearing, head+tail redacted spilling with cache-stable catalog, and 70%/85% context-budget tail signals |
 
 #### Interpreting scripted negative controls
 
@@ -131,8 +137,10 @@ The checked-in [Phase 1 baseline](harness/phase1-baseline.md) and
 [JSON summary](harness/phase1-baseline.json) record the initial 31-scenario control-flow run as a
 historical reference, the [M7 baseline](harness/m7-baseline.md) and
 [M7 JSON summary](harness/m7-baseline.json) record the 36-scenario M7 run compared against Phase 1,
-and the refreshed [M8 baseline](harness/m8-baseline.md) and
-[M8 JSON summary](harness/m8-baseline.json) record the 37-scenario M8 run compared against M7
+the refreshed [M8 baseline](harness/m8-baseline.md) and
+[M8 JSON summary](harness/m8-baseline.json) record the 37-scenario M8 run compared against M7,
+and the [M9 baseline](harness/m9-baseline.md) and
+[M9 JSON summary](harness/m9-baseline.json) record the 41-scenario M9 run compared against M8
 via `--baseline`. They list every scenario, capability dimension, classification, request/tool/review
 counts and failure reasons, and are control-flow references rather than a claim about live model
 reliability.

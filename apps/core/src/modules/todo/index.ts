@@ -1,12 +1,20 @@
 import type { Context } from '@earendil-works/chord/context';
-import type { ToolExecutionApi } from '@earendil-works/pi-durable';
+import type { ConversationId, ToolExecutionApi } from '@earendil-works/pi-durable';
 import { serve, todo as contract, TODO_LIMITS, TODO_TOOL, type Todo } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
 
+type CommitTx = Parameters<Parameters<ToolExecutionApi['commit']>[0]>[0];
+
 /** What other Modules get from `use('todo')`. */
 export type TodoApi = {
+  /** Replace the task list inside an existing transaction so peer documents (e.g. `PlanDoc`) commit atomically. */
+  writeInTx(tx: CommitTx, native: ConversationId, todos: readonly Todo[]): Promise<void>;
+  /** Notify subscribers that `native`'s task list changed after an atomic commit. */
+  notifyChanged(native: ConversationId): Promise<void>;
   /** Replace the task list of the conversation a tool call runs in, from inside that call, and tell the window. */
   write(call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>, todos: readonly Todo[], context: Context): Promise<void>;
+  /** Read the current durable task list for a native Pi Durable conversation. */
+  read(native: ConversationId): Promise<readonly Todo[]>;
 };
 
 declare module '../../runtime/module.js' {
@@ -55,10 +63,22 @@ export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
 
   const api: TodoApi = {
-    async write(call, todos, context) {
-      await call.commit(async tx => { (await tx.doc(TodoDoc, call.conversationId)).todos = [...todos]; }, context);
-      const conversationId = await conversations().idOf(call.conversationId);
+    async writeInTx(tx, native, todos) {
+      (await tx.doc(TodoDoc, native)).todos = [...todos];
+    },
+    async notifyChanged(native) {
+      const conversationId = await conversations().idOf(native);
       if (conversationId) ctx.emit('changed', { conversationId });
+    },
+    async write(call, todos, context) {
+      await call.commit(async tx => {
+        await api.writeInTx(tx, call.conversationId, todos);
+      }, context);
+      await api.notifyChanged(call.conversationId);
+    },
+    async read(native) {
+      const saved = await ctx.harness().snapshot(TodoDoc, native, BACKGROUND_CONTEXT);
+      return saved?.todos ?? [];
     },
   };
 
@@ -70,7 +90,17 @@ export default defineModule(ctx => {
       parameters,
       replay: 'safe',
       async execute({ todos }, call, context) {
-        await api.write(call, todos, context);
+        let planRetired = false;
+        await call.commit(async tx => {
+          await api.writeInTx(tx, call.conversationId, todos);
+          if (ctx.has('plan')) {
+            planRetired = await ctx.use('plan').reconcileTodosInTx(tx, call.conversationId, todos);
+          }
+        }, context);
+        await api.notifyChanged(call.conversationId);
+        if (planRetired && ctx.has('plan')) {
+          await ctx.use('plan').notifyChanged(call.conversationId);
+        }
         return { output: [{ type: 'text', text: todoSummary(todos) }] };
       },
     }),

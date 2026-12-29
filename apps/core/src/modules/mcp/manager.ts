@@ -66,6 +66,7 @@ type ServerInfoLike = {
 type ConnectorRuntime = CallRuntimeHandle & {
   serialized: string;
   transportKind: McpTransportKind;
+  configuredDescription: string;
   description: string;
   icon?: string | undefined;
   listChangedTimer?: ReturnType<typeof setTimeout> | undefined;
@@ -95,6 +96,7 @@ export type ConnectorToolRecord = {
 
 export type ConnectorManagerDeps = {
   readonly home: string;
+  readonly dataDirectory?: string | undefined;
   readonly now: () => number;
   readonly emitChanged: () => void;
   readonly onReconciled?: () => void;
@@ -112,6 +114,7 @@ export type ConnectorManagerDeps = {
  */
 export class ConnectorManager {
   private readonly home: string;
+  private readonly dataDirectory?: string | undefined;
   private readonly now: () => number;
   private readonly emitChangedCb: () => void;
   private readonly onReconciledCb?: (() => void) | undefined;
@@ -129,6 +132,7 @@ export class ConnectorManager {
 
   constructor(deps: ConnectorManagerDeps) {
     this.home = deps.home;
+    this.dataDirectory = deps.dataDirectory;
     this.now = deps.now;
     this.emitChangedCb = deps.emitChanged;
     this.onReconciledCb = deps.onReconciled;
@@ -177,6 +181,14 @@ export class ConnectorManager {
 
   list(): readonly McpServer[] {
     return [...this.runtimes.values()].map(rt => this.toWireServer(rt));
+  }
+
+  /** Cache-stable static connector catalog entries (name + static configured description only). */
+  staticCatalog(): readonly { readonly name: string; readonly description: string }[] {
+    return [...this.runtimes.values()].map(rt => ({
+      name: rt.name,
+      description: rt.configuredDescription,
+    }));
   }
 
   get(name: string): McpServer | undefined {
@@ -671,7 +683,8 @@ export class ConnectorManager {
         serialized: target.serialized,
         transportKind: transportKindOf(target.entry),
         status: 'connecting',
-        description: '',
+        configuredDescription: target.entry.description?.trim() ?? '',
+        description: target.entry.description?.trim() ?? '',
         toolCount: 0,
         schemaVersion: null,
         lastCheckedAt: null,
@@ -785,6 +798,7 @@ export class ConnectorManager {
     readonly arguments?: Record<string, unknown> | undefined;
     readonly timeoutMs?: number | undefined;
     readonly abortSignal?: AbortSignal | undefined;
+    readonly conversationId?: string | number | undefined;
   }): Promise<ConnectorCallOutcome> {
     const rt = this.runtimes.get(params.connector);
     return executeConnectorCall(
@@ -793,6 +807,7 @@ export class ConnectorManager {
         isoNow: () => this.isoNow(),
         currentEnv: () => this.currentEnv(),
         defaultCallTimeoutMs: this.defaultCallTimeoutMs,
+        dataDirectory: this.dataDirectory,
         connectorNames: () => this.connectorNames(),
         isAttached: handle => !this.isDetached(handle as ConnectorRuntime),
         ownsGeneration: (handle, generation) => !this.isDetached(handle as ConnectorRuntime, generation),

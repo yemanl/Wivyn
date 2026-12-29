@@ -1,6 +1,8 @@
 import { join } from 'node:path';
+import type { ConversationId } from '@earendil-works/pi-durable';
 import { mcp, serve } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
+import { dataDirectoryFromModuleDir } from '../../runtime/tool-output.js';
 import { ConnectorEventSource } from './events.js';
 import { ConnectorManager } from './manager.js';
 import { createConnectorTools, renderConnectorCatalogSection } from './tools.js';
@@ -32,15 +34,29 @@ export function mcpModule(options: McpModuleOptions = {}) {
     const eventSource = new ConnectorEventSource();
     let started = false;
     let hasConnectors = false;
+    const resolveConversationId = async (nativeId: unknown): Promise<string | number | undefined> => {
+      if (nativeId === undefined || nativeId === null) return undefined;
+      if (ctx.has('conversations')) {
+        const publicId = await ctx
+          .use('conversations')
+          .idOf(nativeId as ConversationId)
+          .catch(() => undefined);
+        if (publicId) return publicId;
+      }
+      return typeof nativeId === 'string' || typeof nativeId === 'number' ? nativeId : undefined;
+    };
     const syncConnectorTools = () => {
       const nextHasConnectors = manager.list().length > 0;
       if (started && nextHasConnectors !== hasConnectors) {
         hasConnectors = nextHasConnectors;
-        ctx.replaceTools(createConnectorTools(manager, { deferred: !hasConnectors }));
+        ctx.replaceTools(
+          createConnectorTools(manager, { deferred: !hasConnectors, resolveConversationId }),
+        );
       }
     };
     const manager = new ConnectorManager({
       home: ctx.home,
+      dataDirectory: ctx.dataDirectory ?? dataDirectoryFromModuleDir(ctx.directory),
       now: ctx.now,
       emitChanged: () => ctx.emit('changed', {}),
       onReconciled: syncConnectorTools,
@@ -68,9 +84,11 @@ export function mcpModule(options: McpModuleOptions = {}) {
         'automations.eventSource': eventSource,
       },
       sections: [
-        section('mcp', () => renderConnectorCatalogSection(ctx.home, manager.list()), { tag: false }),
+        section('mcp', () => renderConnectorCatalogSection(ctx.home, manager.staticCatalog()), {
+          tag: false,
+        }),
       ],
-      tools: createConnectorTools(manager, { deferred: !hasConnectors }),
+      tools: createConnectorTools(manager, { deferred: !hasConnectors, resolveConversationId }),
       async ready() {
         started = true;
         manager.markReady();

@@ -23,6 +23,7 @@ import {
   type ProviderApi,
   type ThinkingLevel,
 } from '@wivyn/protocol';
+import { composeProviderPayload } from '../../runtime/internal-context.js';
 import { embeddingTarget } from './embedding.js';
 import { googleGenerativeAiRedirectSafeApi, normalizeGoogleBaseUrl, redirectSafeFetch } from './google-adapter.js';
 
@@ -175,14 +176,24 @@ function baseStreamsFor(api: ProviderApi): ProviderStreams {
 function createGuardedStreams(api: ProviderApi, providerId: string, endpointTag: string): ProviderStreams {
   const base = baseStreamsFor(api);
 
-  const wrapStream = <Opts extends { fetch?: typeof fetch } | undefined>(
+  const wrapStream = <Opts extends { fetch?: typeof fetch; onPayload?: (payload: unknown, model: Model<Api>) => unknown } | undefined>(
     invoke: (model: Model<Api>, transcript: TranscriptContext, options?: Opts) => ReturnType<ProviderStreams['streamSimple']>,
   ) => (model: Model<Api>, transcript: TranscriptContext, options?: Opts) => {
     const cleanTranscript = sanitizeTranscriptForEndpoint(transcript, providerId, api, model.id, endpointTag);
     let effectiveModel = model;
+    const callerOnPayload = options?.onPayload;
+    const composedOnPayload =
+      api === 'google-generative-ai'
+        ? callerOnPayload
+        : async (payload: unknown, targetModel: Model<Api>) => {
+            const normalized = composeProviderPayload(api, payload, cleanTranscript.messages);
+            if (!callerOnPayload) return normalized;
+            const callerNext = await callerOnPayload(normalized, targetModel);
+            return callerNext !== undefined ? callerNext : normalized;
+          };
     let mergedOptions = (api === 'google-generative-ai'
       ? { ...options }
-      : { ...options, fetch: noRedirectFetch }) as Opts;
+      : { ...options, fetch: noRedirectFetch, onPayload: composedOnPayload }) as Opts;
     // pi-ai's built-in thinking ladder stops at "max"; forward "ultra" natively through a per-call thinkingLevelMap.
     if ((mergedOptions as { reasoning?: string } | undefined)?.reasoning === 'ultra') {
       effectiveModel = {

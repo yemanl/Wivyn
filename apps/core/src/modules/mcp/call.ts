@@ -11,9 +11,21 @@ import {
 import type { McpServer, McpServerStatus } from '@wivyn/protocol';
 import { canonical } from '../../runtime/mind-store.js';
 import {
+  boundMetadataString,
+  countLines,
+  enforceJsonOutputEnvelope,
+  PI_MAX_TOOL_OUTPUT_BYTES,
+  PI_MAX_TOOL_OUTPUT_LINES,
+  spillAndTruncate,
+  truncateHeadTail,
+} from '../../runtime/tool-output.js';
+import {
   type ConnectorSecretBag,
+  type TextRange,
   resolveServerEntry,
+  scrubConnectorJsonBlock,
   scrubConnectorText,
+  scrubConnectorTextWithEdits,
   scrubConnectorValue,
 } from './secrets.js';
 import type {
@@ -217,22 +229,44 @@ function approxBase64Bytes(data: string): number {
   return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
 }
 
-export function formatCallOutput(
+export type FormatCallSpillOptions = {
+  readonly dataDirectory?: string | undefined;
+  readonly conversationId?: string | number | undefined;
+  readonly keyPrefix?: string | undefined;
+  readonly nowMs?: number | undefined;
+  /** When set and the response has `isError: true`, budgets account for the JSON tool_error envelope. */
+  readonly errorEnvelope?: { readonly connector: string; readonly tool: string } | undefined;
+};
+
+export async function formatCallOutput(
   raw: unknown,
   secrets: ConnectorSecretBag | readonly ConnectorSecretBag[],
-): {
+  spill?: FormatCallSpillOptions,
+): Promise<{
   output: ConnectorToolOutput[];
   isError: boolean;
   truncated: boolean;
   originalChars: number;
-} {
+  spillPath?: string | undefined;
+  spillError?: string | undefined;
+}> {
   const result = (raw && typeof raw === 'object' ? raw : {}) as CallToolResultShape;
-  const rawBlocks: ConnectorToolOutput[] = [];
+  const isError = Boolean(result.isError);
+  type RawBlock =
+    | { readonly type: 'image'; readonly data: string; readonly mimeType: string }
+    | {
+        readonly type: 'text';
+        readonly text: string;
+        readonly protectedRanges?: readonly TextRange[];
+        readonly skipTierA?: boolean;
+      };
+
+  const rawBlocks: RawBlock[] = [];
   let imageCount = 0;
 
   for (const item of result.content ?? []) {
     if (item.type === 'text' && typeof item.text === 'string') {
-      rawBlocks.push({ type: 'text', text: scrubConnectorText(item.text, secrets) });
+      rawBlocks.push({ type: 'text', text: item.text });
     } else if (
       item.type === 'image' &&
       typeof item.data === 'string' &&
@@ -248,14 +282,24 @@ export function formatCallOutput(
         });
       }
     } else {
-      const scrubbed = scrubConnectorValue(item, secrets, { redactSecretKeys: true });
-      rawBlocks.push({ type: 'text', text: JSON.stringify(scrubbed) });
+      const jsonBlock = scrubConnectorJsonBlock(item, secrets);
+      rawBlocks.push({
+        type: 'text',
+        text: jsonBlock.text,
+        protectedRanges: jsonBlock.protectedRanges,
+        skipTierA: true,
+      });
     }
   }
 
   if (result.structuredContent !== undefined) {
-    const scrubbedStructured = scrubConnectorValue(result.structuredContent, secrets, { redactSecretKeys: true });
-    rawBlocks.push({ type: 'text', text: JSON.stringify(scrubbedStructured) });
+    const jsonBlock = scrubConnectorJsonBlock(result.structuredContent, secrets);
+    rawBlocks.push({
+      type: 'text',
+      text: jsonBlock.text,
+      protectedRanges: jsonBlock.protectedRanges,
+      skipTierA: true,
+    });
   }
 
   if (rawBlocks.length === 0) {
@@ -263,51 +307,167 @@ export function formatCallOutput(
       raw && typeof raw === 'object' && !Array.isArray(raw)
         ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => k !== '_meta'))
         : raw;
-    const scrubbedFallback = scrubConnectorValue(fallback, secrets, { redactSecretKeys: true });
-    rawBlocks.push({ type: 'text', text: JSON.stringify(scrubbedFallback) });
+    const jsonBlock = scrubConnectorJsonBlock(fallback, secrets);
+    rawBlocks.push({
+      type: 'text',
+      text: jsonBlock.text,
+      protectedRanges: jsonBlock.protectedRanges,
+      skipTierA: true,
+    });
   }
 
-  let totalTextChars = 0;
-  for (const block of rawBlocks) {
-    if (block.type === 'text') totalTextChars += block.text.length;
-  }
+  const imageBlocks: ConnectorToolOutput[] = [];
+  const textEntries: Array<{
+    readonly rawBlockIndex: number;
+    readonly text: string;
+    readonly start: number;
+    readonly end: number;
+  }> = [];
+  const protectedRanges: TextRange[] = [];
+  const skipTierARanges: TextRange[] = [];
+  const textParts: string[] = [];
+  let offset = 0;
 
-  if (totalTextChars <= MAX_CALL_OUTPUT_CHARS) {
-    return {
-      output: rawBlocks,
-      isError: Boolean(result.isError),
-      truncated: false,
-      originalChars: totalTextChars,
-    };
-  }
-
-  const bounded: ConnectorToolOutput[] = [];
-  let remaining = MAX_CALL_OUTPUT_CHARS;
-  for (const block of rawBlocks) {
+  for (let i = 0; i < rawBlocks.length; i++) {
+    const block = rawBlocks[i]!;
     if (block.type === 'image') {
-      bounded.push(block);
+      imageBlocks.push(block);
       continue;
     }
-    if (remaining <= 0) continue;
-    if (block.text.length <= remaining) {
-      bounded.push(block);
-      remaining -= block.text.length;
-    } else {
-      bounded.push({ type: 'text', text: block.text.slice(0, remaining) });
-      remaining = 0;
+    if (textParts.length > 0) offset += 1; // '\n' separator
+    const start = offset;
+    const end = start + block.text.length;
+    textEntries.push({ rawBlockIndex: i, text: block.text, start, end });
+    textParts.push(block.text);
+    if (block.protectedRanges) {
+      for (const r of block.protectedRanges) {
+        protectedRanges.push({ start: start + r.start, end: start + r.end });
+      }
     }
+    if (block.skipTierA && end > start) {
+      skipTierARanges.push({ start, end });
+    }
+    offset = end;
   }
-  bounded.push({
-    type: 'text',
-    text: `\n[Output truncated: showing first ${MAX_CALL_OUTPUT_CHARS} of ${totalTextChars} chars]`,
-  });
 
-  return {
-    output: bounded,
-    isError: Boolean(result.isError),
-    truncated: true,
-    originalChars: totalTextChars,
-  };
+  // Strictly post-redaction: run ONE single-pass span-based assembly-level redaction pass over the
+  // full joined text (both exact secrets + Tier A patterns against original content) BEFORE size
+  // checks or spilling, without rewriting already-rendered markers from structured blocks.
+  const joinedRawText = textParts.join('\n');
+  const assembly = scrubConnectorTextWithEdits(joinedRawText, secrets, protectedRanges, skipTierARanges);
+  const redactedFullText = assembly.text;
+  const originalChars = redactedFullText.length;
+
+  const jsonEncoded = isError && Boolean(spill?.errorEnvelope);
+  const errorEnvelopeBytes =
+    jsonEncoded && spill?.errorEnvelope
+      ? Buffer.byteLength(
+          JSON.stringify({
+            errorKind: 'tool_error',
+            connector: boundMetadataString(spill.errorEnvelope.connector, 256),
+            tool: boundMetadataString(spill.errorEnvelope.tool, 256),
+            message: '',
+          }),
+          'utf8',
+        )
+      : 0;
+  const maxBytes = Math.max(0, PI_MAX_TOOL_OUTPUT_BYTES - errorEnvelopeBytes);
+  const maxLines = PI_MAX_TOOL_OUTPUT_LINES;
+
+  const fitsUntruncated = (() => {
+    if (jsonEncoded) {
+      const encoded = JSON.stringify(redactedFullText);
+      const innerChars = encoded.length - 2;
+      const innerBytes = Buffer.byteLength(encoded, 'utf8') - 2;
+      return innerChars <= MAX_CALL_OUTPUT_CHARS && innerBytes <= maxBytes;
+    }
+    return (
+      redactedFullText.length <= MAX_CALL_OUTPUT_CHARS &&
+      Buffer.byteLength(redactedFullText, 'utf8') <= maxBytes &&
+      countLines(redactedFullText) <= maxLines
+    );
+  })();
+
+  if (fitsUntruncated) {
+    if (textEntries.length === 0) {
+      return { output: imageBlocks, isError, truncated: false, originalChars };
+    }
+    // Both blocks and edits are ordered. An edit spanning a separator
+    // requires returning the redacted assembly as one text block.
+    const perBlockText = new Map<number, string>();
+    let nextEdit = 0;
+    for (const entry of textEntries) {
+      let out = '';
+      let cursor = entry.start;
+      while (nextEdit < assembly.edits.length) {
+        const edit = assembly.edits[nextEdit]!;
+        if (edit.start >= entry.end) break;
+        if (edit.start < entry.start || edit.end > entry.end) {
+          return {
+            output: [...imageBlocks, { type: 'text', text: redactedFullText }],
+            isError,
+            truncated: false,
+            originalChars,
+          };
+        }
+        out += joinedRawText.slice(cursor, edit.start) + edit.replacement;
+        cursor = edit.end;
+        nextEdit++;
+      }
+      out += joinedRawText.slice(cursor, entry.end);
+      perBlockText.set(entry.rawBlockIndex, out);
+    }
+    const rebuilt: ConnectorToolOutput[] = rawBlocks.map((block, idx) =>
+      block.type === 'image' ? block : { type: 'text', text: perBlockText.get(idx) ?? '' },
+    );
+    return { output: rebuilt, isError, truncated: false, originalChars };
+  }
+
+  try {
+    const spilled = await spillAndTruncate({
+      text: redactedFullText,
+      maxChars: MAX_CALL_OUTPUT_CHARS,
+      maxBytes,
+      maxLines,
+      jsonStringEncoded: jsonEncoded,
+      dataDirectory: spill?.dataDirectory,
+      conversationId: spill?.conversationId,
+      keyPrefix: spill?.keyPrefix ?? 'connector-call',
+      nowMs: spill?.nowMs,
+    });
+    return {
+      output: [...imageBlocks, { type: 'text', text: spilled.text }],
+      isError,
+      truncated: true,
+      originalChars,
+      ...(spilled.spillPath ? { spillPath: spilled.spillPath } : {}),
+    };
+  } catch (spillErr) {
+    // Isolate local persistence failures: keep the already-completed remote result bounded
+    // without advertising a nonexistent recovery path.
+    const safeSpillErr = formatSafeError(spillErr, secrets, 200) || 'local disk write failed';
+    const failNotice = `\n[local spill failed (${safeSpillErr}); full output not saved to disk]`;
+    const fallbackTruncated = truncateHeadTail(redactedFullText, MAX_CALL_OUTPUT_CHARS, {
+      maxBytes,
+      maxLines,
+      reservedSuffix: failNotice,
+      jsonStringEncoded: jsonEncoded,
+    });
+    const combined = `${fallbackTruncated.text}${failNotice}`;
+    const combinedFits = jsonEncoded
+      ? JSON.stringify(combined).length - 2 <= MAX_CALL_OUTPUT_CHARS &&
+        Buffer.byteLength(JSON.stringify(combined), 'utf8') - 2 <= maxBytes
+      : combined.length <= MAX_CALL_OUTPUT_CHARS &&
+        Buffer.byteLength(combined, 'utf8') <= maxBytes &&
+        countLines(combined) <= maxLines;
+    return {
+      output: [...imageBlocks, { type: 'text', text: combinedFits ? combined : fallbackTruncated.text }],
+      isError,
+      truncated: true,
+      originalChars,
+      spillError: safeSpillErr,
+    };
+  }
 }
 
 export type CallRuntimeHandle = {
@@ -333,6 +493,7 @@ export type ExecuteCallHost = {
   readonly isoNow: () => string;
   readonly currentEnv: () => NodeJS.ProcessEnv;
   readonly defaultCallTimeoutMs: number;
+  readonly dataDirectory?: string | undefined;
   readonly connectorNames: () => string[];
   readonly isAttached: (rt: CallRuntimeHandle) => boolean;
   readonly ownsGeneration: (rt: CallRuntimeHandle, generation: number) => boolean;
@@ -354,9 +515,26 @@ function makeErrorOutcome(
   extraDetails?: Partial<ConnectorCallDetails>,
 ): ConnectorCallOutcome {
   const latencyMs = Math.max(0, Math.round(now() - startMs));
+  const safeConnector = boundMetadataString(connector, 256);
+  const safeTool = boundMetadataString(tool, 256);
+  const serialized = enforceJsonOutputEnvelope(
+    { errorKind, connector: safeConnector, tool: safeTool, ...payload },
+    () => ({
+      errorKind,
+      connector: boundMetadataString(connector, 128),
+      tool: boundMetadataString(tool, 128),
+      message:
+        typeof payload.message === 'string'
+          ? boundMetadataString(payload.message, 512)
+          : 'Connector error exceeded output envelope.',
+      ...(extraDetails?.spillPath ? { spillPath: extraDetails.spillPath } : {}),
+      ...(extraDetails?.originalChars !== undefined ? { originalChars: extraDetails.originalChars } : {}),
+      ...(extraDetails?.spillError ? { spillError: boundMetadataString(extraDetails.spillError, 128) } : {}),
+    }),
+  );
   return {
     isError: true,
-    output: [{ type: 'text', text: JSON.stringify({ errorKind, connector, tool, ...payload }) }],
+    output: [{ type: 'text', text: serialized }],
     details: {
       connector,
       tool,
@@ -382,6 +560,7 @@ export async function executeConnectorCall(
     readonly arguments?: Record<string, unknown> | undefined;
     readonly timeoutMs?: number | undefined;
     readonly abortSignal?: AbortSignal | undefined;
+    readonly conversationId?: string | number | undefined;
   },
 ): Promise<ConnectorCallOutcome> {
   const { connector, tool: toolName, abortSignal } = params;
@@ -467,7 +646,7 @@ export async function executeConnectorCall(
         message: !toolDef
           ? `Tool "${toolName}" was not found on connector "${connector}".`
           : `Arguments failed schema validation for "${connector}.${toolName}".`,
-        validationErrors: validationErrors.map(e => scrubConnectorText(e, rt.secrets).slice(0, 500)),
+        validationErrors: validationErrors.slice(0, 20).map(e => scrubConnectorText(e, rt.secrets).slice(0, 500)),
         ...boundedSchemaPayload(toolDef?.inputSchema, rt.secrets),
         schemaVersion: rt.schemaVersion,
         ...(!toolDef ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),
@@ -505,8 +684,10 @@ export async function executeConnectorCall(
     const activeSecrets = () =>
       dispatchedSecrets === rt.secrets ? rt.secrets : [dispatchedSecrets, rt.secrets];
 
+    let raw: unknown;
+    let resultSchemaVersion: string | null = dispatchedSchemaVersion;
     try {
-      const raw = await client.request(
+      raw = await client.request(
         { method: 'tools/call', params: { name: toolName, arguments: args } },
         specTypeSchemas.CallToolResult,
         { timeout: timeoutMs, signal: timeoutController.signal },
@@ -516,31 +697,7 @@ export async function executeConnectorCall(
         rt.lastCheckedAt = host.isoNow();
         rt.lastLatencyMs = Math.max(0, Math.round(host.now() - attemptStartMs));
       }
-      const resultSchemaVersion = ownsOnResolve ? rt.schemaVersion : dispatchedSchemaVersion;
-      const formatted = formatCallOutput(raw, activeSecrets());
-
-      // Case F: Tool-level error (`isError === true`) — never retry.
-      if (formatted.isError) {
-        const textSummary = formatted.output
-          .filter((b): b is { readonly type: 'text'; readonly text: string } => b.type === 'text')
-          .map(b => b.text)
-          .join('\n');
-        return fail('tool_error', {
-          message: textSummary || 'Connector tool returned an error.',
-        }, resultSchemaVersion, formatted.truncated ? { truncated: true, originalChars: formatted.originalChars } : undefined);
-      }
-
-      return {
-        output: formatted.output,
-        details: {
-          connector,
-          tool: toolName,
-          ok: true,
-          latencyMs: Math.max(0, Math.round(host.now() - startMs)),
-          ...(formatted.truncated ? { truncated: true, originalChars: formatted.originalChars } : {}),
-          schemaVersion: resultSchemaVersion,
-        },
-      };
+      resultSchemaVersion = ownsOnResolve ? rt.schemaVersion : dispatchedSchemaVersion;
     } catch (error) {
       const ownsConnection = host.ownsGeneration(rt, dispatchedGen);
       const clientClosed = rt.client !== client;
@@ -696,6 +853,57 @@ export async function executeConnectorCall(
       clearTimeout(timer);
       if (abortSignal) abortSignal.removeEventListener('abort', onCallerAbort);
     }
+
+    // Remote invocation succeeded; local formatting/spilling runs strictly outside the remote error handler
+    // so local disk failures never degrade a healthy connector or misreport remote execution status.
+    const formatted = await formatCallOutput(raw, activeSecrets(), {
+      dataDirectory: host.dataDirectory,
+      conversationId: params.conversationId,
+      keyPrefix: `connector-${connector}-${toolName}`,
+      nowMs: host.now(),
+      errorEnvelope: { connector, tool: toolName },
+    });
+
+    // Case F: Tool-level error (`isError === true`) — never retry.
+    if (formatted.isError) {
+      const textSummary = formatted.output
+        .filter((b): b is { readonly type: 'text'; readonly text: string } => b.type === 'text')
+        .map(b => b.text)
+        .join('\n');
+      return fail(
+        'tool_error',
+        {
+          message: textSummary || 'Connector tool returned an error.',
+        },
+        resultSchemaVersion,
+        formatted.truncated || formatted.spillError
+          ? {
+              ...(formatted.truncated ? { truncated: true, originalChars: formatted.originalChars } : {}),
+              ...(formatted.spillPath ? { spillPath: formatted.spillPath } : {}),
+              ...(formatted.spillError ? { spillError: formatted.spillError } : {}),
+            }
+          : undefined,
+      );
+    }
+
+    return {
+      output: formatted.output,
+      details: {
+        connector,
+        tool: toolName,
+        ok: true,
+        latencyMs: Math.max(0, Math.round(host.now() - startMs)),
+        ...(formatted.truncated
+          ? {
+              truncated: true,
+              originalChars: formatted.originalChars,
+              ...(formatted.spillPath ? { spillPath: formatted.spillPath } : {}),
+            }
+          : {}),
+        ...(formatted.spillError ? { spillError: formatted.spillError } : {}),
+        schemaVersion: resultSchemaVersion,
+      },
+    };
   };
 
   return dispatchOnce(toolDef, !retried);

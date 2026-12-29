@@ -63,6 +63,20 @@ export type TurnCacheMetric = z.infer<typeof TurnCacheMetricSchema>;
 export const ObservabilityDiagnosticLevelSchema = z.enum(['info', 'warn']);
 export type ObservabilityDiagnosticLevel = z.infer<typeof ObservabilityDiagnosticLevelSchema>;
 
+/** Context occupancy budget band relative to the model's blocking compaction threshold. */
+export const ContextBudgetBandSchema = z.enum(['normal', 'warn', 'critical']);
+export type ContextBudgetBand = z.infer<typeof ContextBudgetBandSchema>;
+
+/** M9 context engineering diagnostics for one conversation. */
+export const ContextEngineeringMetricsSchema = z.strictObject({
+  clearedToolResults: nonNegInt,
+  spillFilesCount: nonNegInt,
+  workingStateReminderCount: nonNegInt,
+  hasWorkingStateReminder: z.boolean(),
+  budgetBand: ContextBudgetBandSchema,
+});
+export type ContextEngineeringMetrics = z.infer<typeof ContextEngineeringMetricsSchema>;
+
 /** Actionable diagnostic message for context occupancy or prompt caching. */
 export const ObservabilityDiagnosticSchema = z.strictObject({
   level: ObservabilityDiagnosticLevelSchema,
@@ -91,6 +105,7 @@ export const ContextInspectionSchema = z.strictObject({
   contextWindow: nonNegInt.nullable(),
   occupancyRatio: z.number().min(0).nullable(),
   diagnostics: z.array(ObservabilityDiagnosticSchema),
+  contextEngineering: ContextEngineeringMetricsSchema.optional(),
 });
 export type ContextInspection = z.infer<typeof ContextInspectionSchema>;
 

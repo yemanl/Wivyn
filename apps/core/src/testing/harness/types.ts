@@ -22,7 +22,8 @@ export type ScenarioDimension =
   | 'personal_agent_m4_routines'
   | 'personal_agent_m5_memory'
   | 'personal_agent_m6_proactivity'
-  | 'personal_agent_m8_connectors';
+  | 'personal_agent_m8_connectors'
+  | 'personal_agent_m9_context';
 
 export type ScenarioClassification =
   | 'complete'

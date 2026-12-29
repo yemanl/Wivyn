@@ -54,6 +54,8 @@ export type ModelsApi = {
    */
   complete(request: CompletionRequest): Promise<string | undefined>;
   completionLimits(slot?: ModelSlot): { contextWindow: number; maxTokens: number } | null;
+  /** Context window of `saved` (falling back to the default model), or null when unavailable. */
+  contextWindowFor(saved: ModelRef | undefined): number | null;
   /**
    * One vector per text from the Embedding model in `config.json`, or null when none is configured or it cannot be
    * called (no key when remote or not OpenAI-compatible). A request that fails throws.
@@ -233,6 +235,11 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           return readiness() === 'ready' && model
             ? { contextWindow: model.contextWindow, maxTokens: model.maxTokens }
             : null;
+        },
+        contextWindowFor(saved) {
+          if (readiness() !== 'ready') return null;
+          const model = resolveModel(saved) ?? resolveForSlot(undefined);
+          return model ? model.contextWindow : null;
         },
         async complete({
           slot,

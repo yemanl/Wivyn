@@ -59,8 +59,18 @@ test('a background process runs while Wivyn reads its new output twice, and a ki
     assert.ok(reads[1]!.length > 0 && reads[2]!.length > 0, `each read has new output: ${JSON.stringify(reads)}`);
     assert.deepEqual(reads.flat(), reads.flat().map((_, index) => index + 1), 'reads continue where the last one ended, nothing twice');
     assert.match(killed!, new RegExp(`${id} was killed`));
-    assert.match(JSON.stringify(bodies[1]!.messages[0]!.content), new RegExp(`Running now:\\\\n- ${id}`), 'the prompt lists what runs');
-    assert.doesNotMatch(JSON.stringify(bodies.at(-1)!.messages[0]!.content), /Running now/);
+    const systemMessagesOf = (body: Body) => JSON.stringify(body.messages.filter(m => m.role === 'system'));
+    assert.doesNotMatch(systemMessagesOf(bodies[1]!), /Running now/, 'volatile running jobs stay out of all system messages');
+    assert.equal(
+      systemMessagesOf(bodies[0]!),
+      systemMessagesOf(bodies[1]!),
+      'all system messages stay cache-stable when a background process starts',
+    );
+    assert.equal(
+      systemMessagesOf(bodies[1]!),
+      systemMessagesOf(bodies.at(-1)!),
+      'all system messages stay cache-stable when a background process stops',
+    );
 
     const [listed] = (await core.processes.list({ conversationId })).processes;
     assert.equal(listed?.id, id);

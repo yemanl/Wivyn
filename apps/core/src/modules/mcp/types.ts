@@ -7,11 +7,13 @@ export type StdioServerEntry = {
   readonly args: readonly string[];
   readonly env: Record<string, string>;
   readonly cwd?: string | undefined;
+  readonly description?: string | undefined;
 };
 
 export type HttpServerEntry = {
   readonly url: string;
   readonly headers: Record<string, string>;
+  readonly description?: string | undefined;
 };
 
 export type ServerEntry = StdioServerEntry | HttpServerEntry;
@@ -99,6 +101,8 @@ export type ConnectorCallDetails = {
   readonly latencyMs: number;
   readonly truncated?: boolean;
   readonly originalChars?: number;
+  readonly spillPath?: string;
+  readonly spillError?: string;
   readonly schemaVersion: string | null;
   readonly ambiguousMidFlight?: boolean;
 };

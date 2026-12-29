@@ -40,7 +40,11 @@ import {
   selectLatestPlacedTurn,
   wasConversationReviewAborted,
 } from './projections.js';
-import { resolveActiveTurnAttribution } from './provenance.js';
+import {
+  formatActiveTurnProvenance,
+  resolveActiveRunInputs,
+  resolveActiveTurnSummary,
+} from './provenance.js';
 import { projectList } from './projects.js';
 import {
   bootstrapRegistry,
@@ -67,11 +71,19 @@ import {
   submitConversationMessage,
 } from './submit.js';
 import { type Request, turnStatus } from './transcript.js';
-import type { ConversationsApi, InternalReportMeta, LegacyReportLookup, WorkingActivity } from './types.js';
+import type {
+  ActiveRunInputs,
+  ConversationsApi,
+  InternalReportMeta,
+  LegacyReportLookup,
+  WorkingActivity,
+} from './types.js';
 
 export type { InputContribution, InputPart } from './input.js';
 export type { ConversationMessage } from './transcript.js';
 export type {
+  ActiveRunInputs,
+  ActiveRunPlacedInput,
   ConversationsApi,
   RequestResult,
   RequestToolResult,
@@ -245,55 +257,39 @@ export default defineModule(ctx => {
     let rootEntry: Entry | undefined = selfEntry;
     while (rootEntry?.parent) rootEntry = byId.get(rootEntry.parent);
     if (!rootEntry) return undefined;
-
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
     const storedRoot = rootConv ? await ledger(rootConv) : undefined;
-    const allEntries = rootConv ? await entriesOf(rootConv) : [];
-    const rootRequests = rootConv && storedRoot
-      ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport, { harness: harness(), entries: allEntries })
-      : [];
-    const live = rootConv ? ((await harness().snapshot(LiveDoc, rootConv.id, context)) as LiveState | undefined) : undefined;
-    const attribution = await resolveActiveTurnAttribution({
+    return resolveActiveTurnSummary({
       ctx,
-      rootOrigin: rootEntry.origin,
+      rootEntry,
+      selfEntry,
       rootConv,
-      rootRequests,
-      allEntries,
-      ledgerRequests: storedRoot?.requests ?? [],
-      live,
-      isChild: Boolean(selfEntry.parent),
+      storedRoot,
+      resolveLegacyReport,
       taskId: options?.taskId,
     });
+  }
 
-    return {
-      rootConversationId: rootEntry.conversationId,
-      ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
-      ...(attribution.rootRequestId ? { rootRequestId: attribution.rootRequestId } : {}),
-      ...(attribution.origin ? { origin: attribution.origin } : {}),
-      ...(attribution.routine ? { routine: attribution.routine } : {}),
-      ...(attribution.report ? { report: attribution.report } : {}),
-    };
+  async function activeRunInputs(native: Conversation['id']): Promise<ActiveRunInputs | undefined> {
+    const { conversations: entries } = await registry();
+    const selfEntry = entries.find(item => item.nativeId === native);
+    if (!selfEntry || selfEntry.parent) return undefined;
+    const conv = await harness().conversation(native, context);
+    if (!conv) return undefined;
+    return resolveActiveRunInputs({
+      ctx,
+      conv,
+      conversationId: selfEntry.conversationId,
+      rootOrigin: selfEntry.origin ?? 'owner',
+      stored: await ledger(conv),
+      resolveLegacyReport,
+    });
   }
 
   async function provenanceOf(native: Conversation['id'], taskId?: number) {
-    const active = await activeTurnOf(native, taskId !== undefined ? { taskId } : undefined);
-    if (!active) return undefined;
-    if (active.childConversationId) {
-      return {
-        provenance: 'delegation' as const,
-        rootConversationId: active.rootConversationId,
-        childConversationId: active.childConversationId,
-        ...(active.rootRequestId ? { rootRequestId: active.rootRequestId } : {}),
-      };
-    }
-    if (!active.rootRequestId || !active.origin) return undefined;
-    return {
-      provenance: active.origin,
-      rootConversationId: active.rootConversationId,
-      rootRequestId: active.rootRequestId,
-      ...(active.routine ? { routine: active.routine } : {}),
-      ...(active.report ? { report: active.report } : {}),
-    };
+    return formatActiveTurnProvenance(
+      await activeTurnOf(native, taskId !== undefined ? { taskId } : undefined),
+    );
   }
 
   async function childrenOf(parentConversationId: string): Promise<string[]> {
@@ -571,6 +567,7 @@ export default defineModule(ctx => {
       },
       rootOf,
       activeTurnOf,
+      activeRunInputs,
       provenanceOf,
       childrenOf,
       list: async () => (await owned()).map(publicEntry),

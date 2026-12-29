@@ -1,6 +1,10 @@
 import type { Conversation, EntryRecord } from '@earendil-works/pi-durable';
 import type { Message, Usage } from '@earendil-works/pi-ai';
+import type { ContextEngineeringMetrics } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, type ModuleTool } from '../../runtime/module.js';
+import { estimateTextTokens } from '../../runtime/tokens.js';
+
+export { estimateTextTokens };
 
 export const OBSERVABILITY_DEFAULTS = {
   maxTurns: 40,
@@ -39,6 +43,7 @@ export type ContextInspectionData = {
   totalInputTokens: number; totalOutputTokens: number; totalCacheReadTokens: number; totalCacheWriteTokens: number;
   overallCacheHitRate: number; latestContextTokens: number;
   contextWindow: number | null; occupancyRatio: number | null; diagnostics: ObservabilityDiagnostic[];
+  contextEngineering?: ContextEngineeringMetrics | undefined;
 };
 
 export type ConversationCacheSummaryData = {
@@ -63,42 +68,12 @@ export type InspectEntriesInput = {
   connectorToolsCount?: number;
   contextWindow: number | null;
   observedAt: string;
+  contextEngineering?: ContextEngineeringMetrics | undefined;
 };
 
 export type InspectEntriesResult = { inspection: ContextInspectionData; cacheBreakCount: number };
 
 type ContentBlock = { type: string; text?: string };
-
-const isCjkCodeUnit = (code: number) =>
-  (code >= 0x4e00 && code <= 0x9fff) ||
-  (code >= 0x3400 && code <= 0x4dbf) ||
-  (code >= 0x3000 && code <= 0x30ff) ||
-  (code >= 0xac00 && code <= 0xd7af) ||
-  (code >= 0xf900 && code <= 0xfaff) ||
-  (code >= 0xff00 && code <= 0xffef);
-
-/** CJK-aware token estimation (~1.5 chars/token for CJK, ~4 chars/token for ASCII/other). */
-export function estimateTextTokens(text: string): number {
-  if (!text) return 0;
-  let cjk = 0;
-  let other = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        const cp = ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000;
-        i++;
-        if (cp >= 0x20000 && cp <= 0x2fa1f) cjk++;
-        else other++;
-        continue;
-      }
-    }
-    if (isCjkCodeUnit(code)) cjk++;
-    else other++;
-  }
-  return Math.ceil(cjk / 1.5 + other / 4);
-}
 
 function safeJson(value: unknown): string {
   try {
@@ -336,10 +311,12 @@ function buildDiagnostics(params: {
   compactionCount: number;
   breakdown: ContextBreakdown;
   topToolOutputs: readonly TopToolOutput[];
+  contextEngineering?: ContextEngineeringMetrics | undefined;
 }): ObservabilityDiagnostic[] {
   const {
     occupancyRatio, latestContextTokens, contextWindow, totalTurns,
     overallCacheHitRate, modelSwitchBreaks, compactionCount, breakdown, topToolOutputs,
+    contextEngineering,
   } = params;
   const diagnostics: ObservabilityDiagnostic[] = [];
 
@@ -379,6 +356,20 @@ function buildDiagnostics(params: {
       message: `Conversation has been compacted ${compactionCount} time${compactionCount === 1 ? '' : 's'}.`,
     });
   }
+  if (contextEngineering && contextEngineering.clearedToolResults > 0) {
+    diagnostics.push({
+      level: 'info',
+      code: 'tool_results_cleared',
+      message: `Projected request clears ${contextEngineering.clearedToolResults} older large tool result${contextEngineering.clearedToolResults === 1 ? '' : 's'} with restorable pointers.`,
+    });
+  }
+  if (contextEngineering && contextEngineering.spillFilesCount > 0) {
+    diagnostics.push({
+      level: 'info',
+      code: 'tool_output_spilled',
+      message: `Conversation has ${contextEngineering.spillFilesCount} spilled tool output file${contextEngineering.spillFilesCount === 1 ? '' : 's'} on disk.`,
+    });
+  }
   if (!diagnostics.some(d => d.level === 'warn') && totalTurns >= OBSERVABILITY_DEFAULTS.lowCacheHitMinTurns && overallCacheHitRate >= 0.75) {
     diagnostics.push({
       level: 'info',
@@ -391,7 +382,15 @@ function buildDiagnostics(params: {
 
 /** Pure inspection of a conversation's durable entries for context breakdown and prompt cache metrics. */
 export function inspectEntries(input: InspectEntriesInput): InspectEntriesResult {
-  const { conversationId, entries, tools = [], connectorToolsCount = 0, contextWindow, observedAt } = input;
+  const {
+    conversationId,
+    entries,
+    tools = [],
+    connectorToolsCount = 0,
+    contextWindow,
+    observedAt,
+    contextEngineering,
+  } = input;
   const activeEntries = selectActiveEntries(entries);
   const { breakdown, topToolOutputs } = computeBreakdown(activeEntries, analyzeTools(tools, connectorToolsCount));
 
@@ -481,8 +480,9 @@ export function inspectEntries(input: InspectEntriesInput): InspectEntriesResult
       diagnostics: buildDiagnostics({
         occupancyRatio, latestContextTokens, contextWindow: validWindow,
         totalTurns: allTurns.length, overallCacheHitRate, modelSwitchBreaks,
-        compactionCount, breakdown, topToolOutputs,
+        compactionCount, breakdown, topToolOutputs, contextEngineering,
       }),
+      ...(contextEngineering ? { contextEngineering } : {}),
     },
     cacheBreakCount,
   };

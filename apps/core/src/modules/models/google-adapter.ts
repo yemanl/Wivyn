@@ -1,4 +1,5 @@
 import { systemNow } from '../../runtime/clock.js';
+import { composeGoogleContents } from '../../runtime/internal-context.js';
 import { observeCompletionResponse } from './completion.js';
 import type { Api, AssistantMessage, Model, ProviderStreams, SimpleStreamOptions, StreamOptions, ThinkingContent, TextContent, ToolCall, ToolChoice, TranscriptContext } from '@earendil-works/pi-ai';
 import {
@@ -119,12 +120,13 @@ function getGoogleBudget(
   return -1;
 }
 
-function buildGoogleRequestBody(
+export function buildGoogleRequestBody(
   model: Model<'google-generative-ai'>,
   context: TranscriptContext,
   options: GoogleStreamOptions = {},
 ): Record<string, unknown> {
-  const contents = convertMessages(model, context);
+  const rawContents = convertMessages(model, context);
+  const contents = composeGoogleContents(rawContents, context.messages);
   const initialSystem = getInitialSystemMessage(context.messages);
   const currentTools = getCurrentTools(context.messages);
   const supportsStrict = supportsGoogleStrictToolSampling(model);

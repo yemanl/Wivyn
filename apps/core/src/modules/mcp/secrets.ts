@@ -4,7 +4,6 @@ import { canonical } from '../../runtime/mind-store.js';
 import type { ResolvedServerEntry, ServerEntry } from './types.js';
 
 export const ENV_REF_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
-const MIN_SECRET_LENGTH = 4;
 const MIN_ENCODED_SECRET_LENGTH = 8;
 const AUTH_SCHEME_PAYLOAD_RE = /^(?:Bearer|Basic|Token)\s+(\S+)$/i;
 const WHOLE_REDACTED_MARKER_RE =
@@ -12,8 +11,7 @@ const WHOLE_REDACTED_MARKER_RE =
 const REDACTED_MARKER_GLOBAL_RE = /\[REDACTED(?::[A-Za-z_][A-Za-z0-9_]*)?\]/g;
 const LABEL_PREFIX_SEP_RE = /(?:=>|->|=|:|：|\s)$/;
 const URL_CREDENTIAL_START_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
-const URL_REDACTED_PASSWORD_RE =
-  /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:\[REDACTED(?::[A-Za-z_][A-Za-z0-9_]*)?\]@[^\s]+$/i;
+const URL_CREDENTIAL_PARTS_RE = /^([a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:)([^/\s@]+)(@[^\s]+)$/i;
 const OPENING_TO_CLOSING_QUOTE: Readonly<Record<string, string>> = {
   '"': '"',
   "'": "'",
@@ -22,6 +20,7 @@ const OPENING_TO_CLOSING_QUOTE: Readonly<Record<string, string>> = {
   '『': '』',
 };
 const SINGLE_QUOTE_CHAR_RE = /^["'`」』]$/;
+const WORD_CHAR_RE = /[A-Za-z0-9]/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type SecretPattern = {
@@ -52,22 +51,42 @@ export type ResolveServerMissingAuth = {
 
 export type ResolveServerResult = ResolveServerSuccess | ResolveServerMissingAuth;
 
+function addSecretEntry(
+  map: Map<string, string | undefined>,
+  value: string,
+  label?: string,
+): void {
+  if (value.length === 0) return;
+  const existing = map.get(value);
+  if (!map.has(value) || (!existing && label)) {
+    map.set(value, label);
+  }
+}
+
+function addJsonEscapedVariant(
+  map: Map<string, string | undefined>,
+  value: string,
+  label?: string,
+): void {
+  const escaped = JSON.stringify(value).slice(1, -1);
+  if (escaped !== value && escaped.length > 0) {
+    addSecretEntry(map, escaped, label);
+  }
+}
+
 function registerSecret(
   map: Map<string, string | undefined>,
   raw: string,
   label?: string,
 ): void {
-  if (raw.length < MIN_SECRET_LENGTH) return;
-  const existing = map.get(raw);
-  if (!map.has(raw) || (!existing && label)) {
-    map.set(raw, label);
-  }
+  if (raw.length === 0) return;
+  addSecretEntry(map, raw, label);
+  addJsonEscapedVariant(map, raw, label);
   const authPayload = AUTH_SCHEME_PAYLOAD_RE.exec(raw.trim());
-  if (authPayload?.[1] && authPayload[1].length >= MIN_SECRET_LENGTH) {
+  if (authPayload?.[1] && authPayload[1].length > 0) {
     const inner = authPayload[1];
-    if (!map.has(inner) || (!map.get(inner) && label)) {
-      map.set(inner, label);
-    }
+    addSecretEntry(map, inner, label);
+    addJsonEscapedVariant(map, inner, label);
     if (inner.length >= MIN_ENCODED_SECRET_LENGTH) {
       addEncodedVariants(map, inner, label);
     }
@@ -83,16 +102,12 @@ function addEncodedVariants(
   label?: string,
 ): void {
   const urlEncoded = encodeURIComponent(value);
-  if (urlEncoded !== value && urlEncoded.length >= MIN_SECRET_LENGTH) {
-    if (!map.has(urlEncoded) || (!map.get(urlEncoded) && label)) {
-      map.set(urlEncoded, label);
-    }
+  if (urlEncoded !== value && urlEncoded.length >= MIN_ENCODED_SECRET_LENGTH) {
+    addSecretEntry(map, urlEncoded, label);
   }
   const b64 = Buffer.from(value, 'utf8').toString('base64');
-  if (b64 !== value && b64.length >= MIN_SECRET_LENGTH) {
-    if (!map.has(b64) || (!map.get(b64) && label)) {
-      map.set(b64, label);
-    }
+  if (b64 !== value && b64.length >= MIN_ENCODED_SECRET_LENGTH) {
+    addSecretEntry(map, b64, label);
   }
 }
 
@@ -142,7 +157,7 @@ function resolveStringMap(
       return val;
     });
     resolved[key] = substituted;
-    if (!hadMissing && isSecretKey(key) && substituted.length >= MIN_SECRET_LENGTH) {
+    if (!hadMissing && isSecretKey(key) && substituted.length > 0) {
       const soleLabel = varRefs.length === 1 ? varRefs[0] : undefined;
       registerSecret(secretMap, substituted, soleLabel);
     }
@@ -242,118 +257,282 @@ function mergeBags(
   return buildSecretBag(map).entries;
 }
 
-function isSpanCoveredByMarker(
-  out: string,
-  span: { start: number; end: number },
-  markerRanges: readonly { start: number; end: number }[],
-): boolean {
-  const spanText = out.slice(span.start, span.end);
-  if (URL_CREDENTIAL_START_RE.test(spanText)) {
-    return URL_REDACTED_PASSWORD_RE.test(spanText);
+export type TextRange = {
+  readonly start: number;
+  readonly end: number;
+};
+
+type ReplacementSpan = {
+  start: number;
+  end: number;
+  replacement: string;
+  labeled: boolean;
+};
+
+function findExistingMarkerRanges(text: string): TextRange[] {
+  const ranges: TextRange[] = [];
+  REDACTED_MARKER_GLOBAL_RE.lastIndex = 0;
+  for (const match of text.matchAll(REDACTED_MARKER_GLOBAL_RE)) {
+    const start = match.index ?? 0;
+    ranges.push({ start, end: start + match[0].length });
   }
-  return markerRanges.some(m => {
-    if (span.end <= m.start || span.start >= m.end) return false;
+  return ranges;
+}
+
+function mergeRanges(ranges: readonly TextRange[]): TextRange[] {
+  if (ranges.length <= 1) return [...ranges];
+  const sorted = [...ranges].sort((a, b) => a.start - b.start || b.end - a.end);
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const r of sorted) {
+    const prev = merged.at(-1);
+    if (prev && r.start <= prev.end) {
+      if (r.end > prev.end) prev.end = r.end;
+    } else {
+      merged.push({ start: r.start, end: r.end });
+    }
+  }
+  return merged;
+}
+
+// Disjoint merged ranges have monotonically increasing ends.
+function firstEndingAfter(ranges: readonly TextRange[], offset: number): number {
+  let lo = 0;
+  let hi = ranges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (ranges[mid]!.end <= offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function containsRange(ranges: readonly TextRange[], start: number, end: number): boolean {
+  const range = ranges[firstEndingAfter(ranges, start)];
+  return !!range && range.start <= start && range.end >= end;
+}
+
+function findExactSecretSpans(
+  text: string,
+  entries: readonly SecretPattern[],
+  trustedMarkers: readonly TextRange[],
+): ReplacementSpan[] {
+  if (!text || entries.length === 0) return [];
+  const raw: ReplacementSpan[] = [];
+  for (const entry of entries) {
+    if (!entry.value) continue;
+    const replacement = entry.label ? `[REDACTED:${entry.label}]` : '[REDACTED]';
+    const labeled = Boolean(entry.label);
+    let from = 0;
+    while (from <= text.length - entry.value.length) {
+      const pos = text.indexOf(entry.value, from);
+      if (pos === -1) break;
+      const end = pos + entry.value.length;
+      // Only a previously scrubbed block can supply protected offsets. A match
+      // crossing either edge must still redact the entire credential.
+      if (!containsRange(trustedMarkers, pos, end)) {
+        raw.push({ start: pos, end, replacement, labeled });
+      }
+      from = pos + 1;
+    }
+  }
+  if (raw.length <= 1) return raw;
+  raw.sort((a, b) => a.start - b.start || b.end - a.end);
+  const merged: ReplacementSpan[] = [];
+  for (const cur of raw) {
+    const prev = merged.at(-1);
+    if (prev && cur.start < prev.end) {
+      if (cur.end > prev.end) {
+        prev.end = cur.end;
+        if (prev.replacement !== cur.replacement) {
+          prev.replacement = '[REDACTED]';
+          prev.labeled = false;
+        }
+      }
+      // If cur is strictly contained inside prev, keep prev (longer match wins).
+    } else {
+      merged.push({ ...cur });
+    }
+  }
+  return merged;
+}
+
+function isSpanCoveredByRanges(
+  text: string,
+  span: TextRange,
+  coveredRanges: readonly TextRange[],
+): boolean {
+  const spanText = text.slice(span.start, span.end);
+  if (URL_CREDENTIAL_START_RE.test(spanText)) {
+    const parts = URL_CREDENTIAL_PARTS_RE.exec(spanText);
+    if (!parts) return false;
+    const passStart = span.start + parts[1]!.length;
+    const passEnd = passStart + parts[2]!.length;
+    return containsRange(coveredRanges, passStart, passEnd);
+  }
+  // Coverage permits at most one trailing quote, so only ranges reaching
+  // the final two characters can qualify.
+  for (let i = firstEndingAfter(coveredRanges, span.end - 2); i < coveredRanges.length; i++) {
+    const m = coveredRanges[i]!;
+    if (span.end <= m.start) break;
+    if (span.start >= m.end) continue;
     if (m.start <= span.start && m.end >= span.end) return true;
-    const prefix = out.slice(span.start, m.start);
-    const suffix = m.end < span.end ? out.slice(m.end, span.end) : '';
-    if (suffix.length > 1) return false;
-    if (prefix.includes('://') || prefix.includes('@')) return false;
+    const prefix = text.slice(span.start, m.start);
+    const suffix = m.end < span.end ? text.slice(m.end, span.end) : '';
+    if (suffix.length > 1) continue;
+    if (prefix.includes('://') || prefix.includes('@')) continue;
 
     if (suffix.length === 1) {
       const openQuote = prefix.at(-1);
-      if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) return false;
+      if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) continue;
       const beforeQuote = prefix.slice(0, -1);
-      if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) return false;
-      if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) return false;
+      if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) continue;
+      if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) continue;
       return true;
     }
 
     if (prefix.length === 0) return true;
-    if (!LABEL_PREFIX_SEP_RE.test(prefix)) return false;
-    if (detectSecrets(prefix.trimEnd()).some(s => s.tier === 'tier_a')) return false;
+    if (!LABEL_PREFIX_SEP_RE.test(prefix)) continue;
+    if (detectSecrets(prefix.trimEnd()).some(s => s.tier === 'tier_a')) continue;
     return true;
-  });
+  }
+  return false;
+}
+
+function isCleanBoundary(text: string, start: number, end: number): boolean {
+  const before = start > 0 ? text[start - 1]! : '';
+  const after = end < text.length ? text[end]! : '';
+  return (!before || !WORD_CHAR_RE.test(before)) && (!after || !WORD_CHAR_RE.test(after));
+}
+
+function applyReplacements(text: string, spans: readonly ReplacementSpan[]): string {
+  if (spans.length === 0) return text;
+  let out = '';
+  let cursor = 0;
+  for (const span of spans) {
+    out += text.slice(cursor, span.start) + span.replacement;
+    cursor = span.end;
+  }
+  out += text.slice(cursor);
+  return out;
+}
+
+/** Single-pass exact resolved secret scrubbing (longest-first -> `[REDACTED:VAR]` or `[REDACTED]`). */
+export function scrubExactSecrets(
+  text: string,
+  secrets?: ConnectorSecretBag | readonly ConnectorSecretBag[],
+  protectedRanges?: readonly TextRange[],
+): string {
+  if (!text) return text;
+  const entries = mergeBags(secrets);
+  if (entries.length === 0) return text;
+  const trustedMarkers = mergeRanges(protectedRanges ?? []);
+  const exactSpans = findExactSecretSpans(text, entries, trustedMarkers);
+  return applyReplacements(text, exactSpans);
 }
 
 /**
- * Two-pass connector text redaction:
- * 1. Exact resolved secret scrubbing (longest-first -> `[REDACTED:VAR]` or `[REDACTED]`)
- * 2. Tier A credential pattern scrubbing via `detectSecrets` (preserving Tier B contact info)
+ * Single-pass span-based connector text redaction:
+ * Computes both exact resolved-secret spans and Tier A credential spans against the ORIGINAL
+ * unmutated content, merges overlapping spans without rewriting generated markers, and renders
+ * replacements once (preserving Tier B contact info).
  */
-export function scrubConnectorText(
+export function scrubConnectorTextWithEdits(
   text: string,
   secrets?: ConnectorSecretBag | readonly ConnectorSecretBag[],
-): string {
-  if (!text) return text;
-  let out = text;
+  protectedRanges?: readonly TextRange[],
+  skipTierARanges?: readonly TextRange[],
+): { readonly text: string; readonly edits: readonly { readonly start: number; readonly end: number; readonly replacement: string }[] } {
+  if (!text) return { text, edits: [] };
+  const entries = mergeBags(secrets);
+  const trustedMarkers = mergeRanges(protectedRanges ?? []);
+  const exactSpans = findExactSecretSpans(text, entries, trustedMarkers);
+  const existingMarkers = mergeRanges([...findExistingMarkerRanges(text), ...(protectedRanges ?? [])]);
+  const coveredRanges = mergeRanges([...exactSpans, ...existingMarkers]);
+  const mergedSkipTierA = skipTierARanges && skipTierARanges.length > 0 ? mergeRanges(skipTierARanges) : [];
 
-  // Pass 1: exact resolved secrets (longest-first).
-  for (const entry of mergeBags(secrets)) {
-    if (!out.includes(entry.value)) continue;
-    const replacement = entry.label ? `[REDACTED:${entry.label}]` : '[REDACTED]';
-    out = out.replaceAll(entry.value, replacement);
-  }
-
-  // Pass 2: Tier A credential patterns (deliberately preserving Tier B contact info).
-  const markerRanges: Array<{ start: number; end: number }> = [];
-  REDACTED_MARKER_GLOBAL_RE.lastIndex = 0;
-  for (const match of out.matchAll(REDACTED_MARKER_GLOBAL_RE)) {
-    const start = match.index ?? 0;
-    markerRanges.push({ start, end: start + match[0].length });
-  }
-
-  const uncoveredSpans = detectSecrets(out)
+  const uncoveredTierA = mergeRanges(detectSecrets(text)
     .filter(span => span.tier === 'tier_a')
-    .filter(span => !isSpanCoveredByMarker(out, span, markerRanges));
+    .filter(span => !containsRange(mergedSkipTierA, span.start, span.end))
+    .filter(span => !isSpanCoveredByRanges(text, span, coveredRanges)));
 
-  if (uncoveredSpans.length === 0) return out;
+  if (uncoveredTierA.length === 0) {
+    return { text: applyReplacements(text, exactSpans), edits: exactSpans };
+  }
 
-  // Subtract existing redaction markers so overlapping Tier A spans never mangle markers
-  // and never drop unredacted secret portions.
-  const segments: Array<{ start: number; end: number }> = [];
-  for (const span of uncoveredSpans) {
+  // Keep labeled exact spans that sit on clean word boundaries intact (e.g. `?token=KNOWN`)
+  // while merging mid-word / unlabeled exact overlaps (e.g. short secret `B` inside `Bearer ...`)
+  // into the surrounding Tier A redaction span.
+  const preserveRanges = mergeRanges([
+    ...existingMarkers,
+    ...exactSpans.filter(e => e.labeled && isCleanBoundary(text, e.start, e.end)),
+  ]);
+
+  const tierASegments: ReplacementSpan[] = [];
+  let marker = 0;
+  for (const span of uncoveredTierA) {
     let cur = span.start;
-    for (const m of markerRanges) {
-      if (m.end <= cur) continue;
+    while (marker < preserveRanges.length && preserveRanges[marker]!.end <= cur) marker++;
+    for (; marker < preserveRanges.length; marker++) {
+      const m = preserveRanges[marker]!;
       if (m.start >= span.end) break;
       if (m.start > cur) {
-        const sub = out.slice(cur, m.start);
+        const sub = text.slice(cur, m.start);
         if (!SINGLE_QUOTE_CHAR_RE.test(sub)) {
-          segments.push({ start: cur, end: m.start });
+          tierASegments.push({ start: cur, end: m.start, replacement: '[REDACTED]', labeled: false });
         }
       }
       cur = Math.max(cur, m.end);
+      if (cur >= span.end) break;
     }
     if (cur < span.end) {
-      const sub = out.slice(cur, span.end);
+      const sub = text.slice(cur, span.end);
       if (!SINGLE_QUOTE_CHAR_RE.test(sub)) {
-        segments.push({ start: cur, end: span.end });
+        tierASegments.push({ start: cur, end: span.end, replacement: '[REDACTED]', labeled: false });
       }
     }
   }
 
-  if (segments.length === 0) return out;
+  const combined: ReplacementSpan[] = [...exactSpans, ...tierASegments];
+  if (combined.length === 0) return { text, edits: [] };
 
-  segments.sort((a, b) => a.start - b.start || b.end - a.end);
-
-  const merged: Array<{ start: number; end: number }> = [];
-  for (const span of segments) {
-    const prev = merged.at(-1);
-    if (prev && span.start <= prev.end) {
+  combined.sort((a, b) => a.start - b.start || b.end - a.end);
+  const finalSpans: ReplacementSpan[] = [];
+  for (const span of combined) {
+    const prev = finalSpans.at(-1);
+    if (prev && span.start < prev.end) {
       if (span.end > prev.end) prev.end = span.end;
+      prev.replacement = '[REDACTED]';
+      prev.labeled = false;
+    } else if (prev && span.start === prev.end && prev.replacement === '[REDACTED]' && span.replacement === '[REDACTED]') {
+      prev.end = span.end;
     } else {
-      merged.push({ start: span.start, end: span.end });
+      finalSpans.push({ ...span });
     }
   }
 
-  let redacted = '';
-  let cursor = 0;
-  for (const span of merged) {
-    redacted += out.slice(cursor, span.start) + '[REDACTED]';
-    cursor = span.end;
-  }
-  redacted += out.slice(cursor);
-  return redacted;
+  return { text: applyReplacements(text, finalSpans), edits: finalSpans };
+}
+
+export function scrubConnectorText(
+  text: string,
+  secrets?: ConnectorSecretBag | readonly ConnectorSecretBag[],
+  protectedRanges?: readonly TextRange[],
+): string {
+  return scrubConnectorTextWithEdits(text, secrets, protectedRanges).text;
+}
+
+/**
+ * Serializes a structured connector payload after applying object-level secret-key redaction,
+ * returning both the JSON string and the exact ranges of generated `[REDACTED...]` markers so an
+ * outer assembly-level pass never rewrites already-rendered markers.
+ */
+export function scrubConnectorJsonBlock(
+  value: unknown,
+  secrets?: ConnectorSecretBag | readonly ConnectorSecretBag[],
+): { readonly text: string; readonly protectedRanges: readonly TextRange[] } {
+  const scrubbed = scrubConnectorValue(value, secrets, { redactSecretKeys: true });
+  const text = JSON.stringify(scrubbed);
+  return { text, protectedRanges: findExistingMarkerRanges(text) };
 }
 
 export function scrubConnectorValue<T>(
@@ -365,6 +544,11 @@ export function scrubConnectorValue<T>(
   const walk = (current: unknown, seen: Set<unknown>, depth: number): unknown => {
     if (depth > 16) return '[truncated]';
     if (typeof current === 'string') return scrubConnectorText(current, secrets);
+    if (typeof current === 'number' || typeof current === 'bigint') {
+      const asText = String(current);
+      const scrubbed = scrubExactSecrets(asText, secrets);
+      return scrubbed !== asText ? scrubbed : current;
+    }
     if (current === null || current === undefined || typeof current !== 'object') return current;
     if (seen.has(current)) return '[circular]';
     seen.add(current);

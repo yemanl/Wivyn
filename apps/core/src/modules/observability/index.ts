@@ -6,7 +6,7 @@ import {
   type ContextInspection,
   type ObservabilitySummary,
 } from '@wivyn/protocol';
-import { defineModule, type ModuleContext } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import {
   buildObservabilitySummary,
   inspectEntries,
@@ -38,16 +38,29 @@ function resolveContextWindow(ctx: ModuleContext): number | null {
 export default defineModule(ctx => {
   async function inspectWithMeta(conversationId: string) {
     const conversation = await ctx.use('conversations').resolve(conversationId);
-    const entries = await readConversationEntries(conversation);
+    const [entries, agent] = await Promise.all([
+      readConversationEntries(conversation),
+      conversation.agent(BACKGROUND_CONTEXT),
+    ]);
     const observedAt = new Date(ctx.now()).toISOString();
     const connectorToolsCount = ctx.has('mcp') ? ctx.use('mcp').totalToolCount() : 0;
+    const contextEngineering = ctx.has('context')
+      ? await ctx
+          .use('context')
+          .inspectConversation(conversationId, { entries, agent })
+          .catch(() => undefined)
+      : undefined;
+    const contextWindow = ctx.has('models')
+      ? ctx.use('models').contextWindowFor(agent.model)
+      : resolveContextWindow(ctx);
     const { inspection, cacheBreakCount } = inspectEntries({
       conversationId,
       entries,
       tools: ctx.tools(),
       connectorToolsCount,
-      contextWindow: resolveContextWindow(ctx),
+      contextWindow,
       observedAt,
+      contextEngineering,
     });
     return {
       inspection: ContextInspectionSchema.parse(inspection),
