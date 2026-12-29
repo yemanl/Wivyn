@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, mkdir, open, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 
@@ -78,9 +78,9 @@ export async function resolveObservedTargetPath(
   if (insideBase && relToBase) {
     const segments = relToBase.split(sep).filter(Boolean);
     let cursor = canonicalBase;
-    for (let i = 0; i < segments.length - 1; i++) {
+    for (let i = 0; i < segments.length; i++) {
       cursor = join(cursor, segments[i]!);
-      const st = await lstat(cursor).catch(() => null);
+      const st = await lstat(cursor).catch(absentOnly);
       if (!st) break;
       if (st.isSymbolicLink()) {
         return { path: join(canonicalBase, ...segments), forbiddenReason: 'symlink' };
@@ -263,4 +263,63 @@ export function displayRelativePath(fullPath: string, projectCwd: string | null 
   const rel = relative(projectCwd, fullPath);
   if (!rel || rel.startsWith(`..${sep}`) || rel === '..' || isAbsolute(rel)) return fullPath;
   return rel;
+}
+
+// Darwin O_NOFOLLOW_ANY also rejects symlinks in ancestor components.
+const projectNoFollow = process.platform === 'darwin' ? 0x20000000 : constants.O_NOFOLLOW;
+
+function absentOnly(error: unknown): null {
+  if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+  throw error;
+}
+
+export async function projectTarget(root: string, relPath: string, expected?: string) {
+  if (isAbsolute(relPath) || relPath.split(sep).some(segment => !segment || segment === '..' || segment === '.')) {
+    throw new Error('Invalid workspace path');
+  }
+  const base = await realpath(root);
+  const target = await resolveObservedTargetPath(relPath, base);
+  if (target.forbiddenReason || (expected && expected !== target.path)) {
+    throw new Error('Unsafe workspace target: ' + relPath);
+  }
+  const stat = await lstat(target.path).catch(absentOnly);
+  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Unsafe workspace file: ' + relPath);
+  return { path: target.path, stat };
+}
+
+export async function readProjectFile(root: string, relPath: string) {
+  const { path, stat } = await projectTarget(root, relPath);
+  if (!stat) return null;
+  const file = await open(path, constants.O_RDONLY | projectNoFollow | constants.O_NONBLOCK);
+  try {
+    const actual = await file.stat();
+    if (!actual.isFile() || actual.ino !== stat.ino || actual.dev !== stat.dev) throw new Error('Workspace target changed');
+    return { content: await file.readFile(), mode: actual.mode & 0o777 };
+  } finally {
+    await file.close();
+  }
+}
+
+export async function applyProjectEdit(root: string, edit:
+  { relPath: string; action: 'delete' } | { relPath: string; action: 'write'; mode: number; content: Buffer },
+  expected?: string) {
+  const { path } = await projectTarget(root, edit.relPath, expected);
+  if (edit.action === 'delete') return rm(path, { force: true });
+  await mkdir(dirname(path), { recursive: true });
+  const { stat } = await projectTarget(root, edit.relPath, path);
+  const flags = constants.O_WRONLY | projectNoFollow | constants.O_NONBLOCK;
+  const file = await open(path, stat ? flags : flags | constants.O_CREAT | constants.O_EXCL, edit.mode);
+  try {
+    const actual = await file.stat();
+    const verified = (await projectTarget(root, edit.relPath, path)).stat;
+    if (!verified || verified.ino !== actual.ino || verified.dev !== actual.dev ||
+        !actual.isFile() || actual.nlink !== 1 || (stat && (stat.ino !== actual.ino || stat.dev !== actual.dev))) {
+      throw new Error('Workspace target changed');
+    }
+    await file.truncate(0);
+    await file.writeFile(edit.content);
+    await file.chmod(edit.mode & 0o777);
+  } finally {
+    await file.close();
+  }
 }

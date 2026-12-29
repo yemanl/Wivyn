@@ -39,6 +39,7 @@ import {
   type WorkspaceReport,
 } from './ledger.js';
 import { createSubagentRecovery } from './recovery.js';
+import { recoverFinalizations } from './storage-recovery.js';
 import { waitForSubagents } from './wait.js';
 import type { TurnWorkspaceManager, WorkspaceFileEdit, WorkspaceLease } from './workspace.js';
 
@@ -121,18 +122,17 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     effectiveParentRequestId: string | null,
   ): Promise<WorkspaceReport | null> {
     const lease = activeLeases.get(row.id);
+    if (!lease && row.workspaceProjectCwd && row.role !== 'explorer') throw new Error('Missing workspace lease');
     if (!lease) return null;
     const ledger = getLedger();
     const stagedBranchId = `${lease.branch}-t${row.turnCount}-${randomBytes(2).toString('hex')}`;
     const applied = await lease.finalize(
-      (edits, opts) =>
-        applyHostEdits(
-          row.ownerConversationId,
-          effectiveParentRequestId,
-          lease.projectCwd,
-          edits,
-          opts,
-        ),
+      async (edits, opts) => {
+        const entry = await leases.latestParentEntryId(row.ownerConversationId);
+        if (!ledger || stopped) throw new Error('Subagent storage unavailable');
+        ledger.beginFinalization(row, effectiveParentRequestId, lease.projectCwd, entry, edits);
+        await applyHostEdits(row.ownerConversationId, effectiveParentRequestId, lease.projectCwd, edits, opts);
+      },
       {
         dryRun: row.mode === 'dry_run',
         label: row.nickname ?? row.description,
@@ -159,7 +159,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     if (!hasData) return null;
 
     const appliedAfterEntryId = await leases.latestParentEntryId(row.ownerConversationId);
-    ledger?.recordMergeEvent({
+    ledger?.finishFinalization({
       agentId: row.id,
       turnNumber: row.turnCount,
       ownerConversationId: row.ownerConversationId,
@@ -259,73 +259,19 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     if (!current || current.status === 'shutdown') return false;
     if (!current.childConversationId || current.childNativeId === null) return false;
 
-    const queued = ledger.listPendingQueuedSubmissions(agentId);
-    if (queued.length === 0) return false;
-    const next = queued[0]!;
-
-    try {
-      const childNativeId = current.childNativeId as Conversation['id'];
-      const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
-      if (!handle) throw new Error(`Agent \`${agentId}\` conversation is unavailable.`);
-
-      ledger.markSubmissionSubmitting(agentId, next.submissionId);
-      await leases.ensureLiveLeaseForResume(current);
-      await conversations().appendChildRequest(current.childConversationId, {
-        requestId: next.submissionId,
-        message: next.message,
+    const next = ledger.getPendingSubmittingSubmission(agentId) ?? ledger.listPendingQueuedSubmissions(agentId)[0];
+    if (!next) return false;
+    const reserved = ledger.promoteSubmission(agentId, next.submissionId);
+    const handle = await ctx.harness().conversation(current.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
+    if (!handle) {
+      await failTurnWithCleanupUnlocked({
+        agentId, current: reserved, turnNumber: reserved.turnCount,
+        childConversationId: current.childConversationId, childRequestId: next.submissionId,
+        errorText: 'Child conversation unavailable',
       });
-      const submission = await handle.submit(
-        { type: 'input', content: next.message, requestId: next.submissionId },
-        BACKGROUND_CONTEXT,
-      );
-      const postSubmitLedger = getLedger();
-      if (!postSubmitLedger || stopped) return true;
-      postSubmitLedger.markSubmissionPiSubmitted(agentId, next.submissionId);
-      const activated = postSubmitLedger.activateSubmission(agentId, next.submissionId, {
-        fromRunning: true,
-      });
-      if (!activated) return false;
-      watchSubmission(
-        agentId,
-        activated.turnCount,
-        current.childConversationId,
-        next.submissionId,
-        submission,
-      );
-      return true;
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : String(error);
-      const errLedger = getLedger();
-      if (errLedger && !stopped) {
-        const aborted = errLedger.abortQueuedSubmissions(agentId, {
-          excludeSubmissionId: next.submissionId,
-          reason: `queued_launch_failed: ${errMsg}`,
-        });
-        await abortPiSubmissionsForRecords(current.childConversationId, aborted);
-        errLedger.settleSubmission(agentId, next.submissionId, 'failed', { error: errMsg });
-        const rendered = renderSubagentReportMessage({
-          id: current.id,
-          status: 'errored',
-          role: current.role,
-          nickname: current.nickname,
-          description: current.description,
-          error: errMsg,
-        });
-        if (
-          errLedger.failTurnAndEnqueueReport({
-            agentId,
-            submissionId: next.submissionId,
-            error: errMsg,
-            renderedReport: rendered,
-            allowFromInterrupted: true,
-          })
-        ) {
-          notifyStatusChange(agentId);
-          await outbox.deliverPending(agentId);
-        }
-      }
       return false;
     }
+    return (await executeRecordedSubmissionUnlocked(reserved, next, handle)).ok;
   }
 
   async function failTurnWithCleanupUnlocked(params: {
@@ -335,28 +281,23 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     childConversationId: string;
     childRequestId: string;
     errorText: string;
-    killProcesses?: boolean;
+    discardLease?: boolean;
   }): Promise<void> {
     const { agentId, current, turnNumber, childConversationId, childRequestId, errorText } = params;
-    if (params.killProcesses && ctx.has('processes')) {
-      await ctx.use('processes').killForChild(childConversationId).catch(() => {});
-    }
     try {
-      await leases.resetToCheckpoint(current);
-    } catch (resetErr) {
-      console.error(
-        'subagent failed-turn workspace reset failed',
-        agentId,
-        resetErr instanceof Error ? resetErr.name : 'Error',
-      );
-      await leases
-        .releaseLeaseFor(agentId, current.childNativeId as Conversation['id'] | null, current)
-        .catch(() => {});
+      if (ctx.has('processes')) await ctx.use('processes').killForChild(childConversationId);
+      if (params.discardLease) {
+        await leases.releaseLeaseFor(agentId, current.childNativeId as Conversation['id'] | null, current);
+      } else {
+        await leases.resetToCheckpoint(current);
+      }
+    } catch {
+      getLedger()?.setCleanupPending(agentId);
     }
     if (stopped) return;
     const ledger = getLedger();
     if (!ledger) return;
-    const aborted = ledger.abortQueuedSubmissions(agentId, { reason: 'preceding_turn_failed' });
+    const aborted = ledger.abortQueuedSubmissions(agentId, { reason: 'preceding_turn_failed', excludeSubmissionId: childRequestId });
     await abortPiSubmissionsForRecords(childConversationId, aborted);
     const rendered = renderSubagentReportMessage({
       id: current.id,
@@ -393,7 +334,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     const ledger = getLedger();
     if (!ledger || stopped) return;
     const current = ledger.get(agentId);
-    if (!current || current.status === 'shutdown') return;
+    if (!current || current.status === 'shutdown' || current.redirectSubmissionId) return;
     if (current.turnCount !== turnNumber) return;
     if (current.status !== 'pending_init' && current.status !== 'running') return;
 
@@ -405,7 +346,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         childConversationId,
         childRequestId,
         errorText: `The subagent stopped without an answer (${outcome.reason}).`,
-        killProcesses: outcome.reason === 'aborted',
+
       });
       return;
     }
@@ -433,12 +374,18 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       workspaceReport = await finalizeLayerFSForTurn(current, effectiveParentRequestId);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      try {
+        await recoverFinalizations(ledger, agentId);
+      } catch {
+        ledger.setCleanupPending(agentId);
+      }
       await failTurnWithCleanupUnlocked({
         agentId,
         current,
         turnNumber,
         childConversationId,
         childRequestId,
+        discardLease: true,
         errorText: `LayerFS workspace finalization failed: ${message}`,
       });
       return;
@@ -515,7 +462,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
           const ledger = getLedger();
           if (!ledger || stopped) return;
           const current = ledger.get(agentId);
-          if (!current || current.turnCount !== turnNumber) return;
+          if (!current || current.redirectSubmissionId || current.turnCount !== turnNumber) return;
           if (current.status !== 'pending_init' && current.status !== 'running') return;
           const message = error instanceof Error ? error.message : String(error);
           await failTurnWithCleanupUnlocked({
@@ -573,23 +520,15 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     handle: Conversation,
   ): Promise<void> {
     const watchKey = `${row.id}:${row.turnCount}`;
-    const activeSub = activeSubmissions.get(watchKey);
+    const activeSub = activeSubmissions.get(watchKey) ??
+      await conversations().submission(row.childConversationId!, row.childRequestId);
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
-    await handle.abort(BACKGROUND_CONTEXT);
-
     if (activeSub) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const drainTimeout = new Promise<void>(resolve => {
-        timer = setTimeout(resolve, INTERRUPT_DRAIN_TIMEOUT_MS);
-        timer.unref?.();
-      });
-      try {
-        await Promise.race([
-          activeSub.wait(withAbortSignal(stopController.signal, BACKGROUND_CONTEXT)).catch(() => {}),
-          drainTimeout,
-        ]);
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
+      const state = await activeSub.status(BACKGROUND_CONTEXT);
+      if (state.status !== 'done' && state.status !== 'unanswered') {
+        await handle.abort(BACKGROUND_CONTEXT);
+        const signal = AbortSignal.any([stopController.signal, AbortSignal.timeout(INTERRUPT_DRAIN_TIMEOUT_MS)]);
+        await activeSub.wait(withAbortSignal(signal, BACKGROUND_CONTEXT));
       }
     }
 
@@ -609,23 +548,23 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       return { ok: false, error: `Agent \`${row.id}\` conversation is not initialized.` };
     }
 
+    let accepted = false;
+    let launching = false;
     try {
-      let submission = await conversations()
-        .submission(row.childConversationId, sub.submissionId)
-        .catch(() => undefined);
-
+      let submission = await conversations().submission(row.childConversationId, sub.submissionId);
+      accepted = Boolean(submission);
+      // A pending redirect with the old child request still selected is a durable abort obligation.
+      if (sub.kind === 'interrupt' && row.childRequestId !== sub.submissionId && !submission) {
+        await abortAndDrainActiveTurnUnlocked(row, handle);
+        ledger.markInterrupted(row.id);
+        await leases.resetToCheckpoint(row);
+      } else if (!submission && (row.status === 'errored' || row.status === 'interrupted')) {
+        await leases.resetToCheckpoint(row);
+      }
+      const reserved = ledger.promoteSubmission(row.id, sub.submissionId);
+      launching = true;
       if (!submission) {
-        if (sub.kind === 'interrupt') {
-          if (row.status === 'running' || row.status === 'pending_init') {
-            ledger.markInterrupted(row.id);
-            await abortAndDrainActiveTurnUnlocked(row, handle);
-          }
-          await leases.resetToCheckpoint(row);
-        } else if (row.status === 'errored' || row.status === 'interrupted') {
-          await leases.resetToCheckpoint(row);
-        }
-
-        await leases.ensureLiveLeaseForResume(row);
+        await leases.ensureLiveLeaseForResume(reserved);
         await conversations().appendChildRequest(row.childConversationId, {
           requestId: sub.submissionId,
           message: sub.message,
@@ -636,6 +575,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         );
       }
 
+      accepted = true;
       const postLedger = getLedger();
       if (!postLedger || stopped) return { ok: true, submissionId: sub.submissionId };
       postLedger.markSubmissionPiSubmitted(row.id, sub.submissionId);
@@ -665,10 +605,18 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       return { ok: true, submissionId: sub.submissionId };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      const errLedger = getLedger();
-      if (errLedger && !stopped) {
-        errLedger.settleSubmission(row.id, sub.submissionId, 'failed', { error: msg });
-        errLedger.clearRedirectSubmission(row.id, sub.submissionId);
+      if (!stopped && launching && !accepted) {
+        const current = ledger.get(row.id)!;
+        const existing = await conversations().submission(row.childConversationId, sub.submissionId);
+        if (existing) {
+          ledger.activateSubmission(row.id, sub.submissionId);
+          watchSubmission(row.id, current.turnCount, row.childConversationId, sub.submissionId, existing);
+          return { ok: true, submissionId: sub.submissionId };
+        }
+        await failTurnWithCleanupUnlocked({
+          agentId: row.id, current, turnNumber: current.turnCount, childConversationId: row.childConversationId,
+          childRequestId: sub.submissionId, errorText: msg,
+        });
       }
       return { ok: false, error: msg };
     }
@@ -697,6 +645,12 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       }
 
       const submissionId = params.submissionId ?? randomUUID();
+      if (row.cleanupPending) return { ok: false, error: 'Agent cleanup is pending.' };
+      const pending = ledger.getPendingSubmittingSubmission(row.id);
+      if ((row.redirectSubmissionId && row.redirectSubmissionId !== submissionId) ||
+          (pending && pending.kind !== 'initial' && pending.submissionId !== submissionId)) {
+        return { ok: false, error: 'Agent submission is still pending.' };
+      }
       const existingSub = ledger.getSubmission(row.id, submissionId);
       if (existingSub) {
         if (
@@ -945,7 +899,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
-    const active = [...activeLeases.values()];
+    const active = [...activeLeases.entries()];
     activeLeases.clear();
     childMounts.clear();
     activeSubmissions.clear();
@@ -953,7 +907,10 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     interruptedTurns.clear();
     ownerLocks.clear();
     statusWaiters.clear();
-    await Promise.allSettled(active.map(lease => lease.release()));
+    await Promise.allSettled(active.map(async ([id, lease]) => {
+      await lease.release();
+      getLedger()?.clearWorkspaceRuntime(id);
+    }));
   }
 
   return {

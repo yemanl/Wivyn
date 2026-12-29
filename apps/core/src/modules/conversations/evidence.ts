@@ -474,6 +474,7 @@ export function extractTurnCompletionEvidence(params: {
   const resolutions = new Map<string, number>();
 
   ingestSubagentMergeEvents({
+    resolutions,
     subagentMergeEvents,
     firstEntryId: entries.length > 0 ? (entries[0]!.id as number) : 0,
     turnChanges,

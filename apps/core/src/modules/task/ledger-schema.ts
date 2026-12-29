@@ -105,6 +105,25 @@ CREATE TABLE IF NOT EXISTS subagent_staged_branches (
   resolved_at INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS subagent_finalizations (
+  agent_id TEXT PRIMARY KEY,
+  turn_number INTEGER NOT NULL,
+  owner_conversation_id TEXT NOT NULL,
+  request_id TEXT,
+  project_cwd TEXT NOT NULL,
+  after_entry INTEGER,
+  edits_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS subagent_applications (
+  branch TEXT PRIMARY KEY REFERENCES subagent_staged_branches(branch),
+  application_id TEXT NOT NULL UNIQUE,
+  request_id TEXT,
+  after_entry INTEGER,
+  outcome TEXT NOT NULL,
+  edits_json TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS subagent_merge_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   agent_id TEXT NOT NULL,
@@ -270,6 +289,7 @@ export type StagedBranchRecord = {
 };
 
 export type SubagentMergeEventRecord = {
+  applicationCallId?: string;
   id: number;
   agentId: string;
   turnNumber: number;

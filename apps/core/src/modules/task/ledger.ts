@@ -46,6 +46,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   db.exec(SUBAGENTS_SCHEMA);
   ensureSubagentsColumns(db);
   migrateLegacyBackgroundTasks(db, now);
+  db.exec("UPDATE subagents SET status='shutdown' WHERE initialized=0 AND status='errored' AND child_native_id IS NULL");
 
   let closed = false;
 
@@ -66,7 +67,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return row ? toRecord(row) : undefined;
   }
 
-  const aux = createLedgerAuxiliaryStores(db, now, inTransaction, get);
+  const { reserveTurn, ...aux } = createLedgerAuxiliaryStores(db, now, inTransaction, get);
 
   function getByReportRequestId(reportRequestId: string): SubagentRecord | undefined {
     const direct = db
@@ -430,7 +431,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
-  function failInit(id: string, error: string): boolean {
+  function failInit(id: string, error: string, pending = false): boolean {
     const ts = now();
     return inTransaction(() => {
       const current = get(id);
@@ -439,10 +440,10 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `UPDATE subagents
            SET status = 'shutdown', last_idle_status = 'errored', error = ?,
-               workspace_report_json = NULL, cleanup_pending = 0, ended_at = ?
+               workspace_report_json = NULL, cleanup_pending = ?, ended_at = ?
            WHERE id = ? AND status = 'pending_init' AND initialized = 0`,
         )
-        .run(error, ts, id);
+        .run(error, Number(pending), ts, id);
       if (Number(result.changes) > 0) {
         db.prepare(
           `UPDATE subagent_submissions
@@ -580,6 +581,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
            SET last_agent_message = ?, result_summary = ?, workspace_report_json = ?, error = NULL
            WHERE id = ?`,
         ).run(params.lastAgentMessage, params.resultSummary, reportJson, params.agentId);
+        const next = aux.listPendingQueuedSubmissions(params.agentId)[0];
+        if (next) reserveTurn(params.agentId, next.submissionId);
       } else {
         db.prepare(
           `UPDATE subagents
@@ -742,7 +745,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   function reopen(id: string): SubagentRecord | undefined {
     const current = get(id);
     if (!current || current.status !== 'shutdown') return current;
-    if (current.cleanupPending) return undefined;
+    if (current.cleanupPending || !current.initialized) return undefined;
     const restored: IdleSubagentStatus = current.lastIdleStatus ?? 'interrupted';
     const result = db
       .prepare(
@@ -840,6 +843,11 @@ export async function openTasksLedger(directory: string, now: () => number) {
     setCleanupPending,
     clearCleanupPending,
     ...aux,
+    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 2,
+    finishStorageMigration: () => db.exec('PRAGMA user_version = 2'),
+    childIds: () => db.prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL').all().map(row => Number(row.child_native_id)),
+    persistedLeases: () => (db.prepare('SELECT * FROM subagents WHERE workspace_handle IS NOT NULL OR ' +
+      'workspace_branch IS NOT NULL OR workspace_mount_path IS NOT NULL OR workspace_home_dir IS NOT NULL').all() as DbRow[]).map(toRecord),
     close,
   };
 }

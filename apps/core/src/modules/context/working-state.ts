@@ -170,6 +170,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   const hasFiles = input.recentFiles.length > 0;
   const hasDelegation = Boolean(input.originalDelegation?.trim());
 
+  const compactTasks = ['### Background Tasks', ...input.tasks.slice(0, 6).map(t => '- ' + t.id + ' [' + t.status + '] (' + t.kind + ')')].join('\n');
   const nonEmptyFlags = [hasTodos, hasPlan, hasTasks, hasProcesses, hasFiles, hasDelegation];
   const laterNonEmptyAfter = (idx: number): number => {
     let count = 0;
@@ -188,6 +189,9 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
     return (candidateSection: string): boolean => {
       const candidateBody =
         sections.length > 0 ? `${sections.join('\n\n')}\n\n${candidateSection}` : candidateSection;
+      if (sectionIdx < 2 && hasTasks) {
+        return estimateTextTokens(renderFull(candidateBody + '\n\n' + compactTasks)) <= effectiveLimit;
+      }
       return estimateTextTokens(renderFull(candidateBody)) <= effectiveLimit;
     };
   };
@@ -211,7 +215,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
         `### Todos (${done}/${input.todos.length} done)`,
         todoLines,
         fitsSectionWithReserve(0),
-        omitted => `- ... (${omitted} additional todo${omitted === 1 ? '' : 's'} omitted to fit reminder budget)`,
+        omitted => `- ... (${omitted} additional todo${omitted === 1 ? '' : 's'} omitted)`,
       ),
     );
   }
@@ -223,7 +227,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
         '### Active Plan',
         input.activePlan!,
         fitsSectionWithReserve(1),
-        '... (plan truncated to working-state budget; remaining steps are tracked in the todos above and compaction summary)',
+        '... (plan excerpt, see the compaction summary for remaining steps)',
       ),
     );
   }
@@ -248,16 +252,16 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       renderedFull === null ||
       (input.tasks.length > 0 && renderedFull.includes('more agent'));
     if (droppedWithDescriptions) {
-      const compactTaskLines = input.tasks.map(t => `- ${t.id} [${t.status}] (${t.kind})`);
+      const compactTaskLines = input.tasks.slice(0, 6).map(t => `- ${t.id} [${t.status}] (${t.kind})`);
       const renderedCompact = fitListSection(
         '### Background Tasks',
         compactTaskLines,
         fitsTaskBudget,
         omitted =>
           `- ... (${omitted} more agent${omitted === 1 ? '' : 's'} omitted; use wait_agent or close_agent)`,
-        extraOmittedTasks,
+        extraOmittedTasks + input.tasks.length - compactTaskLines.length,
       );
-      pushSection(renderedCompact ?? renderedFull);
+      pushSection(input.tasks.length <= 6 && fitsNextSection(compactTasks) && !extraOmittedTasks ? compactTasks : renderedCompact ?? renderedFull);
     } else {
       pushSection(renderedFull);
     }
@@ -321,7 +325,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   let body = sections.join('\n\n');
   let full = renderFull(body);
   if (estimateTextTokens(full) > maxTokens) {
-    const suffix = '\n... (trimmed to working-state budget)';
+    const suffix = '\n... (excerpt)';
     const endWithSuffix = binarySearchUnicodePrefix(body, prefix =>
       estimateTextTokens(renderFull(`${prefix.trimEnd()}${suffix}`)) <= maxTokens,
     );

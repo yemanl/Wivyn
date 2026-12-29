@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto';
+import { applyProjectEdit } from '../../runtime/file-observe.js';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, symlink, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { EntryId, EntryRecord } from '@earendil-works/pi-durable';
-import { parseWaitAgentResult } from '@wivyn/protocol';
+import { WaitAgentDetailsSchema, WaitAgentResultSchema, parseWaitAgentResult } from '@wivyn/protocol';
 import type { EntryClassification } from '../conversations/registry.js';
 import { renderWorkingStateReminder } from '../context/working-state.js';
 import { sanitizeEntriesForForkContext } from './fork-context.js';
@@ -161,6 +163,15 @@ test('H7: cold rebuild retires busy store generation instead of destroying a liv
   );
   assert.equal(forkCount, 2);
 
+  t.mock.method(LayerFSClient.prototype, 'workspaceStatus', async () => ({ changes: [{ path: 'a.txt', change: 'modified' }] }));
+  t.mock.method(LayerFSClient.prototype, 'commitWorkspace', async () => { throw new Error('checkpoint failed'); });
+  for (const dryRun of [true, false]) {
+    let published = false;
+    await assert.rejects(lease1.finalize(async () => { published = true; },
+      { dryRun, onStage: () => { published = true; } }), /checkpoint failed/);
+    assert.equal(published, false);
+  }
+
   // Releasing lease1 finally retires and destroys generation 0 cleanly without affecting generation 1.
   await lease1.release();
   assert.equal(removedSandboxes.includes(home1), true, 'retired generation destroyed once last lease releases');
@@ -265,6 +276,14 @@ test('H14: fork_context honors effective contributions, strips internal inputs/a
     failedReviewAnswerEntryIds: new Set(),
   };
 
+  const tagged = 'left<wivyn-internal>hidden</wivyn-internal>right';
+  for (let i = 1; i < tagged.length; i++) {
+    const split = [tagged.slice(0, i), tagged.slice(i)].map(text => ({ type: 'text' as const, text }));
+    const safe = sanitizeEntriesForForkContext([entries[6]!], { classification,
+      contributions: [[{ role: 'user', content: split, timestamp: 7 }]],
+    });
+    assert.match(JSON.stringify(safe), /leftright/);
+  }
   const forked = sanitizeEntriesForForkContext(entries, { classification, contributions });
   const serialized = JSON.stringify(forked);
   assert.doesNotMatch(serialized, /ORIGINAL_OMITTED_SECRET/);
@@ -315,7 +334,12 @@ test('H16 + M1 + M2 + M3: working-state preserves all 6 open agent IDs, timeout 
   assert.equal(Object.hasOwn(collected.status, '__proto__'), true);
   assert.deepEqual(collected.status['__proto__'], { status: 'not_found' });
   const parsed = parseWaitAgentResult({ status: collected.status, timed_out: false });
-  assert.equal(Object.hasOwn(parsed.status, '__proto__'), true);
+  for (const schema of [WaitAgentDetailsSchema, WaitAgentResultSchema]) {
+    const result = JSON.parse(JSON.stringify(schema.parse(parsed)));
+    assert.equal(Object.hasOwn(result.status, '__proto__'), true);
+    assert.deepEqual(result.status.__proto__, { status: 'not_found' });
+    assert.equal(schema.safeParse({ status: { ['__proto__']: null }, timed_out: false }).success, false);
+  }
   assert.deepEqual(parsed.status['__proto__'], { status: 'not_found' });
   assert.equal(
     JSON.stringify(parsed),
@@ -334,10 +358,54 @@ test('H16 + M1 + M2 + M3: working-state preserves all 6 open agent IDs, timeout 
     workspaceReport: {
       stagedBranch: 't-abc123-t1-99aa',
       conflictFiles: ['src/critical.ts'],
-      conflictDetails: ['- src/critical.ts (3-way conflict)'],
+      conflictDetails: ['- src/critical.ts (3-way conflict)'.repeat(300)],
+      stagedPreview: 'x'.repeat(8000),
     },
   });
   assert.ok(reportText.length <= 4_000);
   assert.match(reportText, /t-abc123-t1-99aa/, 'staged branch ID must not be truncated away');
   assert.match(reportText, /src\/critical\.ts/, 'conflict note must not be truncated away');
+});
+
+test('long plan keeps all six UUIDs and never exposes budget language', () => {
+  const tasks = Array.from({length: 6}, () => ({id: randomUUID(), status: 'completed', kind: 'worker', description: 'x'.repeat(200)}));
+  const text = renderWorkingStateReminder({ compactionEntryId: 1, tasks, activePlan: 'long plan '.repeat(2000),
+    todos: [], processes: [], recentFiles: [], originalDelegation: null })!;
+  for (const task of tasks) assert.ok(text.includes(task.id));
+  assert.doesNotMatch(text, /budget|token limit/i);
+});
+
+test('host reconciliation preserves chmod, detects divergence and rejects unsafe paths', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'workspace-safe-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const edit = { relPath: 'script', action: 'write' as const, content: Buffer.from('new'), mode: 0o644 };
+  const baseline = new Map([['script', snapshotFromBuffer(Buffer.from('old'), 0o644)]]);
+  await writeFile(join(root, 'script'), 'old');
+  await chmod(join(root, 'script'), 0o755);
+  const result = await reconcileEditsAgainstHost([edit], baseline, root, 'worker');
+  assert.deepEqual(result.cleanEdits, [{ ...edit, mode: 0o755 }]);
+  const clash = await reconcileEditsAgainstHost([{ ...edit, mode: 0o600 }], baseline, root, 'worker');
+  assert.deepEqual(clash.conflictFiles, ['script']);
+  await symlink(join(root, 'missing'), join(root, 'link'));
+  await symlink(root, join(root, 'ancestor'));
+  for (const relPath of ['link', 'ancestor/missing', 'script/unsafe', '../escape']) {
+    await assert.rejects(reconcileEditsAgainstHost([{ ...edit, relPath }], baseline, root, 'worker'));
+    await assert.rejects(applyProjectEdit(root, { ...edit, relPath }));
+  }
+  await assert.rejects(lstat(join(root, 'missing')), {code: 'ENOENT'});
+});
+
+test('cleanup propagates non-absence and unrelated LayerFS errors', async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), 'lease-cleanup-'));
+  t.after(() => rm(homeDir, {recursive: true, force: true}));
+  const mgr = new TurnWorkspaceManager(() => homeDir);
+  const info = {homeDir, workspaceHandle: 'handle', branch: 'branch'};
+  await writeFile(join(homeDir, 'file'),'file');
+  await assert.rejects(mgr.cleanupPersistedLease({...info,homeDir:join(homeDir,'file','bad')}),{code:'ENOTDIR'});
+  t.mock.method(mgr as unknown as {getBinaries: () => Promise<unknown>},'getBinaries',async()=>({}));
+  const unmount = t.mock.method(LayerFSClient.prototype,'unmountWorkspace',async()=>{throw new Error('ENOENT executable not found');});
+  await assert.rejects(mgr.cleanupPersistedLease(info), /executable/);
+  unmount.mock.mockImplementation(async()=>{throw Object.assign(new Error('missing'),{code:'WorkspaceNotFound'});});
+  t.mock.method(LayerFSClient.prototype,'removeBranch',async()=>{throw Object.assign(new Error('missing'),{code:'BranchNotFound'});});
+  await mgr.cleanupPersistedLease(info);
 });

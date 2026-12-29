@@ -105,7 +105,8 @@ Subagents run as independent asynchronous child conversations controlled through
 - Before a project-bound turn transitions to `completed` (or before any queued `send_input` follow-up
   is submitted to Pi Durable), Core finalizes its LayerFS overlay under canonical host path locks,
   comparing the fork/checkpoint baseline, child result and current host content in a three-way merge.
-  Disjoint changes auto-merge; conflicts return to the parent without overwriting newer host edits.
+  Core reconciles permissions separately, rejects unsafe paths and commits the workspace checkpoint
+  before applying host changes. Conflicts return to the parent without overwriting newer host edits.
 - Completed, errored and interrupted agents remain open (holding their conversation history, workspace
   lease and concurrency slot out of the 6-agent limit) so the parent can reuse them via `send_input`,
   redirect them with `interrupt: true` (discarding unaccepted dirty edits back to the last finalized
@@ -113,6 +114,10 @@ Subagents run as independent asynchronous child conversations controlled through
 - For staged review or competing implementations, spawn project-bound agents with `mode: "dry_run"`.
   Each turn persists an immutable, conversation-owned staged branch in SQLite; the parent compares
   results and explicitly applies or discards each branch via `agent_branch`.
+  A staged application records its call, request and intended edits before writing. Startup verifies
+  interrupted writes against the host. Applied branches contribute evidence even if tool publication failed.
+- The ledger reserves the next queued request, turn number and report together. A redirect retains its
+  preceding request ID until Pi stops it. Startup cleans idle mounts before a new lease can replace them.
 - Core persists LayerFS workspace metadata, ordered `send_input` queues, immutable completion-report
   outbox entries and durable merge events in `tasks.sqlite`. After a crash or restart, an uncommitted
   mount cannot be reconstructed from a new fork: pre-resume recovery aborts unrecoverable

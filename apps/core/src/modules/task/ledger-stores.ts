@@ -16,6 +16,7 @@ import {
 } from './ledger-schema.js';
 import {
   type BaselineSnapshot,
+  deserializeEdits,
   serializeBaselines,
   serializeEdits,
   type WorkspaceFileEdit,
@@ -63,14 +64,31 @@ export function createLedgerAuxiliaryStores(
     return row ? toSubmissionRecord(row) : undefined;
   }
 
-  function markSubmissionSubmitting(agentId: string, submissionId: string): boolean {
-    const res = db
-      .prepare(
-        `UPDATE subagent_submissions SET status = 'submitting'
-         WHERE agent_id = ? AND submission_id = ? AND status = 'queued'`,
-      )
-      .run(agentId, submissionId);
-    return Number(res.changes) > 0;
+  // Called inside the preceding completion transaction or during recovery of older ledgers.
+  function reserveTurn(agentId: string, submissionId: string) {
+    const current = getAgent(agentId);
+    const sub = getSubmission(agentId, submissionId);
+    if (
+      !current ||
+      current.status === 'shutdown' ||
+      !sub ||
+      (sub.status !== 'queued' && sub.status !== 'submitting')
+    )
+      throw new Error('Invalid submission promotion');
+    if (current.childRequestId === submissionId) return current;
+    const turn = current.turnCount + 1;
+    const report = reportRequestIdFor(agentId, turn);
+    db.prepare(
+      "UPDATE subagent_submissions SET status='submitting', turn_number=? WHERE agent_id=? AND submission_id=?",
+    ).run(turn, agentId, submissionId);
+    db.prepare(
+      "UPDATE subagents SET status='running', child_request_id=?, parent_request_id=?, prompt=?, turn_count=?, " +
+        'report_request_id=?, reported_at=NULL, workspace_report_json=NULL, redirect_submission_id=NULL, ended_at=NULL, error=NULL WHERE id=?',
+    ).run(submissionId, sub.parentRequestId, sub.message, turn, report, agentId);
+    db.prepare(
+      'INSERT INTO subagent_reports (report_request_id,agent_id,owner_conversation_id,turn_number) VALUES (?,?,?,?)',
+    ).run(report, agentId, current.ownerConversationId, turn);
+    return getAgent(agentId)!;
   }
 
   function enqueueSubmission(input: {
@@ -318,9 +336,9 @@ export function createLedgerAuxiliaryStores(
   }
 
   function getStagedBranch(branch: string): StagedBranchRecord | undefined {
-    const row = db
-      .prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?')
-      .get(branch) as DbRow | undefined;
+    const row = db.prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?').get(branch) as
+      | DbRow
+      | undefined;
     return row ? toStagedBranchRecord(row) : undefined;
   }
 
@@ -349,9 +367,9 @@ export function createLedgerAuxiliaryStores(
           | 'in_progress';
       } {
     return inTransaction(() => {
-      const row = db
-        .prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?')
-        .get(branch) as DbRow | undefined;
+      const row = db.prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?').get(branch) as
+        | DbRow
+        | undefined;
       if (!row) return { ok: false as const, reason: 'not_found' as const };
       if (String(row.owner_conversation_id) !== ownerConversationId) {
         return { ok: false as const, reason: 'forbidden' as const };
@@ -381,19 +399,119 @@ export function createLedgerAuxiliaryStores(
     });
   }
 
-  function completeStagedBranchApply(branch: string): void {
+  function beginFinalization(
+    row: SubagentRecord,
+    requestId: string | null,
+    project: string,
+    afterEntry: number | null,
+    edits: readonly WorkspaceFileEdit[],
+  ) {
+    db.prepare('INSERT INTO subagent_finalizations VALUES (?,?,?,?,?,?,?)').run(
+      row.id,
+      row.turnCount,
+      row.ownerConversationId,
+      requestId,
+      project,
+      afterEntry,
+      JSON.stringify(serializeEdits(edits)),
+    );
+  }
+
+  function pendingFinalizations() {
+    return db
+      .prepare('SELECT * FROM subagent_finalizations')
+      .all()
+      .map(row => ({
+        agentId: String(row.agent_id),
+        turnNumber: Number(row.turn_number),
+        ownerConversationId: String(row.owner_conversation_id),
+        project: String(row.project_cwd),
+        parentRequestId: row.request_id === null ? null : String(row.request_id),
+        appliedAfterEntryId: row.after_entry === null ? null : Number(row.after_entry),
+        edits: deserializeEdits(JSON.parse(String(row.edits_json))),
+      }));
+  }
+
+  function finishFinalization(event: Parameters<typeof recordMergeEvent>[0]) {
+    inTransaction(() => {
+      if (event.changedFiles.length || event.mergedFiles.length || event.conflictFiles.length || event.stagedBranch)
+        recordMergeEvent(event);
+      db.prepare('DELETE FROM subagent_finalizations WHERE agent_id=? AND turn_number=?').run(
+        event.agentId,
+        event.turnNumber,
+      );
+    });
+  }
+
+  function prepareApplication(
+    branch: string,
+    owner: string,
+    applicationId: string,
+    requestId: string | null,
+    afterEntry: number | null,
+    outcome: { changedFiles: string[]; mergedFiles: string[] },
+    edits: readonly WorkspaceFileEdit[],
+  ) {
+    const result = db
+      .prepare(
+        'INSERT INTO subagent_applications SELECT branch, ?, ?, ?, ?, ? FROM subagent_staged_branches WHERE branch=? AND owner_conversation_id=? AND status=?',
+      )
+      .run(
+        applicationId,
+        requestId,
+        afterEntry,
+        JSON.stringify(outcome),
+        JSON.stringify(serializeEdits(edits)),
+        branch,
+        owner,
+        'applying',
+      );
+    if (result.changes !== 1) throw new Error('Staged branch claim lost');
+  }
+
+  function application(branch: string, owner: string) {
+    const row = db
+      .prepare(
+        'SELECT a.*, b.status FROM subagent_applications a JOIN subagent_staged_branches b USING(branch) WHERE branch=? AND owner_conversation_id=?',
+      )
+      .get(branch, owner);
+    if (!row) return undefined;
+    return {
+      applicationId: String(row.application_id),
+      applied: row.status === 'applied',
+      requestId: row.request_id === null ? null : String(row.request_id),
+      afterEntry: row.after_entry === null ? null : Number(row.after_entry),
+      outcome: JSON.parse(String(row.outcome)) as { changedFiles: string[]; mergedFiles: string[] },
+      edits: deserializeEdits(JSON.parse(String(row.edits_json))),
+    };
+  }
+
+  function completeStagedBranchApply(branch: string, owner: string, applicationId: string) {
+    inTransaction(() => {
+      const app = application(branch, owner);
+      if (!app || app.applicationId !== applicationId)
+        throw new Error('Staged application identity mismatch');
+      const updated = db
+        .prepare(
+          "UPDATE subagent_staged_branches SET status='applied', resolved_at=? WHERE branch=? AND owner_conversation_id=? AND status='applying'",
+        )
+        .run(now(), branch, owner);
+      if (updated.changes !== 1) throw new Error('Staged branch claim lost');
+    });
+  }
+
+  function cancelApplication(branch: string, applicationId: string) {
     db.prepare(
-      `UPDATE subagent_staged_branches
-       SET status = 'applied', resolved_at = ?
-       WHERE branch = ? AND status = 'applying'`,
-    ).run(now(), branch);
+      "DELETE FROM subagent_applications WHERE branch=? AND application_id=? AND branch IN (SELECT branch FROM subagent_staged_branches WHERE status='applying')",
+    ).run(branch, applicationId);
+    releaseStagedBranchClaim(branch);
   }
 
   function releaseStagedBranchClaim(branch: string): void {
     db.prepare(
       `UPDATE subagent_staged_branches
        SET status = 'staged'
-       WHERE branch = ? AND status = 'applying'`,
+       WHERE branch = ? AND status = 'applying' AND branch NOT IN (SELECT branch FROM subagent_applications)`,
     ).run(branch);
   }
 
@@ -413,9 +531,9 @@ export function createLedgerAuxiliaryStores(
           | 'in_progress';
       } {
     return inTransaction(() => {
-      const row = db
-        .prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?')
-        .get(branch) as DbRow | undefined;
+      const row = db.prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?').get(branch) as
+        | DbRow
+        | undefined;
       if (!row) return { ok: false as const, reason: 'not_found' as const };
       if (String(row.owner_conversation_id) !== ownerConversationId) {
         return { ok: false as const, reason: 'forbidden' as const };
@@ -442,7 +560,9 @@ export function createLedgerAuxiliaryStores(
 
   function recoverInFlightStagedBranches(): number {
     const res = db
-      .prepare(`UPDATE subagent_staged_branches SET status = 'staged' WHERE status = 'applying'`)
+      .prepare(
+        `UPDATE subagent_staged_branches SET status = 'staged' WHERE status = 'applying' AND branch NOT IN (SELECT branch FROM subagent_applications)`,
+      )
       .run();
     return Number(res.changes);
   }
@@ -497,7 +617,31 @@ export function createLedgerAuxiliaryStores(
          ORDER BY id ASC`,
       )
       .all(ownerConversationId, parentRequestId) as DbRow[];
-    return rows.map(toMergeEventRecord);
+    const applied = db
+      .prepare(
+        'SELECT a.rowid AS application_seq, b.agent_id, b.turn_number, b.resolved_at, a.application_id, a.outcome, a.after_entry ' +
+          'FROM subagent_applications a JOIN subagent_staged_branches b USING(branch) ' +
+          "WHERE b.owner_conversation_id=? AND a.request_id=? AND b.status='applied'",
+      )
+      .all(ownerConversationId, parentRequestId);
+    const events = rows.map(toMergeEventRecord);
+    for (const row of applied) {
+      const outcome = JSON.parse(String(row.outcome)) as { changedFiles: string[]; mergedFiles: string[] };
+      events.push({
+        id: -Number(row.application_seq),
+        applicationCallId: JSON.parse(String(row.application_id))[2],
+        agentId: String(row.agent_id),
+        turnNumber: Number(row.turn_number),
+        ownerConversationId,
+        parentRequestId,
+        appliedAt: Number(row.resolved_at),
+        appliedAfterEntryId: row.after_entry === null ? null : Number(row.after_entry),
+        ...outcome,
+        stagedBranch: null,
+        conflictFiles: [],
+      });
+    }
+    return events.sort((a, b) => a.appliedAt - b.appliedAt);
   }
 
   return {
@@ -505,7 +649,8 @@ export function createLedgerAuxiliaryStores(
     listSubmissions,
     listPendingQueuedSubmissions,
     getPendingSubmittingSubmission,
-    markSubmissionSubmitting,
+    reserveTurn,
+    promoteSubmission: (id: string, request: string) => inTransaction(() => reserveTurn(id, request)),
     enqueueSubmission,
     markSubmissionPiSubmitted,
     activateSubmission,
@@ -519,7 +664,21 @@ export function createLedgerAuxiliaryStores(
     getStagedBranch,
     listStagedBranchesByOwner,
     claimStagedBranchForApply,
+    beginFinalization,
+    pendingFinalizations,
+    finishFinalization,
+    prepareApplication,
+    application,
+    pendingApplications: () =>
+      (
+        db
+          .prepare(
+            "SELECT b.* FROM subagent_staged_branches b JOIN subagent_applications USING(branch) WHERE status='applying'",
+          )
+          .all() as DbRow[]
+      ).map(toStagedBranchRecord),
     completeStagedBranchApply,
+    cancelApplication,
     releaseStagedBranchClaim,
     discardStagedBranch,
     recoverInFlightStagedBranches,

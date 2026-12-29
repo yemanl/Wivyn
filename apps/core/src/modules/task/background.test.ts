@@ -88,6 +88,16 @@ test('async spawn_agent delivers exactly-once backgroundTask completion notifica
     assert.equal(beforeFinish[0]!.status, 'running');
     const agentId = beforeFinish[0]!.id;
 
+    const parentRequest = beforeFinish[0]!.parentRequestId!;
+    const evidenceBefore = await ctx.use('conversations').completionEvidence(convId, parentRequest);
+    assert.ok(evidenceBefore);
+    const later = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+    later.prepare('INSERT INTO subagent_merge_events (agent_id, turn_number, owner_conversation_id, parent_request_id, applied_at, changed_files_json, merged_files_json, conflict_files_json) VALUES (?,?,?,?,?,?,?,?)')
+      .run(agentId, 1, convId, parentRequest, Date.now(), '["late.ts"]', '[]', '["conflict.ts"]');
+    later.close();
+    const refreshed = await ctx.use('conversations').completionEvidence(convId, parentRequest);
+    assert.ok(refreshed?.filesEdited.some(edit => edit.path === 'late.ts'));
+    assert.deepEqual(refreshed?.subagentConflicts[0]?.conflictFiles, ['conflict.ts']);
     releaseChild();
     await until(
       () => {
@@ -107,6 +117,8 @@ test('async spawn_agent delivers exactly-once backgroundTask completion notifica
     // Simulate crash right after admission before reported_at was persisted in tasks.sqlite.
     await core.close();
     const db = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+    db.prepare('UPDATE subagent_report_outbox SET reported_at = NULL WHERE agent_id = ?').run(agentId);
+    db.prepare('UPDATE subagent_reports SET reported_at = NULL WHERE agent_id = ?').run(agentId);
     db.prepare('UPDATE subagents SET reported_at = NULL WHERE id = ?').run(agentId);
     db.close();
 

@@ -195,7 +195,7 @@ export function createLeaseController(deps: {
     const persisted = row ?? getLedger()?.get(agentId);
     if (
       persisted &&
-      (persisted.workspaceHomeDir || persisted.workspaceHandle || persisted.workspaceBranch)
+      (persisted.workspaceHomeDir || persisted.workspaceHandle || persisted.workspaceBranch || persisted.workspaceMountPath)
     ) {
       await workspaces.cleanupPersistedLease({
         homeDir: persisted.workspaceHomeDir,
@@ -246,7 +246,10 @@ export function createLeaseController(deps: {
   async function ensureLiveLeaseForResume(row: SubagentRecord): Promise<void> {
     if (!row.workspaceProjectCwd || row.role === 'explorer') return;
     if (activeLeases.has(row.id)) return;
-    if (row.childNativeId === null) return;
+    if (row.childNativeId === null) throw new Error('Child workspace is not initialized');
+    if (row.workspaceBranch || row.workspaceHandle || row.workspaceHomeDir || row.workspaceMountPath) {
+      await releaseLeaseFor(row.id, row.childNativeId as Conversation['id'], row);
+    }
     const childNativeId = row.childNativeId as Conversation['id'];
     const turnKey = `${row.ownerConversationId}:${row.parentRequestId ?? 'session'}`;
     const branch = `t-${randomBytes(4).toString('hex')}`;

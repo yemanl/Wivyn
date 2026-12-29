@@ -607,9 +607,10 @@ export function createCompletionGate(deps: GateDeps) {
     const target = admitted.find(item => item.requestId === requestId);
     if (!row || !target) return undefined;
 
+    const subagentMergeEvents = readSubagentMergeEvents(ctx, stored.conversationId, requestId);
     const persisted = evidenceDoc?.turns.find(turn => turn.requestId === requestId);
     if (
-      persisted &&
+      persisted && !subagentMergeEvents?.length &&
       target.status !== 'pending' && target.answerEntryId !== undefined && persisted.lastAnswerEntryId === target.answerEntryId
     ) {
       return persisted;
@@ -621,7 +622,7 @@ export function createCompletionGate(deps: GateDeps) {
       readTurnChanges(ctx, stored.conversationId, requestId),
       readAskAnswers(ctx, conversation.id, entries),
     ]);
-    const subagentMergeEvents = readSubagentMergeEvents(ctx, stored.conversationId, requestId);
+
     const answerEntry =
       target.answerEntryId !== undefined
         ? entries.find(entry => entry.id === target.answerEntryId)

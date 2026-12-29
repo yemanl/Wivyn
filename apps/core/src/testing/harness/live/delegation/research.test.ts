@@ -10,7 +10,7 @@ const SNAPSHOT = 'snapshot';
 const RUNNER = 'apps/core/src/modules/automations/runner.ts';
 const TASK_INDEX = 'apps/core/src/modules/task/index.ts';
 const TASK_BACKGROUND = 'apps/core/src/modules/task/background.ts';
-const TASK_WORKSPACE = 'apps/core/src/modules/task/workspace.ts';
+const TASK_RECONCILIATION = 'apps/core/src/modules/task/reconciliation.ts';
 const TASK_HELPERS = 'apps/core/src/modules/task/helpers.ts';
 const PULSE = 'apps/core/src/modules/pulse/exploration.ts';
 
@@ -64,7 +64,7 @@ const ORACLE: Record<string, { value: string; wrong: string; groups: ReturnType<
     value: 'reported_not_applied',
     wrong: 'written_with_markers',
     groups: [
-      g(TASK_WORKSPACE, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
+      g(TASK_RECONCILIATION, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
       g(TASK_HELPERS, 'if (applied.conflictFiles?.length) {', 'NOT written to host'),
     ],
   },
@@ -109,7 +109,7 @@ const SNAPSHOT_FILES = [
   'apps/core/src/modules/automations/cron.ts',
   TASK_INDEX,
   TASK_BACKGROUND,
-  TASK_WORKSPACE,
+  TASK_RECONCILIATION,
   TASK_HELPERS,
   'apps/core/src/modules/task/merge.ts',
   'apps/core/src/modules/task/stage-sync.ts',

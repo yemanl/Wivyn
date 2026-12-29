@@ -41,10 +41,13 @@ export function collectFinalStatuses(
       entries.set(id, { status: 'not_found' });
       continue;
     }
-    const currentStatus = toAgentStatus(row);
+    const branch = row.workspaceReport?.stagedBranch;
+    const visible = branch && ledger?.getStagedBranch(branch)?.status !== 'staged'
+      ? { ...row, workspaceReport: null } : row;
+    const currentStatus = toAgentStatus(visible);
     if (isFinalAgentStatus(currentStatus)) {
       entries.set(id, currentStatus);
-      records.push(row);
+      records.push(visible);
     }
   }
   const status: Record<string, AgentStatus> = {};

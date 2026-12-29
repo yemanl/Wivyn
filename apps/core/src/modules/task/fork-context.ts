@@ -55,7 +55,7 @@ function extractPlainText(content: unknown, isCompaction = false): string {
         parts.push(rec.text);
       }
     }
-    joined = parts.join('\n');
+    joined = parts.join('');
   }
   if (!joined) return '';
   return isCompaction ? sanitizeCompactionText(joined) : stripTransientReminders(joined);

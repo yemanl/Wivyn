@@ -73,7 +73,7 @@ export class LayerFSClient {
         try {
           const parsed = JSON.parse(raw) as { error?: string; message?: string };
           if (parsed.message) {
-            throw new Error(`layerfs ${args.slice(0, 2).join(' ')} failed (${parsed.error ?? 'Error'}): ${parsed.message}`);
+            throw Object.assign(new Error(`layerfs ${args.slice(0, 2).join(' ')} failed (${parsed.error ?? 'Error'}): ${parsed.message}`), { code: parsed.error });
           }
         } catch (parseErr) {
           if (parseErr instanceof Error && parseErr.message.startsWith('layerfs ')) throw parseErr;

@@ -3,6 +3,7 @@ import type { TurnChangeRecord } from '../changes/index.js';
 import type { EvidenceFileEdit, EvidenceSubagentConflict } from './evidence.js';
 
 export type SubagentMergeEventEvidence = {
+  readonly applicationCallId?: string;
   readonly agentId: string;
   readonly turnNumber: number;
   readonly appliedAfterEntryId: number | null;
@@ -25,6 +26,7 @@ type MatchTrackedFileFn = (
  */
 export function ingestSubagentMergeEvents(params: {
   readonly subagentMergeEvents: readonly SubagentMergeEventEvidence[] | undefined;
+  readonly resolutions: Map<string, number>;
   readonly firstEntryId: number;
   readonly turnChanges: TurnChangeRecord | undefined;
   readonly matchTrackedFile: MatchTrackedFileFn;
@@ -45,20 +47,21 @@ export function ingestSubagentMergeEvents(params: {
   } = params;
   const seenMergeKeys = new Set<string>();
   for (const event of subagentMergeEvents ?? []) {
-    const mergeKey = `${event.agentId}:${event.turnNumber}`;
+    const mergeKey = event.applicationCallId ?? `${event.agentId}:${event.turnNumber}`;
     if (seenMergeKeys.has(mergeKey)) continue;
     seenMergeKeys.add(mergeKey);
     const effectiveEntryId = event.appliedAfterEntryId ?? firstEntryId;
-    const syntheticCallId = `subagent:${mergeKey}`;
+    const syntheticCallId = event.applicationCallId ?? `subagent:${mergeKey}`;
     if (!event.stagedBranch) {
       const mergedPaths = new Set<string>([...event.mergedFiles, ...event.changedFiles]);
       for (const rawPath of mergedPaths) {
         const matched = matchTrackedFile(rawPath, turnChanges);
         shellStates.delete(matched.path);
+        if (event.applicationCallId) params.resolutions.set(matched.path, effectiveEntryId);
         filesEdited.push({
           path: matched.path,
           displayPath: matched.displayPath,
-          toolName: 'wait_agent',
+          toolName: event.applicationCallId ? 'agent_branch' : 'wait_agent',
           callId: syntheticCallId,
           entryId: effectiveEntryId,
           timestamp: event.appliedAt,
@@ -123,6 +126,8 @@ export function ingestSubagentToolResult(params: {
     (typeof meta?.arguments.action === 'string'
       ? meta.arguments.action === 'apply'
       : details.action === 'apply');
+
+  if (isApply && subagentMergeEvents?.some(event => event.applicationCallId === callId)) return;
 
   const statusMap = isRecord(details.status) ? details.status : undefined;
   // H15: When durable `subagentMergeEvents` are supplied for a real `wait_agent` call (`details.status` present),

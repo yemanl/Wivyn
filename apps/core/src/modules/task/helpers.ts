@@ -1,5 +1,4 @@
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { applyProjectEdit } from '../../runtime/file-observe.js';
 import type { AgentRole } from '@wivyn/protocol';
 import type { SubagentRecord, WorkspaceReport } from './ledger.js';
 import {
@@ -23,8 +22,7 @@ export function reportStatusFor(status: SubagentRecord['status']): 'finished' | 
 
 /**
  * Deterministically renders a bounded (<= 4,000 char) background task report payload.
- * Keeps workspace notes (staged branches, merge conflicts, auto-merged files) intact even when
- * the subagent's prose answer is long, by truncating only the prose body when needed.
+ * Reserve branch identity and file counts when detailed workspace notes exceed the limit.
  */
 export function renderSubagentReportMessage(params: {
   readonly id: string;
@@ -38,7 +36,7 @@ export function renderSubagentReportMessage(params: {
 }): string {
   const reportStatus = params.status === 'completed' ? 'finished' : 'failed';
   const label = params.nickname ? `${params.nickname} · ${params.description}` : params.description;
-  const header = `[Subagent ${reportStatus} · ${params.id} · ${label}]`;
+  const header = `[Subagent ${reportStatus} · ${params.id} · ${label.slice(0, 400)}]`;
   const meta = `Source: background task report (not from the owner)\nRole: ${params.role}`;
   const prefix = `${header}\n${meta}\n\n`;
 
@@ -55,13 +53,17 @@ export function renderSubagentReportMessage(params: {
   const full = `${prefix}${prose}${notesBlock}`.trim();
   if (full.length <= MAX_REPORT_CHARS) return full;
 
-  // Reserve room for workspace notes (conflicts, staged branch IDs) first, then bound the prose body.
-  const reserved = prefix.length + notesBlock.length;
-  if (reserved + 24 < MAX_REPORT_CHARS) {
-    const bodyBudget = MAX_REPORT_CHARS - reserved - 3;
-    return `${prefix}${prose.slice(0, bodyBudget).trimEnd()}...${notesBlock}`.trim();
-  }
-  return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+  const ws = params.workspaceReport;
+  const summary = ws ? [
+    ws.stagedBranch ? 'Staged branch: ' + ws.stagedBranch : '',
+    'Changed: ' + (ws.changedFiles?.length ?? 0) + ', merged: ' + (ws.mergedFiles?.length ?? 0) + ', conflicts: ' + (ws.conflictFiles?.length ?? 0),
+    ws.conflictFiles?.join(', ').slice(0, 400),
+    ws.conflictDetails?.join('\n').slice(0, 700),
+    ws.stagedPreview?.slice(0, 800),
+  ].filter(Boolean).join('\n') : '';
+  const suffix = summary ? '\n\n' + summary : '';
+  const limit = MAX_REPORT_CHARS - prefix.length - suffix.length;
+  return prefix + (prose.length > limit ? prose.slice(0, limit - 3) + '...' : prose) + suffix;
 }
 
 /** Deterministic report rendered strictly from persisted row fields, capped at 4,000 characters. */
@@ -83,14 +85,7 @@ export async function applyEditsDirectly(
   edits: readonly WorkspaceFileEdit[],
 ): Promise<void> {
   for (const edit of edits) {
-    const target = join(projectCwd, edit.relPath);
-    if (edit.action === 'delete') {
-      await rm(target, { force: true });
-      continue;
-    }
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, edit.content, { mode: edit.mode || 0o644 });
-    if (edit.mode) await chmod(target, edit.mode).catch(() => {});
+    await applyProjectEdit(projectCwd, edit);
   }
 }
 

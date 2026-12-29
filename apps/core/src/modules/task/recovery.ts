@@ -157,8 +157,20 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
 
     const errorText =
       'Subagent interrupted. Its original LayerFS workspace could not be recovered.';
-    const targetSubId = row.redirectSubmissionId ?? row.childRequestId;
+    if (!row.initialized && !childConversationId) {
+      ledger.failInit(row.id, errorText);
+      return;
+    }
+    const previous = ledger.getSubmission(row.id, row.childRequestId);
+    const inFlight = previous?.status === 'active' || previous?.status === 'submitting';
+    const next = ledger.getPendingSubmittingSubmission(row.id) ?? ledger.listPendingQueuedSubmissions(row.id)[0];
+    const targetSubId = row.redirectSubmissionId ?? (inFlight ? row.childRequestId : next?.submissionId ?? row.childRequestId);
+    if (targetSubId !== row.childRequestId) {
+      ledger.markInterrupted(row.id);
+      ledger.promoteSubmission(row.id, targetSubId);
+    }
     ledger.abortQueuedSubmissions(row.id, {
+      excludeSubmissionId: targetSubId,
       reason: 'workspace_lost_across_restart',
     });
     const rendered = renderSubagentReportMessage({
@@ -212,39 +224,35 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       }
     }
 
-    // 2. H8: Detect and abort project-bound running/redirecting agents with lost LayerFS leases
-    // BEFORE Pi scheduling resumes!
-    for (const row of ledger.listAgentsWithPendingWork()) {
+    const pending = ledger.listAgentsWithPendingWork();
+    const pendingIds = new Set(pending.map(row => row.id));
+    for (const row of pending) {
       if (isStopped()) return;
-      if (!row.workspaceProjectCwd || activeLeases.has(row.id)) continue;
-      const hasInFlightWorkspaceTurn =
-        row.status === 'pending_init' ||
-        row.status === 'running' ||
-        row.redirectSubmissionId !== null;
-      if (!hasInFlightWorkspaceTurn) continue;
-
-      try {
-        await withAgentLock(row.id, async () => {
-          const current = getLedger()?.get(row.id);
-          if (!current || current.status === 'shutdown' || isStopped()) return;
-          if (!current.workspaceProjectCwd || activeLeases.has(current.id)) return;
-          const stillNeedsAbort =
-            current.status === 'pending_init' ||
-            current.status === 'running' ||
-            current.redirectSubmissionId !== null;
-          if (!stillNeedsAbort) return;
+      await withAgentLock(row.id, async () => {
+        const current = ledger.get(row.id);
+        if (!current || current.cleanupPending || current.status === 'shutdown') return;
+        if (current.workspaceProjectCwd && current.role !== 'explorer' && !activeLeases.has(row.id)) {
           await abortLostWorkspaceAgentUnlocked(current, { preResume: true });
-        });
-      } catch (error) {
-        firstCleanupError ??= error;
-        if (!isStopped()) {
-          console.error(
-            'subagent pre-resume lost-workspace abort failed',
-            row.id,
-            error instanceof Error ? error.name : 'Error',
-          );
+          return;
         }
-      }
+        // Old versions could persist interrupted before actually stopping Pi.
+        if (current.redirectSubmissionId && current.childConversationId && current.childNativeId !== null) {
+          const replacement = await conversations().submission(current.childConversationId, current.redirectSubmissionId);
+          if (!replacement) {
+            await abortChildConversation(current.childNativeId as Conversation['id'], true);
+            if (!ledger.markInterrupted(row.id)) {
+              const prior = ledger.getSubmission(row.id, current.childRequestId);
+              if (prior?.status === 'active' || prior?.status === 'submitting') {
+                ledger.settleSubmission(row.id, current.childRequestId, 'aborted');
+              }
+            }
+          }
+        }
+      });
+    }
+    for (const row of ledger.persistedLeases()) {
+      if (pendingIds.has(row.id) || activeLeases.has(row.id) || row.cleanupPending) continue;
+      await withAgentLock(row.id, () => cleanupShutdownAgentUnlocked(row, { preResume: true }));
     }
 
     if (firstCleanupError !== undefined) throw firstCleanupError;
@@ -303,11 +311,11 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
 
     // Step 2: Handle any project-bound in-flight turn whose LayerFS lease is missing (defense in depth after prepareRecovery).
     if (
-      current.workspaceProjectCwd &&
+      current.workspaceProjectCwd && current.role !== 'explorer' &&
       !activeLeases.has(current.id) &&
       (current.status === 'pending_init' ||
         current.status === 'running' ||
-        current.redirectSubmissionId !== null)
+        current.redirectSubmissionId !== null || currentLedger.getPendingSubmittingSubmission(rowId))
     ) {
       await abortLostWorkspaceAgentUnlocked(current, { preResume: false });
       await deliverPendingOutboxReports(current.id);
@@ -332,6 +340,18 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         await executeRecordedSubmissionUnlocked(current, redirectSub, handle);
         return;
       }
+    }
+
+    const submitting = currentLedger.getPendingSubmittingSubmission(rowId);
+    if (submitting && submitting.kind !== 'initial') {
+      if (!modelsReady()) return;
+      await launchNextQueuedSubmissionUnlocked(rowId);
+      return;
+    }
+    if (currentLedger.getSubmission(rowId, current.childRequestId)?.status === 'completed' &&
+        currentLedger.listPendingQueuedSubmissions(rowId).length) {
+      if (modelsReady()) await launchNextQueuedSubmissionUnlocked(rowId);
+      return;
     }
 
     // Step 4: Active turn (`pending_init` or `running`).
@@ -418,19 +438,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       return;
     }
 
-    // Step 5: H4 — Agent is idle (`completed` / `errored` / `interrupted`) with an unfinished `submitting` submission.
-    const submitting = currentLedger.getPendingSubmittingSubmission(current.id);
-    if (submitting) {
-      const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
-      if (!handle || isStopped()) return;
-      const alreadyInPi = await conversations()
-        .submission(childConversationId, submitting.submissionId)
-        .catch(() => undefined);
-      if (!alreadyInPi && !modelsReady()) return;
-      await executeRecordedSubmissionUnlocked(current, submitting, handle);
-      return;
-    }
-
     // Step 6: H2 — Agent settled cleanly while durable queued submissions remain.
     const queued = currentLedger.listPendingQueuedSubmissions(current.id);
     if (queued.length > 0) {
@@ -450,8 +457,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
   async function reconcileAll(): Promise<void> {
     const ledger = getLedger();
     if (!ledger || isStopped()) return;
-
-    ledger.recoverInFlightStagedBranches();
 
     for (const row of ledger.listCleanupPending()) {
       if (isStopped()) return;

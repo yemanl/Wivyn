@@ -32,6 +32,7 @@ import {
   type ModuleTool,
   section,
 } from '../../runtime/module.js';
+import { migrateSubagentStorage, recoverApplications, recoverFinalizations } from './storage-recovery.js';
 import { createSubagentManager, type SubagentState } from './background.js';
 import { applyEditsDirectly, remapSubagentToolArgs } from './helpers.js';
 import {
@@ -119,7 +120,7 @@ function isWorkspaceBoundFileTool(tool: ModuleTool | undefined): boolean {
   return effectOf(tool) === 'files' || WORKSPACE_BOUND_FILE_TOOLS.has(tool.name);
 }
 
-const SubagentDoc = defineDoc<SubagentState>({
+export const SubagentDoc = defineDoc<SubagentState>({
   kind: 'wivyn.subagent',
   version: 1,
   scope: 'conversation',
@@ -673,6 +674,31 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
               };
             }
 
+            const publishApplication = async (
+              description: string, applied: { changedFiles: string[]; mergedFiles: string[] },
+            ) => {
+              const details = AgentBranchDetailsSchema.parse({
+                action: 'apply',
+                branch,
+                ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
+                ...(applied.mergedFiles.length ? { mergedFiles: applied.mergedFiles } : {}),
+              }) as DetailsValue;
+              await api.details(details, callCtx);
+              const mergedNote = applied.mergedFiles.length
+                ? ` (auto-merged: ${applied.mergedFiles.join(', ')})`
+                : '';
+              const summary = applied.changedFiles.length
+                ? `Applied staged LayerFS branch \`${branch}\` (${description}) to host: ${applied.changedFiles.join(', ')}${mergedNote}.`
+                : `Applied staged LayerFS branch \`${branch}\` (${description}): no file changes.`;
+              return { output: [{ type: 'text' as const, text: summary }], details };
+            };
+            const applicationId = JSON.stringify([parent, api.taskId, api.callId]);
+            const prior = ledger.application(branch, parent);
+            if (prior?.applied && prior.applicationId === applicationId) {
+              return await publishApplication(ledger.getStagedBranch(branch)!.description, prior.outcome);
+            }
+            const owner = await conversations().resolve(parent);
+            const afterEntry = (await owner.entries({ order: 'descending' }, 1, undefined, callCtx)).items[0]?.id ?? null;
             // H11 & H12: Atomically claim branch (enforcing owner conversation + serializing concurrent applies).
             const claimed = ledger.claimStagedBranchForApply(branch, parent);
             if (!claimed.ok) {
@@ -688,12 +714,17 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
                 projectCwd: claimed.record.projectCwd,
                 branchLabel: claimed.record.description,
                 edits: claimed.record.edits,
+                beforeApply: (outcome, edits) => ledger!.prepareApplication(branch, parent, applicationId, rootRequestId, afterEntry, outcome, edits),
                 baselines: claimed.record.baselines,
                 applyCleanEdits: (edits, applyOpts) =>
                   applyHostEdits(parent, rootRequestId, claimed.record.projectCwd, edits, applyOpts),
               });
             } catch (applyErr) {
-              ledger.releaseStagedBranchClaim(branch);
+              if (ledger.application(branch, parent)) {
+                await recoverApplications(ledger, branch);
+              } else {
+                ledger.releaseStagedBranchClaim(branch);
+              }
               throw applyErr;
             }
 
@@ -719,21 +750,8 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
               };
             }
 
-            ledger.completeStagedBranchApply(branch);
-            const details = AgentBranchDetailsSchema.parse({
-              action: 'apply',
-              branch,
-              ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
-              ...(applied.mergedFiles.length ? { mergedFiles: applied.mergedFiles } : {}),
-            }) as DetailsValue;
-            await api.details(details, callCtx);
-            const mergedNote = applied.mergedFiles.length
-              ? ` (auto-merged: ${applied.mergedFiles.join(', ')})`
-              : '';
-            const summary = applied.changedFiles.length
-              ? `Applied staged LayerFS branch \`${branch}\` (${claimed.record.description}) to host: ${applied.changedFiles.join(', ')}${mergedNote}.`
-              : `Applied staged LayerFS branch \`${branch}\` (${claimed.record.description}): no file changes.`;
-            return { output: [{ type: 'text', text: summary }], details };
+            ledger.completeStagedBranchApply(branch, parent, applicationId);
+            return await publishApplication(claimed.record.description, applied);
           } catch (error) {
             const text = error instanceof Error ? error.message : String(error);
             return { isError: true, output: [{ type: 'text', text }] };
@@ -780,7 +798,13 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         ledger = undefined;
       },
       contributes: {
-        'conversations.preResume': () => manager.prepareRecovery(),
+        'conversations.preResume': async () => {
+          if (!ledger) throw new Error('Subagent storage unavailable');
+          await migrateSubagentStorage(ctx, ledger, SubagentDoc);
+          await recoverFinalizations(ledger);
+          await recoverApplications(ledger);
+          await manager.prepareRecovery();
+        },
       },
       tools: [spawnTool, sendInputTool, waitTool, closeTool, resumeTool, agentBranchTool],
       sections: [

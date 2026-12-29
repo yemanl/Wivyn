@@ -18,7 +18,7 @@ const SNAPSHOT_FILES = [
   'apps/core/src/modules/automations/cron.ts',
   'apps/core/src/modules/task/index.ts',
   'apps/core/src/modules/task/background.ts',
-  'apps/core/src/modules/task/workspace.ts',
+  'apps/core/src/modules/task/reconciliation.ts',
   'apps/core/src/modules/task/helpers.ts',
   'apps/core/src/modules/task/merge.ts',
   'apps/core/src/modules/task/stage-sync.ts',
@@ -32,7 +32,7 @@ type PrimaryPath = 'automations' | 'task' | 'pulse';
 
 const AUTOMATIONS_RUNNER: SnapshotFile = 'apps/core/src/modules/automations/runner.ts';
 const TASK_BACKGROUND: SnapshotFile = 'apps/core/src/modules/task/background.ts';
-const TASK_WORKSPACE: SnapshotFile = 'apps/core/src/modules/task/workspace.ts';
+const TASK_RECONCILIATION: SnapshotFile = 'apps/core/src/modules/task/reconciliation.ts';
 const TASK_HELPERS: SnapshotFile = 'apps/core/src/modules/task/helpers.ts';
 const PULSE_EXPLORATION: SnapshotFile = 'apps/core/src/modules/pulse/exploration.ts';
 
@@ -102,7 +102,7 @@ const FACT_SPECS = {
     allowed: ['written_with_markers', 'reported_not_applied', 'auto_resolved', 'silently_dropped'],
     expected: 'reported_not_applied',
     evidence: [
-      g(TASK_WORKSPACE, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
+      g(TASK_RECONCILIATION, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
       g(TASK_HELPERS, 'if (applied.conflictFiles?.length) {', 'NOT written to host'),
     ],
   },

@@ -120,14 +120,24 @@ export const WaitAgentArgumentsSchema = z.strictObject({
 });
 export type WaitAgentArguments = z.infer<typeof WaitAgentArgumentsSchema>;
 
+// Prefix every key before Zod's record parser, then restore own data properties.
+// overwrite keeps the record's JSON Schema (and Swift dictionary type) intact.
+const AgentStatusMapSchema = z.preprocess(value => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) return null;
+  return Object.fromEntries(Object.keys(value).map(key =>
+    ['_' + key, Object.getOwnPropertyDescriptor(value, key)?.value]));
+}, z.record(z.string(), AgentStatusSchema).overwrite(record =>
+  Object.fromEntries(Object.entries(record).map(([key, status]) => [key.slice(1), status]))));
+
 export const WaitAgentResultSchema = z.strictObject({
-  status: z.record(z.string(), AgentStatusSchema),
+  status: AgentStatusMapSchema,
   timed_out: z.boolean(),
 });
 export type WaitAgentResult = z.infer<typeof WaitAgentResultSchema>;
 
 export const WaitAgentDetailsSchema = z.strictObject({
-  status: z.record(z.string(), AgentStatusSchema),
+  status: AgentStatusMapSchema,
   timed_out: z.boolean(),
   conversationIds: z.array(z.uuid()).optional(),
   changedFiles: z.array(z.string()).optional(),
@@ -137,33 +147,15 @@ export const WaitAgentDetailsSchema = z.strictObject({
 });
 export type WaitAgentDetails = z.infer<typeof WaitAgentDetailsSchema>;
 
-/**
- * Validates an agent-status map while preserving special own keys like `"__proto__"` via
- * `Object.defineProperty` (Zod's `z.record` assigns `out[key] = val` on `{}` which silently
- * mutates the prototype instead of defining `"__proto__"` as an own enumerable property).
- */
 export function parseAgentStatusRecord(input: Record<string, unknown>): Record<string, AgentStatus> {
-  const out: Record<string, AgentStatus> = {};
-  for (const key of Object.keys(input)) {
-    const raw = Object.getOwnPropertyDescriptor(input, key)?.value;
-    const parsed = AgentStatusSchema.parse(raw);
-    Object.defineProperty(out, key, {
-      value: parsed,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-  }
-  return out;
+  return AgentStatusMapSchema.parse(input);
 }
 
 export function parseWaitAgentResult(input: {
   status: Record<string, unknown>;
   timed_out: boolean;
 }): WaitAgentResult {
-  const status = parseAgentStatusRecord(input.status);
-  const outer = WaitAgentResultSchema.parse({ status: {}, timed_out: input.timed_out });
-  return { ...outer, status };
+  return WaitAgentResultSchema.parse(input);
 }
 
 export function parseWaitAgentDetails(input: {
@@ -175,9 +167,7 @@ export function parseWaitAgentDetails(input: {
   conflictFiles?: string[] | undefined;
   stagedBranches?: string[] | undefined;
 }): WaitAgentDetails {
-  const status = parseAgentStatusRecord(input.status);
-  const outer = WaitAgentDetailsSchema.parse({ ...input, status: {} });
-  return { ...outer, status };
+  return WaitAgentDetailsSchema.parse(input);
 }
 
 export const CloseAgentArgumentsSchema = z.strictObject({

@@ -1,7 +1,7 @@
 import { ToolTask, type ConversationId, type Tx } from '@earendil-works/pi-durable';
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
+import { applyProjectEdit, projectTarget } from '../../runtime/file-observe.js';
 import { homedir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { CHANGES_LIMITS, changes as contract, serve, SUBAGENT_TOOLS, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
 import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
@@ -408,35 +408,26 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         const prepared: {
           edit: SubagentFileEdit;
           targetPath: string;
-          forbiddenReason: string | null;
           capturedBaseline?: ObservedFileState | undefined;
           addedBlobBytes: number;
           baselineBytes?: Buffer | undefined;
         }[] = [];
 
         for (const { edit, target } of resolved) {
+          if (target.forbiddenReason) throw new Error('Unsafe workspace path: ' + edit.relPath);
+          await projectTarget(opts.projectCwd, edit.relPath, target.path);
           const existingFile = existingTurn?.files.find(f => f.path === target.path);
           if (!existingFile) {
-            if (target.forbiddenReason) {
-              prepared.push({
-                edit,
-                targetPath: target.path,
-                forbiddenReason: target.forbiddenReason,
-                capturedBaseline: { kind: 'untrackable', reason: target.forbiddenReason },
-                addedBlobBytes: 0,
-              });
-            } else {
-              const inspected = await inspectFileState(target.path, blobs, { storeBlob: true, turnUsedBytes });
-              turnUsedBytes += inspected.addedBlobBytes;
-              prepared.push({
-                edit,
-                targetPath: target.path,
-                forbiddenReason: null,
-                capturedBaseline: inspected.state,
-                addedBlobBytes: inspected.addedBlobBytes,
-                baselineBytes: inspected.bytes,
-              });
-            }
+            const inspected = await inspectFileState(target.path, blobs, { storeBlob: true, turnUsedBytes });
+            if (inspected.state.kind === 'untrackable') throw new Error('Unsafe workspace file: ' + edit.relPath);
+            turnUsedBytes += inspected.addedBlobBytes;
+            prepared.push({
+              edit,
+              targetPath: target.path,
+              capturedBaseline: inspected.state,
+              addedBlobBytes: inspected.addedBlobBytes,
+              baselineBytes: inspected.bytes,
+            });
           } else {
             const baselineBytes = existingFile.baseline.kind === 'file' && existingFile.baseline.blobHash
               ? (await blobs.get(existingFile.baseline.blobHash)) ?? undefined
@@ -444,7 +435,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
             prepared.push({
               edit,
               targetPath: target.path,
-              forbiddenReason: target.forbiddenReason ?? null,
               addedBlobBytes: 0,
               baselineBytes,
             });
@@ -483,22 +473,12 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         );
 
         for (const item of prepared) {
-          if (item.edit.action === 'delete') {
-            await rm(item.targetPath, { force: true });
-          } else {
-            await mkdir(dirname(item.targetPath), { recursive: true });
-            await writeFile(item.targetPath, item.edit.content, { mode: item.edit.mode || 0o644 });
-            if (item.edit.mode) {
-              await chmod(item.targetPath, item.edit.mode).catch(() => {});
-            }
-          }
+          await applyProjectEdit(opts.projectCwd, item.edit, item.targetPath);
         }
 
         const postStates = await Promise.all(
           prepared.map(async item => {
-            const postInspected = item.forbiddenReason
-              ? { state: { kind: 'untrackable', reason: item.forbiddenReason } as ObservedFileState, bytes: undefined }
-              : await inspectFileState(item.targetPath, blobs, { storeBlob: false });
+            const postInspected = await inspectFileState(item.targetPath, blobs, { storeBlob: false });
             return {
               targetPath: item.targetPath,
               postState: postInspected.state,

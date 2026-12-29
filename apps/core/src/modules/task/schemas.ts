@@ -71,7 +71,7 @@ export const spawnParameters = Type.Object({
       minLength: 1,
       maxLength: 200,
       description:
-        'Optional configured gateway model ID or configured subagent model slot (`subagentDefault`, `subagentExplorer`, `subagentWorker`). Omit to use the role slot or inherit the parent model.',
+        'Optional configured subagent model slot for GPT-6.3 Astra, Gemini Neon or Gemini Helium (`subagentDefault`, `subagentExplorer`, `subagentWorker`). Omit to use the role slot or inherit the parent model.',
     }),
   ),
   reasoning_effort: Type.Optional(thinkingEffortParam),
@@ -188,36 +188,20 @@ export function resolveSubagentModelAndThinking(
     if (!modelsApi) {
       return { ok: false, error: `Model "${trimmedRequested}" is not configured.` };
     }
-    const direct = modelsApi.resolveConfiguredModel(trimmedRequested);
-    if (direct) {
-      resolvedModel = direct;
-      overriddenModel = true;
-    } else if (SUBAGENT_SLOT_NAMES.has(trimmedRequested as ModelSlot)) {
-      const fromSlot = modelsApi.slotModel(trimmedRequested as ModelSlot);
-      if (!fromSlot) {
-        return {
-          ok: false,
-          error: `Model slot "${trimmedRequested}" is not configured with an available gateway model.`,
-        };
-      }
-      resolvedModel = fromSlot;
-      overriddenModel = true;
-    } else {
-      const available = modelsApi.configuredModelIds();
-      const hint = available.length > 0 ? ` Configured models: ${available.join(', ')}.` : '';
-      return {
-        ok: false,
-        error: `Model "${trimmedRequested}" is not configured.${hint}`,
-      };
+    if (!SUBAGENT_SLOT_NAMES.has(trimmedRequested as ModelSlot)) {
+      return { ok: false, error: 'Model is not configured as a subagent slot. Specify subagentDefault, subagentExplorer or subagentWorker.' };
     }
-  } else if (modelsApi) {
-    const slotChoice = modelsApi.slotModel(roleToModelSlot(params.role));
-    if (slotChoice) {
-      resolvedModel = slotChoice;
-      overriddenModel = slotChoice.modelId !== params.parentModel?.modelId;
-    } else if (params.parentModel) {
-      resolvedModel = modelsApi.modelFor(params.parentModel);
+  }
+  const slot = (trimmedRequested || roleToModelSlot(params.role)) as ModelSlot;
+  const chosen = modelsApi?.slotModel(slot);
+  if (chosen) {
+    if (!/^(?:(?:(?:codex|openai)\/)?gpt-6\.3-astra|(?:(?:google|gemini)\/)?gemini(?:-4)?-(?:neon|helium))$/.test(chosen.modelId)) {
+      return { ok: false, error: 'Subagent slot must resolve to GPT-6.3 Astra, Gemini Neon or Gemini Helium.' };
     }
+    resolvedModel = chosen;
+    overriddenModel = Boolean(trimmedRequested) || chosen.modelId !== params.parentModel?.modelId;
+  } else if (trimmedRequested) {
+    return { ok: false, error: 'Model slot is not configured with an available model.' };
   }
 
   const parentParsedThinking = ThinkingLevelSchema.safeParse(params.parentThinking);

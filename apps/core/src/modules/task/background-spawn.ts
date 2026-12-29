@@ -335,8 +335,8 @@ export async function spawnSubagent(
       }
       const errLedger = getLedger();
       if (errLedger && !isStopped()) {
-        if (!latestRow.initialized && !leaseCleanupFailed) {
-          errLedger.failInit(input.agentId, message);
+        if (!latestRow.initialized) {
+          errLedger.failInit(input.agentId, message, leaseCleanupFailed);
           notifyStatusChange(input.agentId);
         } else {
           if (leaseCleanupFailed) errLedger.setCleanupPending(input.agentId);

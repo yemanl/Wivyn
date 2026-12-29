@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { chmod, lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { applyProjectEdit } from '../../runtime/file-observe.js';
 import { systemNow } from '../../runtime/clock.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
 import { LayerFSClient, type LayerFSBinaries, resolveLayerFSBinaries } from './layerfs.js';
-import { isTextBuffer, threeWayMerge } from './merge.js';
+import { type BaselineSnapshot, captureDirectoryBaselines, reconcileEditsAgainstHost, snapshotFromBuffer } from './reconciliation.js';
+export * from './reconciliation.js';
 import {
   buildStagedPreview,
   collectFilesRecursively,
@@ -23,22 +25,6 @@ const LAYERFS_STORE_NAME = 'w';
 const LAYERFS_PROJECT_REF = `${LAYERFS_STORE_NAME}/p`;
 const LAYERFS_SANDBOX_NAME = 's';
 const MAX_INCREMENTAL_SYNC_FILES = 80;
-const MAX_INLINE_BASELINE_BYTES = 2 * 1024 * 1024; // 2 MiB per file inline; larger files store sha256 + size
-
-export type BaselineSnapshot =
-  | { readonly kind: 'absent' }
-  | { readonly kind: 'file'; readonly content: Buffer }
-  | { readonly kind: 'large'; readonly sha256: string; readonly size: number };
-
-export type SerializedWorkspaceFileEdit =
-  | { readonly relPath: string; readonly action: 'write'; readonly contentBase64: string; readonly mode: number }
-  | { readonly relPath: string; readonly action: 'delete' };
-
-export type SerializedBaselineSnapshot =
-  | { readonly kind: 'absent' }
-  | { readonly kind: 'file'; readonly contentBase64: string }
-  | { readonly kind: 'large'; readonly sha256: string; readonly size: number };
-
 export type WorkspaceApplyResult = {
   changedFiles: string[];
   mergedFiles: string[];
@@ -110,98 +96,11 @@ type TurnSession = {
   closed: boolean;
 };
 
-function sha256Hex(buf: Buffer): string {
-  return createHash('sha256').update(buf).digest('hex');
-}
-
-export function snapshotFromBuffer(buf: Buffer | null): BaselineSnapshot {
-  if (buf === null) return { kind: 'absent' };
-  if (buf.length <= MAX_INLINE_BASELINE_BYTES) {
-    return { kind: 'file', content: Buffer.from(buf) };
-  }
-  return { kind: 'large', sha256: sha256Hex(buf), size: buf.length };
-}
-
-export function serializeEdits(edits: readonly WorkspaceFileEdit[]): SerializedWorkspaceFileEdit[] {
-  return edits.map(edit =>
-    edit.action === 'delete'
-      ? { relPath: edit.relPath, action: 'delete' }
-      : {
-          relPath: edit.relPath,
-          action: 'write',
-          contentBase64: edit.content.toString('base64'),
-          mode: edit.mode,
-        },
-  );
-}
-
-export function deserializeEdits(raw: readonly SerializedWorkspaceFileEdit[]): WorkspaceFileEdit[] {
-  return raw.map(item =>
-    item.action === 'delete'
-      ? { relPath: item.relPath, action: 'delete' }
-      : {
-          relPath: item.relPath,
-          action: 'write',
-          content: Buffer.from(item.contentBase64, 'base64'),
-          mode: item.mode,
-        },
-  );
-}
-
-export function serializeBaselines(
-  baselines: ReadonlyMap<string, BaselineSnapshot>,
-  relPaths?: readonly string[],
-): Record<string, SerializedBaselineSnapshot> {
-  const out: Record<string, SerializedBaselineSnapshot> = {};
-  const keys = relPaths ?? [...baselines.keys()];
-  for (const relPath of keys) {
-    const snap = baselines.get(relPath) ?? { kind: 'absent' };
-    if (snap.kind === 'absent') {
-      out[relPath] = { kind: 'absent' };
-    } else if (snap.kind === 'file') {
-      out[relPath] = { kind: 'file', contentBase64: snap.content.toString('base64') };
-    } else {
-      out[relPath] = { kind: 'large', sha256: snap.sha256, size: snap.size };
-    }
-  }
-  return out;
-}
-
-export function deserializeBaselines(
-  raw: Record<string, SerializedBaselineSnapshot>,
-): Map<string, BaselineSnapshot> {
-  const map = new Map<string, BaselineSnapshot>();
-  for (const [relPath, item] of Object.entries(raw)) {
-    if (item.kind === 'absent') {
-      map.set(relPath, { kind: 'absent' });
-    } else if (item.kind === 'file') {
-      map.set(relPath, { kind: 'file', content: Buffer.from(item.contentBase64, 'base64') });
-    } else {
-      map.set(relPath, { kind: 'large', sha256: item.sha256, size: item.size });
-    }
-  }
-  return map;
-}
-
-/** Captures the regular-file baseline of a directory (e.g. a newly mounted workspace) before edits begin. */
-export async function captureDirectoryBaselines(rootDir: string): Promise<Map<string, BaselineSnapshot>> {
-  const relFiles: string[] = [];
-  await collectFilesRecursively(rootDir, rootDir, relFiles);
-  const baselines = new Map<string, BaselineSnapshot>();
-  for (const relPath of relFiles) {
-    if (isIgnoredWorkspacePath(relPath)) continue;
-    const abs = join(rootDir, relPath);
-    const info = await lstat(abs).catch(() => null);
-    if (!info?.isFile()) continue;
-    const buf = await readFile(abs).catch(() => null);
-    baselines.set(relPath, snapshotFromBuffer(buf));
-  }
-  return baselines;
-}
-
-function isNotFoundLayerFSError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /not\s+found|does\s+not\s+exist|no\s+such|not\s+mounted|already\s+unmounted|ENOENT/i.test(message);
+function isNotFoundLayerFSError(error: unknown, resource: 'workspace' | 'branch' = 'workspace'): boolean {
+  const code = (error as { code?: string })?.code;
+  return resource === 'workspace'
+    ? code === 'WorkspaceNotFound' || code === 'WORKSPACE_NOT_FOUND'
+    : code === 'BranchNotFound' || code === 'BRANCH_NOT_FOUND';
 }
 
 async function collectWorkspaceEdits(
@@ -222,15 +121,14 @@ async function collectWorkspaceEdits(
       continue;
     }
 
-    const info = await lstat(absWs).catch(() => null);
-    if (!info) continue;
+    const info = await lstat(absWs);
     if (info.isDirectory()) {
       const nested: string[] = [];
       await collectFilesRecursively(absWs, mountPath, nested);
       for (const nestedRel of nested) {
         if (isIgnoredWorkspacePath(nestedRel)) continue;
         const nestedAbs = join(mountPath, nestedRel);
-        const nestedStat = await lstat(nestedAbs).catch(() => null);
+        const nestedStat = await lstat(nestedAbs);
         if (!nestedStat?.isFile()) continue;
         const content = await readFile(nestedAbs);
         rawEdits.set(nestedRel, {
@@ -247,141 +145,6 @@ async function collectWorkspaceEdits(
   }
 
   return [...rawEdits.values()].sort((a, b) => a.relPath.localeCompare(b.relPath));
-}
-
-function formatHostConflict(
-  edit: WorkspaceFileEdit,
-  reason: string,
-  branchLabel: string,
-): string {
-  if (edit.action === 'delete') {
-    return `- ${edit.relPath} (${reason}): "${branchLabel}" attempted to delete file.`;
-  }
-  if (!isTextBuffer(edit.content)) {
-    return `- ${edit.relPath} (${reason}): "${branchLabel}" wrote ${edit.content.length} bytes.`;
-  }
-  const preview = edit.content.toString('utf8').slice(0, 2000);
-  const truncated = edit.content.length > 2000 ? '\n...(truncated)' : '';
-  return `- ${edit.relPath} (${reason}):\n\`\`\`\n${preview}${truncated}\n\`\`\``;
-}
-
-function hostMatchesBaseline(hostBuf: Buffer | null, base: BaselineSnapshot): boolean {
-  if (base.kind === 'absent') return hostBuf === null;
-  if (hostBuf === null) return false;
-  if (base.kind === 'file') return hostBuf.equals(base.content);
-  return hostBuf.length === base.size && sha256Hex(hostBuf) === base.sha256;
-}
-
-/**
- * Three-way reconciliation comparing each edit's actual fork/checkpoint baseline (`baselines`),
- * fresh host content on disk (`projectCwd`), and the incoming worker edit.
- *
- * Must be executed under canonical per-path locks covering `sortedEdits` so host writes and rewinds
- * cannot interleave between reading the host and applying `cleanEdits`.
- */
-export async function reconcileEditsAgainstHost(
-  sortedEdits: readonly WorkspaceFileEdit[],
-  baselines: ReadonlyMap<string, BaselineSnapshot>,
-  projectCwd: string,
-  branchLabel: string,
-): Promise<{
-  cleanEdits: WorkspaceFileEdit[];
-  mergedFiles: string[];
-  conflictFiles: string[];
-  conflictDetails: string[];
-  nextBaselines: Map<string, BaselineSnapshot>;
-  workspaceSyncEdits: WorkspaceFileEdit[];
-}> {
-  const cleanEdits: WorkspaceFileEdit[] = [];
-  const mergedFiles: string[] = [];
-  const conflictFiles: string[] = [];
-  const conflictDetails: string[] = [];
-  const nextBaselines = new Map<string, BaselineSnapshot>();
-  const workspaceSyncEdits: WorkspaceFileEdit[] = [];
-
-  for (const edit of sortedEdits) {
-    const base = baselines.get(edit.relPath) ?? { kind: 'absent' };
-    const hostBuf = await readFile(join(projectCwd, edit.relPath)).catch(() => null);
-
-    // Case 1: Host has NOT changed since the worker's fork/checkpoint baseline -> clean apply!
-    if (hostMatchesBaseline(hostBuf, base)) {
-      cleanEdits.push(edit);
-      nextBaselines.set(
-        edit.relPath,
-        edit.action === 'write' ? snapshotFromBuffer(edit.content) : { kind: 'absent' },
-      );
-      continue;
-    }
-
-    // Case 2: Host already matches the incoming edit byte-for-byte -> clean no-op!
-    if (edit.action === 'write' && hostBuf !== null && edit.content.equals(hostBuf)) {
-      nextBaselines.set(edit.relPath, snapshotFromBuffer(hostBuf));
-      continue;
-    }
-    if (edit.action === 'delete' && hostBuf === null) {
-      nextBaselines.set(edit.relPath, { kind: 'absent' });
-      continue;
-    }
-
-    // Case 3: Host diverged from baseline -> attempt line-level 3-way merge when base, host, and incoming are text.
-    const canThreeWayMerge =
-      edit.action === 'write' &&
-      base.kind === 'file' &&
-      hostBuf !== null &&
-      isTextBuffer(base.content) &&
-      isTextBuffer(hostBuf) &&
-      isTextBuffer(edit.content);
-
-    if (canThreeWayMerge) {
-      const mergeRes = threeWayMerge(
-        base.content.toString('utf8'),
-        hostBuf.toString('utf8'),
-        edit.content.toString('utf8'),
-        'host',
-        branchLabel,
-      );
-      if (mergeRes.ok) {
-        const mergedBuf = Buffer.from(mergeRes.merged, 'utf8');
-        const mergedEdit: WorkspaceFileEdit = {
-          relPath: edit.relPath,
-          action: 'write',
-          content: mergedBuf,
-          mode: edit.mode,
-        };
-        cleanEdits.push(mergedEdit);
-        mergedFiles.push(edit.relPath);
-        nextBaselines.set(edit.relPath, snapshotFromBuffer(mergedBuf));
-        workspaceSyncEdits.push(mergedEdit);
-        continue;
-      }
-      conflictFiles.push(edit.relPath);
-      conflictDetails.push(
-        `- ${edit.relPath} (3-way conflict with newer host changes vs "${branchLabel}"):\n\`\`\`diff\n${mergeRes.conflictPreview}\n\`\`\``,
-      );
-      continue;
-    }
-
-    // Case 4: Unmergeable divergence (delete vs modify, both created differently, binary conflict, or large file).
-    const reason =
-      base.kind === 'absent' && hostBuf !== null
-        ? 'conflict: file was also created on host'
-        : hostBuf === null
-          ? 'conflict: file was deleted on host'
-          : edit.action === 'delete'
-            ? 'conflict: file was modified on host before delete'
-            : 'binary/large conflict with newer host changes';
-    conflictFiles.push(edit.relPath);
-    conflictDetails.push(formatHostConflict(edit, reason, branchLabel));
-  }
-
-  return {
-    cleanEdits,
-    mergedFiles,
-    conflictFiles,
-    conflictDetails,
-    nextBaselines,
-    workspaceSyncEdits,
-  };
 }
 
 function createLocalPathLocks(): PathLockRunner {
@@ -716,7 +479,7 @@ export class TurnWorkspaceManager {
           await client.removeBranch(LAYERFS_PROJECT_REF, opts.branch);
           branchRemoved = true;
         } catch (error) {
-          if (isNotFoundLayerFSError(error)) {
+          if (isNotFoundLayerFSError(error, 'branch')) {
             branchRemoved = true;
           } else {
             throw error;
@@ -782,7 +545,7 @@ export class TurnWorkspaceManager {
             editBaselines.set(edit.relPath, checkpointBaselines.get(edit.relPath) ?? { kind: 'absent' });
           }
           if (sortedEdits.length > 0) {
-            await client.commitWorkspace(currentHandle, `dry_run ${branchLabel}`).catch(() => {});
+            await client.commitWorkspace(currentHandle, `dry_run ${branchLabel}`);
           }
           // Record the immutable staged branch BEFORE returning so repeated turns never overwrite prior branches.
           options.onStage?.({
@@ -796,7 +559,7 @@ export class TurnWorkspaceManager {
           for (const edit of sortedEdits) {
             checkpointBaselines.set(
               edit.relPath,
-              edit.action === 'write' ? snapshotFromBuffer(edit.content) : { kind: 'absent' },
+              edit.action === 'write' ? snapshotFromBuffer(edit.content, edit.mode) : { kind: 'absent' },
             );
           }
           return {
@@ -830,25 +593,20 @@ export class TurnWorkspaceManager {
               opts.projectCwd,
               branchLabel,
             );
+            // Sync any 3-way merged contents back into the worker's workspace mount so subsequent turns see merged state.
+            for (const syncEdit of res.workspaceSyncEdits) {
+              await applyProjectEdit(currentMountPath, syncEdit);
+            }
+
+            // Commit the workspace checkpoint so future turns only diff new edits and can safely roll back to this point.
+            await client.commitWorkspace(currentHandle, `subagent ${branchLabel}`);
+
             if (res.cleanEdits.length > 0) {
               await applyCleanEdits(res.cleanEdits, { alreadyLocked: true });
             }
             return res;
           },
         );
-
-        // Sync any 3-way merged contents back into the worker's workspace mount so subsequent turns see merged state.
-        for (const syncEdit of reconciled.workspaceSyncEdits) {
-          if (syncEdit.action === 'write') {
-            const wsTarget = join(currentMountPath, syncEdit.relPath);
-            await mkdir(dirname(wsTarget), { recursive: true });
-            await writeFile(wsTarget, syncEdit.content, { mode: syncEdit.mode || 0o644 });
-            if (syncEdit.mode) await chmod(wsTarget, syncEdit.mode).catch(() => {});
-          }
-        }
-
-        // Commit the workspace checkpoint so future turns only diff new edits and can safely roll back to this point.
-        await client.commitWorkspace(currentHandle, `subagent ${branchLabel}`).catch(() => {});
 
         // Refresh fork/checkpoint baselines for every accepted/merged file.
         for (const [relPath, snap] of reconciled.nextBaselines) {
@@ -888,6 +646,7 @@ export class TurnWorkspaceManager {
   async applyStagedEdits(params: {
     projectCwd: string;
     branchLabel: string;
+    beforeApply?: (outcome: { changedFiles: string[]; mergedFiles: string[] }, edits: readonly WorkspaceFileEdit[]) => void;
     edits: readonly WorkspaceFileEdit[];
     baselines: ReadonlyMap<string, BaselineSnapshot>;
     applyCleanEdits: (
@@ -896,6 +655,7 @@ export class TurnWorkspaceManager {
     ) => Promise<void>;
   }): Promise<WorkspaceApplyResult> {
     if (params.edits.length === 0) {
+      params.beforeApply?.({ changedFiles: [], mergedFiles: [] }, []);
       return { changedFiles: [], mergedFiles: [], conflictFiles: [], conflictDetails: [] };
     }
     return this.withProjectPathLocks(
@@ -908,6 +668,9 @@ export class TurnWorkspaceManager {
           params.projectCwd,
           params.branchLabel,
         );
+        if (!res.conflictFiles.length) {
+          params.beforeApply?.({ changedFiles: res.cleanEdits.map(edit => edit.relPath), mergedFiles: res.mergedFiles }, res.cleanEdits);
+        }
         if (res.cleanEdits.length > 0 && res.conflictFiles.length === 0) {
           await params.applyCleanEdits(res.cleanEdits, { alreadyLocked: true });
         }
@@ -931,12 +694,22 @@ export class TurnWorkspaceManager {
     branch: string | null;
     mountPath?: string | null;
   }): Promise<void> {
-    if (info.mountPath) {
-      this.activeMountRoots.delete(info.mountPath);
+    if (!info.homeDir) {
+      if (info.mountPath) {
+        const mount = await lstat(info.mountPath).catch(error => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+        if (!mount) return;
+      }
+      throw new Error('Missing LayerFS home for persisted workspace');
     }
-    if (!info.homeDir) return;
-    const exists = await lstat(info.homeDir).then(() => true, () => false);
-    if (!exists) return;
+    const home = await lstat(info.homeDir).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!home) return;
+    if (!home.isDirectory()) throw new Error('Invalid LayerFS home');
 
     const binaries = await this.getBinaries();
     const client = new LayerFSClient(info.homeDir, binaries);
@@ -952,9 +725,10 @@ export class TurnWorkspaceManager {
       try {
         await client.removeBranch(LAYERFS_PROJECT_REF, info.branch);
       } catch (error) {
-        if (!isNotFoundLayerFSError(error)) throw error;
+        if (!isNotFoundLayerFSError(error, 'branch')) throw error;
       }
     }
+    if (info.mountPath) this.activeMountRoots.delete(info.mountPath);
   }
 
   private closeSession(session: TurnSession): void {
