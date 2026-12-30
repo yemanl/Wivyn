@@ -1,5 +1,6 @@
 import { taskReportStore } from './task-reports.js';
 import type { BriefingCall } from './briefing-helpers.js';
+import { compactRoute } from './policy.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -57,7 +58,10 @@ export async function openProactivityStore(directory: string, now: () => number)
     return db.prepare('SELECT route FROM outreach_routes WHERE source=?').all(key).map(r => JSON.parse(String(r.route)));
   }
   function addRoute(key: string, route: Route) {
-    db.prepare('INSERT OR IGNORE INTO outreach_routes VALUES (?,?)').run(key, JSON.stringify(route));
+    db.prepare('INSERT OR IGNORE INTO outreach_routes VALUES (?,?)').run(
+      key,
+      JSON.stringify(compactRoute(route)),
+    );
   }
 
   ensureProactivityColumns(db);

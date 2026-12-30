@@ -15,6 +15,7 @@ export async function blockedChild(t: TestContext, cancelInitial = false) {
   let failure = false;
   let started = false;
   let blocked = true;
+  let replyText = 'child reply';
   const results: string[] = [];
   const reports: string[] = [];
   const server = await gateway((body: { messages: { role: string; content: unknown }[] }, response) => {
@@ -45,7 +46,7 @@ export async function blockedChild(t: TestContext, cancelInitial = false) {
         response.end('injected child failure');
         return;
       }
-      response.end(streamed('child reply'));
+      response.end(streamed(replyText));
       return;
     } else if (tool) {
       results.push(String(tool.content));
@@ -122,6 +123,9 @@ export async function blockedChild(t: TestContext, cancelInitial = false) {
     database: () => new DatabaseSync(join(root, 'data/modules/proactivity/proactivity.sqlite')),
     failNext() {
       failure = true;
+    },
+    setReply(text: string) {
+      replyText = text;
     },
     release() {
       blocked = false;

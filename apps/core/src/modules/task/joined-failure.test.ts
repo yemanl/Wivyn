@@ -295,6 +295,42 @@ for (const restart of [true, false]) {
   });
 }
 
+for (const emptyReply of ['', '   \n\t  ']) {
+  test(`joined follow-up with empty assistant text completes once with fallback (${JSON.stringify(emptyReply)})`, async t => {
+    const f = await blockedChild(t);
+    const api = f.ctx().use('conversations');
+    const handle = await api.resolve(f.child);
+    const steer = await f.follow();
+    await handle.submit(
+      { type: 'input', content: steer.content, requestId: steer.requestId, whenBusy: 'steer' },
+      context,
+    );
+    f.setReply(emptyReply);
+    f.finish(false);
+    await until(() => f.agent().status === 'completed', 'joined empty reply should complete and release slot');
+    await until(() => f.agent().reportedAt !== null);
+    await until(() => f.reports.length === 1);
+    const joined = await api.requestResult(f.child, steer.requestId);
+    assert.equal(joined.status, 'answered');
+    assert.equal(joined.finalAnswer, undefined);
+    assert.equal(joined.reply, '');
+    assert.equal(
+      f.ctx().use('task').listTasks(f.owner).filter(row => row.status === 'running' || row.status === 'pending_init').length,
+      0,
+    );
+    const rows = f.db.prepare("SELECT * FROM subagent_mailbox WHERE kind='FINAL_ANSWER'").all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.origin_request_id, steer.origin);
+    assert.match(String(rows[0]!.body), /The subagent finished without an answer\./);
+    await f.close();
+    await f.reopen();
+    await f.send('owner after restart');
+    assert.equal(f.agent().status, 'completed');
+    assert.equal(f.db.prepare("SELECT * FROM subagent_mailbox WHERE kind='FINAL_ANSWER'").all().length, 1);
+    assert.equal(f.reports.length, 1);
+  });
+}
+
 test('a settled independent input survives failure of a length-truncated preceding turn', async t => {
   const f = await blockedChild(t);
   const api = f.ctx().use('conversations');

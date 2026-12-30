@@ -338,8 +338,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     const joinedResult = lastJoinedId
       ? await conversations().requestResult(childConversationId, lastJoinedId).catch(() => undefined)
       : childResult;
-    if (!joinedResult || joinedResult.status !== 'answered' ||
-        (lastJoinedId && !joinedResult.finalAnswer && !joinedResult.reply)) {
+    if (!joinedResult || joinedResult.status !== 'answered') {
       scheduleReconcileRetry();
       return 'indeterminate';
     }
@@ -349,8 +348,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     if (!postFinalizeLedger) return 'resolved';
 
     const answer =
-      joinedResult.finalAnswer ||
-      joinedResult.reply ||
+      (joinedResult.finalAnswer?.trim() ? joinedResult.finalAnswer : undefined) ||
+      (joinedResult.reply?.trim() ? joinedResult.reply : undefined) ||
       'The subagent finished without an answer.';
     const mailboxMessageId = deterministicUuidV5(`final:${current.id}:${turnNumber}`);
     const mailboxBody = buildFinalAnswerPayload({

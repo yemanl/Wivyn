@@ -1,6 +1,13 @@
 import type { Automation } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
-import { compositeTaskRoute, expandChannel, reportRoutes, resolveEffectiveDeliveryPolicy, taskRoute } from './policy.js';
+import {
+  compositeTaskRoute,
+  expandChannel,
+  flattenConstraints,
+  reportRoutes,
+  resolveEffectiveDeliveryPolicy,
+  taskRoute,
+} from './policy.js';
 import type { Origin, Route } from './schema.js';
 import type { ProactivityStore } from './store.js';
 
@@ -44,8 +51,10 @@ export function snapshot(s: ProactivityStore, ctx: ModuleContext, route: Route):
     c => !tasks?.deliveryChannel || expandChannel(tasks.deliveryChannel).includes(c),
   );
   const modes = [policy.mode, tasks?.mode];
+  const constraints = route.constraints ? flattenConstraints(route.constraints) : undefined;
   return {
     ...route,
+    ...(constraints ? { constraints } : {}),
     storedMode:
       !channels.length || modes.includes('muted')
         ? 'muted'
@@ -78,7 +87,7 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
     const parent = compositeTaskRoute(parents);
     if (!parent && !origin.owner) return unknown;
     if (parent && parents.some(route => route.automationId !== parent.automationId)) {
-      return { ...unknown, constraints: parents };
+      return { ...unknown, constraints: flattenConstraints(parents) };
     }
     const sourceKind = task ? 'task' : parents.every(r => r.sourceKind === 'routine') ? 'routine' : 'task';
     const auto =
@@ -96,7 +105,7 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
     captureRoutine(key: string, automation: Automation, internal = false, parentRunId?: string) {
       const s = store();
       const route = snapshot(s, ctx, routineRoute(automation));
-      if (parentRunId) route.constraints = s.routes('run:' + parentRunId);
+      if (parentRunId) route.constraints = flattenConstraints(s.routes('run:' + parentRunId));
       if (internal) route.storedMode = 'muted';
       s.addRoute(key, route);
     },

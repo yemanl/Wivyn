@@ -709,3 +709,209 @@ test('Neon High #2: send_message from muted routine and from routine-owned sibli
     assert.equal(probe(row.id, row.reportRequestId).decision, 'suppressed_muted');
   }
 });
+
+test('alternating sibling send_message exchanges keep route snapshots bounded and preserve muted restrictions', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-sibling-route-bound-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const server = await gateway((body, response) => {
+    const req = body as { messages: Array<{ role: string; content: unknown }> };
+    const systemText = req.messages
+      .filter(m => m.role === 'system')
+      .map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+      .join('\n');
+    const lastUserIdx = req.messages.map(m => m.role).lastIndexOf('user');
+    const lastUser = JSON.stringify(req.messages[lastUserIdx]?.content ?? '');
+    const toolMsgs = req.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+
+    if (systemText.includes('/root/sib_a')) {
+      if (toolMsgs.length === 0 && lastUser.includes('PING_B')) {
+        response.end(
+          toolCalls({
+            id: randomUUID(),
+            name: 'send_message',
+            arguments: { target: '/root/sib_b', message: 'ping from a' },
+          }),
+        );
+        return;
+      }
+      response.end(streamed('sib_a done'));
+      return;
+    }
+    if (systemText.includes('/root/sib_b')) {
+      if (toolMsgs.length === 0 && lastUser.includes('PING_A')) {
+        response.end(
+          toolCalls({
+            id: randomUUID(),
+            name: 'send_message',
+            arguments: { target: '/root/sib_a', message: 'ping from b' },
+          }),
+        );
+        return;
+      }
+      response.end(streamed('sib_b done'));
+      return;
+    }
+
+    if (toolMsgs.length === 0 && lastUser.includes('SPAWN_SIB_A')) {
+      response.end(
+        toolCalls({
+          id: randomUUID(),
+          name: 'spawn_agent',
+          arguments: { task_name: 'sib_a', message: 'Initial restricted work', fork_turns: 'none' },
+        }),
+      );
+      return;
+    }
+    if (toolMsgs.length === 0 && lastUser.includes('SPAWN_SIB_B')) {
+      response.end(
+        toolCalls({
+          id: randomUUID(),
+          name: 'spawn_agent',
+          arguments: { task_name: 'sib_b', message: 'Initial owner work', fork_turns: 'none' },
+        }),
+      );
+      return;
+    }
+    if (toolMsgs.length === 0 && lastUser.includes('FOLLOW_A_PING_B')) {
+      response.end(
+        toolCalls({
+          id: randomUUID(),
+          name: 'followup_task',
+          arguments: { target: '/root/sib_a', message: 'PING_B' },
+        }),
+      );
+      return;
+    }
+    if (toolMsgs.length === 0 && lastUser.includes('FOLLOW_B_PING_A')) {
+      response.end(
+        toolCalls({
+          id: randomUUID(),
+          name: 'followup_task',
+          arguments: { target: '/root/sib_b', message: 'PING_A' },
+        }),
+      );
+      return;
+    }
+    response.end(streamed('ok'));
+  });
+  t.after(() => server.close());
+
+  let ctx!: ModuleContext;
+  const capture = defineModule(c => {
+    ctx = c;
+    return { name: 'cap-sibling-bound' };
+  });
+  let core = await openCore(root, { env: server.env(), extra: [capture] });
+  t.after(() => core.close());
+  await core.proactivity.updatePreferences({
+    quietHours: { enabled: false },
+    defaultDelivery: 'desktop',
+    maxPerHour: 100,
+  });
+  const owner = await core.root();
+
+  const submitOwner = async (message: string) => {
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId: owner, requestId: randomUUID(), message }),
+    );
+    await settled(core, owner);
+  };
+  const taskByName = (name: string) => ctx.use('task').listTasks(owner).find(row => row.taskName === name);
+  const waitTurn = async (name: string, turnCount: number) => {
+    await until(() => {
+      const row = taskByName(name);
+      return row?.turnCount === turnCount && row.status === 'completed' && row.reportedAt !== null;
+    });
+    await settled(core, owner);
+  };
+  const probe = (sourceId: string, requestId: string) =>
+    ctx.use('proactivity').submit({
+      dedupKey: randomUUID(),
+      sourceKind: 'task',
+      sourceId,
+      conversationId: owner,
+      requestId,
+      title: 'report',
+      body: 'private',
+      urgency: 'normal',
+    });
+
+  const mutedAuto = await core.automations.create({
+    name: 'muted-sib-a',
+    mode: 'agent',
+    conversationId: owner,
+    prompt: 'SPAWN_SIB_A',
+    scheduleKind: 'interval',
+    intervalMinutes: 60,
+    delivery: 'muted',
+  });
+  await core.automations.runNow({ id: mutedAuto.id });
+  await waitTurn('sib_a', 1);
+  // Relax live policy so only the snapshotted muted constraint can suppress later reports.
+  await core.automations.update({ id: mutedAuto.id, delivery: 'immediate' });
+
+  await submitOwner('SPAWN_SIB_B');
+  await waitTurn('sib_b', 1);
+  const sibBInitial = taskByName('sib_b')!;
+  assert.equal(probe(sibBInitial.id, sibBInitial.reportRequestId).decision, 'delivered');
+
+  // Alternate 14 sibling messages (7 round-trips) so shared ancestry circulates repeatedly.
+  const rounds = 7;
+  for (let i = 1; i <= rounds; i++) {
+    await submitOwner(`FOLLOW_A_PING_B_${i}`);
+    await waitTurn('sib_a', i + 1);
+    await submitOwner(`FOLLOW_B_PING_A_${i}`);
+    await waitTurn('sib_b', i + 1);
+  }
+
+  const tasksDb = new DatabaseSync(join(root, 'data/modules/task/tasks.sqlite'));
+  const routesDb = new DatabaseSync(join(root, 'data/modules/proactivity/proactivity.sqlite'));
+  t.after(() => {
+    tasksDb.close();
+    routesDb.close();
+  });
+
+  const messageKeys = tasksDb
+    .prepare("SELECT route_key, delivered_at FROM subagent_mailbox WHERE kind='MESSAGE' ORDER BY seq")
+    .all() as Array<{ route_key: string; delivered_at: number | null }>;
+  assert.equal(messageKeys.length, rounds * 2);
+  assert.equal(messageKeys.filter(m => m.delivered_at !== null).length, rounds * 2 - 1);
+
+  const sizes: number[] = [];
+  for (const { route_key } of messageKeys) {
+    const row = routesDb
+      .prepare('SELECT route FROM outreach_routes WHERE source=?')
+      .get('task:' + route_key) as { route: string } | undefined;
+    assert.ok(row?.route, `missing route snapshot for ${route_key}`);
+    sizes.push(Buffer.byteLength(row.route, 'utf8'));
+    const parsed = JSON.parse(row.route) as { constraints?: Array<{ constraints?: unknown }> };
+    assert.ok(Array.isArray(parsed.constraints) && parsed.constraints.length > 0);
+    assert.ok(
+      parsed.constraints.every(c => c.constraints === undefined),
+      'inherited constraints must stay flat rather than nesting recursively',
+    );
+    assert.ok(parsed.constraints.length <= 10, `expected bounded constraint count, got ${parsed.constraints.length}`);
+  }
+
+  const maxSize = Math.max(...sizes);
+  assert.ok(maxSize < 4_096, `expected bounded serialized route JSON (<4KB), got ${maxSize} bytes`);
+  assert.equal(
+    sizes.at(-1),
+    sizes.at(-3),
+    `route snapshot size should stabilize across repeated exchanges: ${JSON.stringify(sizes)}`,
+  );
+
+  const sibA = taskByName('sib_a')!;
+  const sibB = taskByName('sib_b')!;
+  assert.equal(probe(sibA.id, sibA.reportRequestId).decision, 'suppressed_muted');
+  assert.equal(probe(sibB.id, sibB.reportRequestId).decision, 'suppressed_muted');
+
+  await core.close();
+  core = await openCore(root, { env: server.env(), extra: [capture] });
+  await ctx.use('conversations').recovered();
+  assert.equal(probe(sibA.id, sibA.reportRequestId).decision, 'suppressed_muted');
+  assert.equal(probe(sibB.id, sibB.reportRequestId).decision, 'suppressed_muted');
+});

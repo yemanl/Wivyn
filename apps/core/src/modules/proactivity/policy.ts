@@ -180,13 +180,14 @@ export function routeAllows(
   );
 }
 
-export function compositeTaskRoute(routes: Route[]): Route | undefined {
+export function compositeTaskRoute(routes: readonly Route[]): Route | undefined {
   if (!routes.length) return;
-  const ids = new Set([...allConstraints(routes)].flatMap(r => r.automationId ? [r.automationId] : []));
+  const constraints = flattenConstraints(routes);
+  const ids = new Set(constraints.flatMap(r => (r.automationId ? [r.automationId] : [])));
   if (ids.size > 1) return;
   const automationId = ids.values().next().value;
   // The composite supplies identity only. Each contributor retains its own audience.
-  return { sourceKind: 'task', automationId, channelOverride: 'both', constraints: routes };
+  return { sourceKind: 'task', automationId, channelOverride: 'both', constraints };
 }
 
 export function taskRoute(
@@ -283,11 +284,40 @@ export function digestRoute(s: ProactivityStore, d: DigestItemRecord): Route {
     storedChannel: d.deliveryChannel,
     channelOverride: d.deliveryChannel,
     deliveryTarget: d.deliveryTarget,
-    constraints: s.routes('submission:' + d.dedupKey),
+    constraints: flattenConstraints(s.routes('submission:' + d.dedupKey)),
   };
 }
 
-export function* allConstraints(routes: Route[]): Generator<Route> {
+function stripRoute(route: Route): Route {
+  const leaf: Record<string, unknown> = {};
+  for (const key of Object.keys(route).sort()) {
+    if (key === 'constraints') continue;
+    const value = (route as Record<string, unknown>)[key];
+    if (value !== undefined) leaf[key] = value;
+  }
+  return leaf as Route;
+}
+
+export function flattenConstraints(routes: readonly Route[]): Route[] {
+  const seen = new Set<string>();
+  const flat: Route[] = [];
+  for (const route of allConstraints(routes)) {
+    const leaf = stripRoute(route);
+    const key = JSON.stringify(leaf);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    flat.push(leaf);
+  }
+  return flat;
+}
+
+export function compactRoute(route: Route): Route {
+  return route.constraints
+    ? { ...stripRoute(route), constraints: flattenConstraints(route.constraints) }
+    : stripRoute(route);
+}
+
+export function* allConstraints(routes: readonly Route[]): Generator<Route> {
   for (const route of routes) {
     yield route;
     if (route.constraints) yield* allConstraints(route.constraints);
