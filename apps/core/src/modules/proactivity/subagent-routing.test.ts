@@ -677,4 +677,35 @@ test('Neon High #2: send_message from muted routine and from routine-owned sibli
   await ctx.use('conversations').recovered();
   assert.equal(probe(ownerWorkerId, ownerWorkerTurn2Report).decision, 'suppressed_muted');
   assert.equal(probe(ownerSibId, ownerSibTurn2Report).decision, 'suppressed_muted');
+
+  // Recreate pre-route storage after both messages entered the children's durable histories.
+  await core.close();
+  const tasks = new DatabaseSync(join(root, 'data/modules/task/tasks.sqlite'));
+  const routes = new DatabaseSync(join(root, 'data/modules/proactivity/proactivity.sqlite'));
+  const messages = tasks.prepare("SELECT * FROM subagent_mailbox WHERE kind='MESSAGE' AND delivered_at IS NOT NULL").all();
+  assert.equal(messages.length, 2);
+  for (const msg of messages) {
+    routes.prepare('DELETE FROM outreach_routes WHERE source=?').run('task:' + msg.route_key);
+  }
+  tasks.prepare('UPDATE subagent_mailbox SET origin_request_id=NULL WHERE recipient_agent_id=?').run(ownerSibId);
+  tasks.exec('ALTER TABLE subagent_mailbox DROP COLUMN route_key');
+  tasks.close();
+  routes.close();
+  core = await openCore(root, { env: server.env(), extra: [capture] });
+  await ctx.use('conversations').recovered();
+  const restored = new DatabaseSync(join(root, 'data/modules/proactivity/proactivity.sqlite'));
+  const direct = messages.find(msg => msg.recipient_agent_id === ownerWorkerId)!;
+  const snapshot = restored.prepare('SELECT route FROM outreach_routes WHERE source=?').get('task:' + direct.route_key);
+  restored.close();
+  assert.equal(JSON.parse(String(snapshot?.route)).automationId, mutedDirect.id);
+  for (const name of ['owner_worker', 'owner_sib']) {
+    await submitOwner('FOLLOWUP_' + name.toUpperCase());
+    await until(() => {
+      const row = taskByName(name);
+      return row?.turnCount === 3 && row.status === 'completed' && row.reportedAt !== null;
+    });
+    await settled(core, owner);
+    const row = taskByName(name)!;
+    assert.equal(probe(row.id, row.reportRequestId).decision, 'suppressed_muted');
+  }
 });

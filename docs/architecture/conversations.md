@@ -103,6 +103,9 @@ tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_
   ledger (`tasks.sqlite`) and communicate through a tree-scoped durable mailbox (`subagent_mailbox`).
   PR 1 enforces single-level spawning (`/root` only); up to 3 subagents may be actively running per
   conversation tree while idle subagents remain reusable via `followup_task`.
+  Recovery reads the last joined input's answer and retries unavailable reads. An independently
+  executed follow-up keeps its own turn and report even if the preceding turn fails. Historical
+  child messages inherit recoverable sender restrictions. Missing provenance suppresses outreach.
 - **Shared workspace**: subagents work directly in the parent's project working directory so edits
   are immediately visible across agents. Core records actual shared-workspace file modifications and
   shell observations in `subagent_file_changes` and feeds them into turn completion evidence so later

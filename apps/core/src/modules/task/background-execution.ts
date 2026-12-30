@@ -311,7 +311,10 @@ export async function failTurnWithCleanupHelper(
   if (deps.isStopped()) return;
   const ledger = deps.getLedger();
   if (!ledger) return;
-  await deps.abortPiSubmissionsForRecords(childConversationId, ledger.cancellationRecords(agentId, childRequestId));
+  await deps.abortPiSubmissionsForRecords(
+    childConversationId,
+    ledger.cancellationRecords(agentId, childRequestId, true),
+  );
   const originRequestId = params.origins.at(-1) ?? current.parentRequestId;
   const mailboxMessageId = deterministicUuidV5(`final-err:${current.id}:${turnNumber}`);
   const mailboxBody = buildFinalAnswerPayload({ status: 'errored', error: errorText });

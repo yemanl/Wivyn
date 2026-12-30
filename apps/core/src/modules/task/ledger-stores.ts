@@ -32,6 +32,26 @@ export function createLedgerAuxiliaryStores(
     return rows.map(toSubmissionRecord);
   }
 
+  // Recover the sender from its own request. The mailbox turn number belongs to the recipient.
+  function recoverMessageRoutes(capture: (
+    key: string, owner: string, sender: string, request: string | null, senderTurn: number | null,
+  ) => void) {
+    const rows = db.prepare(`
+      SELECT m.message_id, m.recipient_agent_id, m.sender_agent_id, m.origin_request_id,
+             a.owner_conversation_id, s.turn_number
+      FROM subagent_mailbox m
+      JOIN subagents a ON a.id=m.recipient_agent_id AND a.tree_id=m.tree_id
+      LEFT JOIN subagent_submissions s ON s.agent_id=m.sender_agent_id AND s.submission_id=m.origin_request_id
+      WHERE m.kind='MESSAGE' AND m.route_key IS NULL ORDER BY m.seq
+    `).all();
+    for (const row of rows) {
+      const key = delegationKey(String(row.recipient_agent_id), String(row.message_id));
+      capture(key, String(row.owner_conversation_id), String(row.sender_agent_id),
+        row.origin_request_id as string | null, row.turn_number as number | null);
+      db.prepare('UPDATE subagent_mailbox SET route_key=? WHERE message_id=?').run(key, row.message_id!);
+    }
+  }
+
   // Reuse carries earlier context forward. Never include a later turn in an older report.
   function taskRouteKeys(agentId: string, turnNumber: number): string[] | undefined {
     const rows = db.prepare(`
@@ -55,7 +75,7 @@ export function createLedgerAuxiliaryStores(
         `SELECT 1 AS found FROM subagent_mailbox_batches b, json_each(b.message_ids_json) ids
          JOIN subagent_mailbox m ON m.message_id = ids.value
          WHERE b.recipient_agent_id = ? AND b.delivery_kind = 'passive_write' AND b.status = 'pending'
-           AND m.kind = 'MESSAGE' AND m.route_key IS NOT NULL
+           AND m.kind = 'MESSAGE'
          LIMIT 1`,
       )
       .get(agentId) as { found?: number } | undefined;
@@ -65,16 +85,24 @@ export function createLedgerAuxiliaryStores(
       .prepare(
         `SELECT route_key FROM subagent_mailbox
          WHERE recipient_agent_id = ? AND kind = 'MESSAGE'
-           AND route_key IS NOT NULL
            AND delivered_at IS NOT NULL
            AND COALESCE(subagent_turn_number, 1) <= ?
          ORDER BY seq`,
       )
-      .all(agentId, turnNumber) as Array<{ route_key: string }>;
+      .all(agentId, turnNumber) as Array<{ route_key: string | null }>;
     for (const msg of msgRows) {
-      keys.push(String(msg.route_key));
+      if (!msg.route_key) return;
+      keys.push(msg.route_key);
     }
     return keys;
+  }
+
+  function completedFollowups(agentId: string, turnNumber: number): string[] {
+    return db.prepare(`
+      SELECT submission_id FROM subagent_submissions
+      WHERE agent_id=? AND turn_number=? AND kind='follow_up' AND status='completed'
+      ORDER BY seq DESC
+    `).all(agentId, turnNumber).map(row => String(row.submission_id));
   }
 
   function turnOrigins(agentId: string, turnNumber: number): string[] {
@@ -238,27 +266,28 @@ export function createLedgerAuxiliaryStores(
     ).run(status, opts?.turnNumber ?? null, opts?.error ?? null, status, ts, ts, agentId, submissionId);
   }
 
-  function deferQueuedSubmission(agentId: string, submissionId: string): void {
+  function deferQueuedSubmission(agentId: string, submissionId: string, executed = false): void {
     db.prepare(
       `UPDATE subagent_submissions
-       SET turn_number = NULL
+       SET turn_number = NULL, pi_submitted = 1, started_at = COALESCE(started_at, ?)
        WHERE agent_id = ? AND submission_id = ? AND status = 'queued'`,
-    ).run(agentId, submissionId);
+    ).run(executed ? now() : null, agentId, submissionId);
   }
 
-  function cancellationRecords(agentId: string, exclude?: string) {
+  function cancellationRecords(agentId: string, exclude?: string, preserveStarted = false) {
     return listSubmissions(agentId).filter(
-      sub => sub.submissionId !== exclude && (sub.status === 'queued' || sub.status === 'submitting'),
+      sub => sub.submissionId !== exclude && (!preserveStarted || sub.startedAt === null) &&
+        (sub.status === 'queued' || sub.status === 'submitting'),
     );
   }
 
   function abortQueuedSubmissions(
     agentId: string,
-    options?: { excludeSubmissionId?: string; only?: string; reason?: string },
+    options?: { excludeSubmissionId?: string; only?: string; reason?: string; preserveStarted?: boolean },
   ): SubagentSubmissionRecord[] {
     const ts = now();
     return inTransaction(() => {
-      const records = cancellationRecords(agentId, options?.excludeSubmissionId)
+      const records = cancellationRecords(agentId, options?.excludeSubmissionId, options?.preserveStarted)
         .filter(r => !options?.only || options.only === r.submissionId);
       for (const rec of records) {
         const abortReason = options?.reason ?? 'aborted';
@@ -360,7 +389,9 @@ export function createLedgerAuxiliaryStores(
   return {
     getSubmission,
     listSubmissions,
+    recoverMessageRoutes,
     taskRouteKeys,
+    completedFollowups,
     turnOrigins,
     listPendingQueuedSubmissions,
     getPendingSubmittingSubmission,

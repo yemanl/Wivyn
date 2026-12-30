@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { defineModule, type ModuleContext, type ModuleFactory } from '../../runtime/module.js';
-import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 
 export async function blockedChild(t: TestContext, cancelInitial = false) {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-turn-'));
@@ -125,6 +125,10 @@ export async function blockedChild(t: TestContext, cancelInitial = false) {
     },
     release() {
       blocked = false;
+    },
+    truncate() {
+      blocked = false;
+      respond(chunk({ role: 'assistant', content: 'partial' }) + chunk({}, 'length') + 'data: [DONE]\n\n');
     },
     finish(fail: boolean) {
       failure = fail;

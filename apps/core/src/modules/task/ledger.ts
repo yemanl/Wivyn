@@ -680,7 +680,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
       const turnNumber = params.turnNumber ?? current.turnCount;
       const reportRequestId = reportRequestIdFor(params.agentId, turnNumber);
       const subId = params.submissionId ?? current.childRequestId;
-      aux.abortQueuedSubmissions(params.agentId, { reason: 'preceding_turn_failed', excludeSubmissionId: subId });
+      aux.abortQueuedSubmissions(params.agentId, {
+        reason: 'preceding_turn_failed', excludeSubmissionId: subId, preserveStarted: true,
+      });
       const statusFilter = params.allowFromInterrupted
         ? "('pending_init', 'running', 'interrupted')"
         : "('pending_init', 'running')";
@@ -721,6 +723,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
         params.provenanceJson,
         ts,
       );
+      // Reserve already executed work atomically with the preceding failure.
+      const next = aux.listPendingQueuedSubmissions(params.agentId)[0];
+      if (next) reserveTurn(params.agentId, next.submissionId);
       return true;
     });
   }

@@ -260,3 +260,71 @@ test('Neon High #3: two busy followup_task steers during one active tool round r
   assert.equal(settledSubs.find(s => s.submission_id === deferredRow.submission_id)?.status, 'completed');
   assert.equal(settledSubs.find(s => s.submission_id === deferredRow.submission_id)?.turn_number, 2);
 });
+
+for (const restart of [true, false]) {
+  test(`joined answer survives unavailable result after settlement, restart = ${restart}`, async t => {
+    const f = await blockedChild(t);
+    const api = f.ctx().use('conversations');
+    const handle = await api.resolve(f.child);
+    const steer = await f.follow();
+    await handle.submit(
+      { type: 'input', content: steer.content, requestId: steer.requestId, whenBusy: 'steer' },
+      context,
+    );
+    const read = api.requestResult.bind(api);
+    let faults = 0;
+    t.mock.method(api, 'requestResult', async (id: string, request: string) => {
+      if (request === steer.requestId && (++faults === 1 || restart)) throw new Error('unavailable');
+      return read(id, request);
+    });
+    f.finish(false);
+    await until(() => faults > 0);
+    assert.equal(f.db.prepare('SELECT status FROM subagent_submissions WHERE submission_id=?')
+      .get(steer.requestId)?.status, 'completed');
+    assert.equal(f.agent().status, 'running');
+    if (restart) {
+      await f.close();
+      await f.reopen();
+    }
+    await until(() => f.agent().status === 'completed');
+    if (!restart) assert.ok(faults >= 2);
+    const rows = f.db.prepare("SELECT * FROM subagent_mailbox WHERE kind='FINAL_ANSWER'").all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.origin_request_id, steer.origin);
+    assert.match(String(rows[0]!.body), /child reply/);
+  });
+}
+
+test('a settled independent input survives failure of a length-truncated preceding turn', async t => {
+  const f = await blockedChild(t);
+  const api = f.ctx().use('conversations');
+  const handle = await api.resolve(f.child);
+  const next = await f.follow();
+  const unstarted = await f.follow();
+  const first = f.agent().childRequestId;
+  const read = api.requestResult.bind(api);
+  t.mock.method(api, 'requestResult', async (id: string, request: string) => {
+    if (request === first) throw new Error('hold finalization until restart');
+    return read(id, request);
+  });
+  f.truncate();
+  await until(async () => (await read(f.child, first)).truncation === 'text');
+  const second = await handle.submit({ type: 'input', content: next.content, requestId: next.requestId }, context);
+  assert.equal((await second.wait(context)).status, 'done');
+  await f.close();
+  await f.reopen();
+  await until(() => f.agent().turnCount === 2 && f.agent().status === 'completed');
+  const rows = f.db.prepare("SELECT * FROM subagent_mailbox WHERE kind='FINAL_ANSWER' ORDER BY seq").all();
+  assert.equal(rows.length, 2);
+  assert.match(String(rows[0]!.body), /length_text/);
+  assert.equal(rows[0]!.origin_request_id, f.initial);
+  assert.equal(rows[1]!.origin_request_id, next.origin);
+  assert.equal(rows[1]!.subagent_turn_number, 2);
+  assert.match(String(rows[1]!.body), /child reply/);
+  assert.equal(f.db.prepare('SELECT status FROM subagent_submissions WHERE submission_id=?')
+    .get(unstarted.requestId)?.status, 'aborted');
+  const agentId = f.agent().id;
+  const routes = (turnNumber: number) => f.ctx().use('task').taskRouteKeys({ agentId, turnNumber });
+  assert.ok(routes(2)?.includes(agentId + ':' + next.requestId));
+  assert.ok(!routes(1)?.includes(agentId + ':' + next.requestId));
+});

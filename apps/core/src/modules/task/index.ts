@@ -370,6 +370,17 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         manager.start();
       },
       ready() {
+        if (ctx.has('proactivity')) {
+          ledger?.recoverMessageRoutes((key, owner, sender, request, senderTurn) => {
+            const runId = sender === owner && request && ctx.has('automations')
+              ? ctx.use('automations').runIdForRequest(owner, request)
+              : undefined;
+            // An empty origin captures a muted route when historical provenance is missing.
+            ctx.use('proactivity').captureTasks([key], senderTurn
+              ? { taskTurn: { ownerConversationId: owner, agentId: sender, turnNumber: senderTurn } }
+              : { runId });
+          });
+        }
         manager.ready();
       },
       async stop() {
