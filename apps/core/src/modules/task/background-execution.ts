@@ -183,7 +183,6 @@ export function createReconcileRetry(deps: {
 }
 
 type AbortDrainDeps = {
-  readonly ctx: ModuleContext;
   readonly conversations: { submission(c: string, s: string): Promise<Submission | undefined> };
   readonly activeSubmissions: Map<string, Submission>;
   readonly activeWatchers: Set<string>;
@@ -225,8 +224,12 @@ export async function abortAndDrainActiveTurnUnlocked(
     }
     if (deps.isStopped()) return;
     if (state.status !== 'done' && state.status !== 'unanswered') {
+      const signal = AbortSignal.any([
+        deps.stopSignal(),
+        AbortSignal.timeout(deps.interruptDrainTimeoutMs),
+      ]);
       try {
-        await handle.abort(BACKGROUND_CONTEXT);
+        await handle.abort(withAbortSignal(signal, BACKGROUND_CONTEXT));
       } catch (error) {
         if (row.status === 'interrupted' && !isUnknownConversation(error)) {
           throw new IndeterminateSubmissionError(error);
@@ -234,10 +237,6 @@ export async function abortAndDrainActiveTurnUnlocked(
         throw error;
       }
       if (deps.isStopped()) return;
-      const signal = AbortSignal.any([
-        deps.stopSignal(),
-        AbortSignal.timeout(deps.interruptDrainTimeoutMs),
-      ]);
       try {
         await activeSub.wait(withAbortSignal(signal, BACKGROUND_CONTEXT));
       } catch (error) {
@@ -255,18 +254,6 @@ export async function abortAndDrainActiveTurnUnlocked(
         }
         throw error;
       }
-    }
-  }
-
-  if (deps.isStopped()) return;
-  if (row.childConversationId && deps.ctx.has('processes')) {
-    try {
-      await deps.ctx.use('processes').killForChild(row.childConversationId);
-    } catch (error) {
-      if (row.status === 'interrupted' && !isUnknownConversation(error)) {
-        throw new IndeterminateSubmissionError(error);
-      }
-      throw error;
     }
   }
 }
@@ -291,6 +278,7 @@ export async function failTurnWithCleanupHelper(
     turnNumber: number;
     childConversationId: string;
     childRequestId: string;
+    origins: string[];
     errorText: string;
   },
 ): Promise<void> {
@@ -304,10 +292,7 @@ export async function failTurnWithCleanupHelper(
   const ledger = deps.getLedger();
   if (!ledger) return;
   await deps.abortPiSubmissionsForRecords(childConversationId, ledger.cancellationRecords(agentId, childRequestId));
-  ledger.abortQueuedSubmissions(agentId, {
-    reason: 'preceding_turn_failed',
-    excludeSubmissionId: childRequestId,
-  });
+  const originRequestId = params.origins.at(-1) ?? current.parentRequestId;
   const mailboxMessageId = deterministicUuidV5(`final-err:${current.id}:${turnNumber}`);
   const mailboxBody = buildFinalAnswerPayload({ status: 'errored', error: errorText });
   const provenanceJson = JSON.stringify({
@@ -318,7 +303,8 @@ export async function failTurnWithCleanupHelper(
     senderPath: current.agentPath,
     recipientPath: current.parentAgentPath,
     messageKind: 'FINAL_ANSWER',
-    originRequestId: current.parentRequestId,
+    originRequestId,
+    originRequestIds: params.origins,
     subagentTurnNumber: turnNumber,
   });
   if (
@@ -330,7 +316,7 @@ export async function failTurnWithCleanupHelper(
       mailboxMessageId,
       mailboxBody,
       provenanceJson,
-      originRequestId: current.parentRequestId,
+      originRequestId,
     })
   ) {
     deps.notifyMailbox(current.treeId, current.treeId);

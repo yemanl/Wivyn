@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS subagent_submissions (
   agent_id TEXT NOT NULL,
   submission_id TEXT NOT NULL,
   parent_request_id TEXT,
+  route_key TEXT,
   message TEXT NOT NULL,
   kind TEXT NOT NULL CHECK(kind IN ('initial', 'follow_up')),
   status TEXT NOT NULL CHECK(status IN ('queued', 'submitting', 'active', 'completed', 'failed', 'aborted')),
@@ -304,7 +305,12 @@ export type SubagentFileChangeRecord = {
   changedAt: number;
 };
 
+export function delegationKey(agentId: string, submissionId: string) {
+  return agentId + ':' + submissionId;
+}
+
 export type SubagentSubmissionRecord = {
+  readonly routeKey: string | null;
   seq: number;
   agentId: string;
   submissionId: string;
@@ -528,6 +534,7 @@ export function toSubmissionRecord(row: DbRow): SubagentSubmissionRecord {
     seq: Number(row.seq),
     agentId: String(row.agent_id),
     submissionId: String(row.submission_id),
+    routeKey: optStr(row.route_key),
     parentRequestId: optStr(row.parent_request_id),
     message: String(row.message),
     kind: row.kind as SubagentSubmissionKind,

@@ -1,3 +1,4 @@
+import { taskReportKey } from '../../runtime/task-report.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ASK_TOOL, type InputProvenance, type Notice, NoticeSchema } from '@wivyn/protocol';
 import { defineModule, type z, type ConversationId, type ModuleTool } from '../../runtime/module.js';
@@ -76,32 +77,28 @@ export default defineModule(ctx => {
     },
     durationMs: number,
   ) {
-    if (announcedRequests.has(turn.requestId)) return;
+    const key = turn.provenance?.kind === 'backgroundTask'
+      ? taskReportKey(conversationId, turn.requestId) : turn.requestId;
+    if (announcedRequests.has(key)) return;
     if (turn.provenance?.kind === 'routine') return;
     if (turn.status !== 'answered' && turn.status !== 'failed') return;
     if (
       turn.status === 'answered' &&
       (await ctx.use('conversations').wasReviewAborted(conversationId, turn.requestId))
     ) {
-      markAnnounced(turn.requestId);
+      markAnnounced(key);
       return;
     }
-    markAnnounced(turn.requestId);
+    markAnnounced(key);
     if (turn.provenance?.kind === 'backgroundTask') {
       const taskId = turn.provenance.taskId;
       const taskSucceeded = turn.provenance.status === 'finished';
       const taskKind = taskSucceeded ? ('completed' as const) : ('failed' as const);
       if (ctx.has('proactivity')) {
-        const taskApi = ctx.has('task') ? ctx.use('task') : undefined;
-        const contributorTaskIds =
-          taskApi && typeof taskApi.taskIdsForReport === 'function'
-            ? taskApi.taskIdsForReport(conversationId, turn.requestId)
-            : undefined;
         ctx.use('proactivity').submit({
-          dedupKey: `task:${taskId}`,
+          dedupKey: key,
           sourceKind: 'task',
           sourceId: taskId,
-          ...(contributorTaskIds?.length ? { contributorTaskIds } : {}),
           topic: 'tasks',
           urgency: 'normal',
           title: taskSucceeded ? 'Background task completed' : 'Background task failed',
@@ -164,7 +161,9 @@ export default defineModule(ctx => {
       const picked = placed.at(-1) ?? newlySettled.at(-1)!;
       for (const item of newlySettled) {
         if (item.turn.requestId !== picked.turn.requestId) {
-          markAnnounced(item.turn.requestId);
+          if (item.turn.provenance?.kind === 'backgroundTask') {
+            await announceEligibleTurn(conversationId, item.turn, item.durationMs);
+          } else markAnnounced(item.turn.requestId);
         }
       }
       await announceEligibleTurn(conversationId, picked.turn, picked.durationMs);

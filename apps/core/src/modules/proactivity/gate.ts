@@ -1,3 +1,5 @@
+import { taskReportKey } from '../../runtime/task-report.js';
+import { taskTurnId } from './task-reports.js';
 import { randomUUID } from 'node:crypto';
 import type { DeliveryChannel, Notice } from '@wivyn/protocol';
 import type { PendingBriefingPayload } from './briefing-helpers.js';
@@ -167,10 +169,15 @@ export function createProactivityGate(
 
       // 2. Durable deduplication & crash-pending resume across restarts.
       const existing = s.findTerminalOrPendingLedgerByDedupKey(candidate.dedupKey);
-      const claimed =
-        candidate.sourceKind === 'task' &&
-        candidate.dedupKey === `task:${candidate.sourceId}` &&
-        s.taskClaimed(candidate.sourceId);
+      const turns: string[] = [];
+      if (candidate.sourceKind === 'task' && candidate.conversationId && ctx.has('task')) {
+        const tasks = ctx.use('task');
+        const { conversationId, requestId } = candidate;
+        if (requestId && candidate.dedupKey === taskReportKey(conversationId, requestId)) {
+          turns.push(...tasks.taskContributorsForReport(conversationId, requestId).map(taskTurnId));
+        }
+      }
+      const claimed = turns.length > 0 && turns.every(turn => s.taskClaimed(turn) || s.wasTaskHandled(turn));
       if (existing || claimed) {
         if (existing?.decision === 'pending') {
           const existingDispatch = s.getDispatch(existing.id);
@@ -229,6 +236,8 @@ export function createProactivityGate(
           telegramTargetChats: [],
         };
       }
+
+      if (turns.length) s.recordTaskReport(candidate.dedupKey, turns);
 
       // 3. Override, delivery-mode, and effective channel resolution (Section 2.2 precedence).
       const policy = resolveEffectiveDeliveryPolicy(s, {

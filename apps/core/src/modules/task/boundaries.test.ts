@@ -77,7 +77,7 @@ async function fixture(
     conversation: async () => handle as typeof handle | undefined,
     commit: async () => {},
     snapshot: async () => undefined,
-    inspect: async () => ({ scheduling: 'paused', submissions: [], tasks: [] }),
+    inspect: async () => ({ scheduling: 'running', submissions: [], tasks: [] }),
   };
   const ctx = {
     has: (key: string) => key === 'processes' || (key === 'models' && Boolean(options?.models)),
@@ -163,6 +163,7 @@ test('interrupt_agent transitions to interrupted without emitting FINAL_ANSWER',
   ledger.insertPending(initial);
   ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
 
+  f.submissions.set('one', f.done);
   const res = await manager.interruptAgent({
     treeId: 'owner',
     ownerConversationId: 'owner',

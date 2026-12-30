@@ -266,6 +266,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     readonly target: string;
     readonly message: string;
     readonly parentRequestId: string | null;
+    readonly capture: (agentId: string, submissionId: string) => void;
     readonly submissionId?: string | undefined;
   }): Promise<{ ok: true; agentPath: string } | { ok: false; error: string }> {
     const ledger = getLedger();
@@ -413,6 +414,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         submissionId,
       };
 
+      params.capture(row.id, submissionId);
       const isAlreadyActive = row.status === 'running' || row.status === 'pending_init';
       if (isAlreadyActive) {
         liveLedger.enqueueFollowup({

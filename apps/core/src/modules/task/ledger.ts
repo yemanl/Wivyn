@@ -7,6 +7,7 @@ import { migrateTasksLedgerIfNeeded } from './ledger-migration.js';
 import {
   type ChildIdentity,
   type DbRow,
+  delegationKey,
   type IdleSubagentStatus,
   type InsertPendingAgentInput,
   reportRequestIdFor,
@@ -53,6 +54,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   migrateTasksLedgerIfNeeded(db, now);
   db.exec(SUBAGENTS_V2_SCHEMA);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_submissions') WHERE name='route_key'").get()) {
+    db.exec('ALTER TABLE subagent_submissions ADD COLUMN route_key TEXT');
+  }
   db.exec(SUBAGENTS_V2_INDEXES);
   installMailboxClaims(db);
   db.exec(
@@ -102,34 +106,31 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return get(ids[0]!);
   }
 
-  /** Resolves ALL contributing subagent IDs for a report/wake request ID (preserving coalesced batch provenance, M3). */
-  function getTaskIdsByReportRequestId(reportRequestId: string): string[] {
-    const ids = new Set<string>();
-    const batch = mailbox.getMailboxBatchBySubmission(reportRequestId);
-    if (batch?.reportMeta?.contributors?.length) {
-      for (const c of batch.reportMeta.contributors) {
-        if (c.agentId) ids.add(c.agentId);
+  function taskContributorsForReport(requestId: string) {
+    const turns = new Map<string, { agentId: string; turnNumber: number }>();
+    const missing = new Set<string>();
+    function add(agentId: string, turnNumber: number | null) {
+      if (!agentId || !turnNumber) {
+        missing.add(agentId);
+        return;
       }
+      turns.set(`${agentId}:${turnNumber}`, { agentId, turnNumber });
     }
-    const mailRows = db
-      .prepare('SELECT sender_agent_id FROM subagent_mailbox WHERE submission_id = ? ORDER BY seq ASC')
-      .all(reportRequestId) as Array<{ sender_agent_id?: string }>;
-    for (const row of mailRows) {
-      if (row.sender_agent_id && row.sender_agent_id !== batch?.treeId) ids.add(row.sender_agent_id);
-    }
-    const direct = db
-      .prepare('SELECT id FROM subagents WHERE report_request_id = ?')
-      .get(reportRequestId) as { id?: string } | undefined;
-    if (direct?.id) ids.add(direct.id);
-    const linked = db
-      .prepare('SELECT agent_id FROM subagent_reports WHERE report_request_id = ?')
-      .get(reportRequestId) as { agent_id?: string } | undefined;
-    if (linked?.agent_id) ids.add(linked.agent_id);
-    const outbox = db
-      .prepare('SELECT agent_id FROM subagent_report_outbox WHERE report_request_id = ?')
-      .get(reportRequestId) as { agent_id?: string } | undefined;
-    if (outbox?.agent_id) ids.add(outbox.agent_id);
-    return [...ids];
+    const batch = mailbox.getMailboxBatchBySubmission(requestId);
+    for (const c of batch?.reportMeta?.contributors ?? []) add(c.agentId, c.turnNumber);
+    for (const row of db.prepare(`
+      SELECT sender_agent_id AS id, subagent_turn_number AS turn FROM subagent_mailbox
+        WHERE submission_id = ? AND sender_agent_id != tree_id
+      UNION ALL SELECT agent_id, turn_number FROM subagent_reports WHERE report_request_id = ?
+      UNION ALL SELECT agent_id, turn_number FROM subagent_report_outbox WHERE report_request_id = ?
+      UNION ALL SELECT id, turn_count FROM subagents WHERE report_request_id = ?
+    `).all(requestId, requestId, requestId, requestId)) add(String(row.id), Number(row.turn));
+    for (const turn of turns.values()) missing.delete(turn.agentId);
+    return missing.size ? [] : [...turns.values()];
+  }
+
+  function getTaskIdsByReportRequestId(requestId: string) {
+    return [...new Set(taskContributorsForReport(requestId).map(c => c.agentId))];
   }
 
   /** Tree-scoped count of active (`pending_init` / `running` / `interrupt_pending`) non-retired subagents (idle children do not count). */
@@ -191,11 +192,11 @@ export async function openTasksLedger(directory: string, now: () => number) {
         ).run(reportRequestId, input.id, input.ownerConversationId);
         db.prepare(
           `INSERT INTO subagent_submissions (
-            agent_id, submission_id, parent_request_id, message, kind, status,
+            agent_id, submission_id, parent_request_id, route_key, message, kind, status,
             turn_number, pi_submitted, error, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, 'initial', 'submitting', 1, 0, NULL, ?, NULL, NULL)
+          ) VALUES (?, ?, ?, ?, ?, 'initial', 'submitting', 1, 0, NULL, ?, NULL, NULL)
           ON CONFLICT(agent_id, submission_id) DO NOTHING`,
-        ).run(input.id, input.childRequestId, input.parentRequestId ?? null, input.prompt, ts);
+        ).run(input.id, input.childRequestId, input.parentRequestId ?? null, delegationKey(input.id, input.childRequestId), input.prompt, ts);
       }
       return toRecord(db.prepare('SELECT * FROM subagents WHERE id = ?').get(input.id) as DbRow);
     });
@@ -470,11 +471,12 @@ export async function openTasksLedger(directory: string, now: () => number) {
         )
         .run(ts, id);
       if (Number(result.changes) > 0) {
+        aux.abortQueuedSubmissions(id, { reason: 'agent_interrupted' });
         db.prepare(
           `UPDATE subagent_submissions
            SET status = 'aborted', ended_at = COALESCE(ended_at, ?)
-           WHERE agent_id = ? AND submission_id = ? AND status IN ('submitting', 'active')`,
-        ).run(ts, id, current.childRequestId);
+           WHERE agent_id = ? AND status = 'active'`,
+        ).run(ts, id);
         return true;
       }
       return false;
@@ -662,6 +664,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
       const turnNumber = params.turnNumber ?? current.turnCount;
       const reportRequestId = reportRequestIdFor(params.agentId, turnNumber);
       const subId = params.submissionId ?? current.childRequestId;
+      aux.abortQueuedSubmissions(params.agentId, { reason: 'preceding_turn_failed', excludeSubmissionId: subId });
       const statusFilter = params.allowFromInterrupted
         ? "('pending_init', 'running', 'interrupted')"
         : "('pending_init', 'running')";
@@ -809,6 +812,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     getByPath,
     getByChildNativeId,
     getByReportRequestId,
+    taskContributorsForReport,
     getTaskIdsByReportRequestId,
     countActiveByTree,
     insertPending,

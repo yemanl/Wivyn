@@ -1,6 +1,6 @@
 import type { Automation } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
-import { expandChannel, resolveEffectiveDeliveryPolicy } from './policy.js';
+import { compositeTaskRoute, expandChannel, reportRoutes, resolveEffectiveDeliveryPolicy } from './policy.js';
 import type { Origin, Route } from './schema.js';
 import type { ProactivityStore } from './store.js';
 
@@ -59,14 +59,21 @@ export function snapshot(s: ProactivityStore, ctx: ModuleContext, route: Route):
 export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
   function inherit(origin: Origin, task: boolean): Route | undefined {
     const s = store();
-    const parent = origin.runId
-      ? s.routes('run:' + origin.runId)[0]
-      : origin.taskId
-        ? s.routes('task:' + origin.taskId)[0]
-        : undefined;
+    if (origin.owner && !task) return;
+    let parents: Route[] = [];
+    if (origin.runId) parents = s.routes('run:' + origin.runId);
+    else if (origin.turn && ctx.has('task')) {
+      const { conversationId, requestId } = origin.turn;
+      parents = reportRoutes(s, ctx, conversationId, requestId,
+        [...(origin.taskId ? [origin.taskId] : []), ...(origin.contributors ?? [])]);
+      // A standalone historical memory source may predate the task ledger.
+      if (!task && !parents.length && origin.taskId && !origin.contributors?.length &&
+          !ctx.use('task').getTask(conversationId, origin.taskId))
+        parents = s.routes('task:' + origin.taskId);
+    } else if (origin.taskId) parents = s.routes('task:' + origin.taskId);
+    const parent = compositeTaskRoute(parents);
     if (!parent && !origin.owner) return unknown;
-    if (!task && !parent) return;
-    const sourceKind = task ? 'task' : parent!.sourceKind;
+    const sourceKind = task ? 'task' : parents.every(r => r.sourceKind === 'routine') ? 'routine' : 'task';
     const auto =
       parent?.automationId && ctx.has('automations')
         ? ctx.use('automations').get(parent.automationId)
@@ -75,7 +82,7 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
     return snapshot(s, ctx, {
       ...(auto ? routineRoute(auto) : { topic: 'tasks' }),
       sourceKind,
-      constraints: parent ? [parent] : [],
+      constraints: parents,
     });
   }
   return {
@@ -88,9 +95,21 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
     },
     captureTasks(ids: string[], origin: Origin) {
       const s = store();
-      const route = inherit(origin, true)!;
-      s.inTransaction(() => {
-        for (const id of ids) if (!s.routes('task:' + id).length) s.addRoute('task:' + id, route);
+      return s.inTransaction(() => {
+        const captured: Route[] = [];
+        for (const id of ids) {
+          const key = 'task:' + id;
+          const stored = s.routes(key);
+          if (stored.length) captured.push(...stored);
+          else {
+            const route = inherit(origin, true)!;
+            s.addRoute(key, route);
+            captured.push(route);
+          }
+        }
+        const route = compositeTaskRoute(captured);
+        if (route?.automationId) return `routine:${route.automationId}` as const;
+        return origin.owner ? 'owner' : 'unknown';
       });
     },
     captureMemory(changes: import('../memory/types.js').BriefingKeys, origin?: Origin) {

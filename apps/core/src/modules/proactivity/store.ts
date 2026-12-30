@@ -1,3 +1,4 @@
+import { taskReportStore } from './task-reports.js';
 import type { BriefingCall } from './briefing-helpers.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -387,22 +388,6 @@ export async function openProactivityStore(directory: string, now: () => number)
       .prepare('SELECT 1 FROM digest_items WHERE dedup_key = ? LIMIT 1')
       .get(dedupKey);
     return digestRow ? 'handled' : 'unhandled';
-  }
-
-  function wasTaskHandled(taskId: string): boolean {
-    const dedupKey = `task:${taskId}`;
-    const ledgerRow = db
-      .prepare(
-        `SELECT 1 FROM proactive_ledger
-         WHERE dedup_key = ? AND decision IN ('pending', 'delivered', 'buffered_digest', 'suppressed_muted')
-         LIMIT 1`,
-      )
-      .get(dedupKey);
-    if (ledgerRow) return true;
-    const digestRow = db
-      .prepare("SELECT 1 FROM digest_items WHERE dedup_key = ? LIMIT 1")
-      .get(dedupKey);
-    return Boolean(digestRow);
   }
 
   function insertLedgerRow(input: {
@@ -811,12 +796,6 @@ export async function openProactivityStore(directory: string, now: () => number)
     return db.prepare('SELECT chat_id FROM telegram_requests WHERE request_id = ?').get(requestId)?.chat_id as string | undefined;
   }
 
-  function taskClaimed(taskId: string): boolean {
-    return Boolean(version(`terminal:${taskId}`) || db.prepare(`
-      SELECT 1 FROM briefing_pending_commits, json_each(payload_json, '$.terminalTasks')
-      WHERE value = ? LIMIT 1`).get(taskId));
-  }
-
   function insertBriefing(input: {
     id: string;
     kind: BriefingKind;
@@ -923,7 +902,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     findLatestLedgerByDedupKey,
     findRecentDeferredQuietLedger,
     routineRunState,
-    wasTaskHandled,
+    ...taskReportStore(db),
     insertLedgerRow,
     updateLedgerDelivery,
     getLedgerEntry,
@@ -942,7 +921,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     savePendingBriefingCommit,
     listPendingBriefingCommits,
     deletePendingBriefingCommit,
-    saveReceipt, receipt, replyRoutes, routes, addRoute, version, saveVersion, deleteVersion, listVersionsByPrefix, registerTelegramRequest, telegramChat, taskClaimed,
+    saveReceipt, receipt, replyRoutes, routes, addRoute, version, saveVersion, deleteVersion, listVersionsByPrefix, registerTelegramRequest, telegramChat,
     insertBriefing,
     updateBriefingDelivery,
     hasBriefingSlot,

@@ -89,6 +89,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     if (childNativeId === null || !childConversationId) {
       const discovered = await conversations().findBackgroundChild(row.id);
       if (discovered) {
+        getLedger()?.setChild(row.id, discovered.conversationId, discovered.nativeId);
         childNativeId = discovered.nativeId;
         childConversationId = discovered.conversationId;
       }
@@ -104,9 +105,13 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     if (!handle) return;
     if (preResume || (await ctx.harness().inspect(BACKGROUND_CONTEXT)).scheduling === 'paused') {
       await abortConversationWhilePaused(ctx.harness(), childNativeId);
+      if (!preResume) throw new Error('Child cleanup awaits scheduler resume.');
     } else {
-      const abortCtx = withAbortSignal(stopSignal(), BACKGROUND_CONTEXT);
+      const signal = AbortSignal.any([stopSignal(), AbortSignal.timeout(interruptDrainTimeoutMs)]);
+      const abortCtx = withAbortSignal(signal, BACKGROUND_CONTEXT);
       await handle.abort(abortCtx);
+      const live = await ctx.harness().snapshot(LiveDoc, childNativeId, BACKGROUND_CONTEXT);
+      if (live?.run) throw new Error('Shutdown child is still active.');
     }
   }
 
@@ -123,7 +128,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       await abortChildConversation(childNativeId, Boolean(options?.preResume));
     }
 
-    if (isStopped() || stopSignal().aborted) return;
+    if (options?.preResume || isStopped() || stopSignal().aborted) return;
 
     if (childConversationId && ctx.has('processes')) {
       await ctx.use('processes').killForChild(childConversationId);
@@ -133,7 +138,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     getLedger()?.clearCleanupPending(row.id);
   }
 
-  /** Completes a durable `interrupt_pending` obligation either pre-resume or during live retry. */
+  /** Paused Pi can commit cancellation, but only the scheduler can settle the run. */
   async function completePendingInterruptUnlocked(
     row: SubagentRecord,
     options?: { preResume?: boolean },
@@ -144,34 +149,29 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
 
     const abortedQueued = getLedger()?.cancellationRecords(row.id) ?? [];
     await abortPiSubmissionsForRecords(childConversationId, abortedQueued);
+    if (options?.preResume) {
+      if (childNativeId !== null) await abortConversationWhilePaused(ctx.harness(), childNativeId);
+      return;
+    }
 
     if (childNativeId !== null) {
-      if (options?.preResume || (await ctx.harness().inspect(BACKGROUND_CONTEXT)).scheduling === 'paused') {
-        await abortChildConversation(childNativeId, true);
-      } else {
-        const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
-        if (handle) {
-          if (childConversationId) {
-            await abortAndDrainActiveTurnUnlocked(
-              {
-                ctx,
-                conversations: conversations(),
-                activeSubmissions,
-                activeWatchers,
-                isStopped,
-                stopSignal,
-                interruptDrainTimeoutMs,
-                watchSubmission,
-              },
-              row,
-              handle,
-            );
-          } else {
-            await handle.abort(BACKGROUND_CONTEXT);
-          }
-          const live = await ctx.harness().snapshot(LiveDoc, handle.id, BACKGROUND_CONTEXT);
-          if (live?.run) throw new Error('Child conversation run is still active after abort.');
-        }
+      const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
+      if (handle && childConversationId) {
+        await abortAndDrainActiveTurnUnlocked(
+          {
+            conversations: conversations(),
+            activeSubmissions,
+            activeWatchers,
+            isStopped,
+            stopSignal,
+            interruptDrainTimeoutMs,
+            watchSubmission,
+          },
+          { ...row, childConversationId },
+          handle,
+        );
+      } else if (handle) {
+        await handle.abort(BACKGROUND_CONTEXT);
       }
     }
     if (isStopped() || stopSignal().aborted) return;
@@ -183,9 +183,8 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       const live = await ctx.harness().snapshot(LiveDoc, childNativeId, BACKGROUND_CONTEXT);
       if (live?.run) throw new Error('Child conversation run is still active after abort.');
     }
-    await confirmWithdrawals(ctx, childConversationId, abortedQueued);
+    await confirmWithdrawals(ctx, childConversationId, getLedger()?.unsettledSubmissions(row.id) ?? []);
     if (isStopped()) return;
-    getLedger()?.abortQueuedSubmissions(row.id, { reason: 'agent_interrupted' });
     getLedger()?.markInterrupted(row.id);
   }
 
@@ -231,12 +230,12 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       }
       if (batch.deliveryKind === 'child_turn') {
         const agent = ledger.get(batch.recipientAgentId);
-        if (!agent?.childConversationId) continue;
+        if (!agent?.childConversationId || agent.interruptPending) continue;
         try {
           const existing = await lookupSubmission(agent.childConversationId, batch.submissionId);
           if (existing) {
             const state = await existing.status(BACKGROUND_CONTEXT);
-            ledger.acknowledgeMailboxBatch(batch.batchId, { joinedWrite: state.type === 'write' });
+            ledger.acknowledgeMailboxBatch(batch.batchId, { joinedWrite: state.type === 'write' && state.status === 'done' });
           }
         } catch {
           unresolved = true;
@@ -253,6 +252,8 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     errorText: string,
     allowFromInterrupted = false,
   ): boolean {
+    const originRequestIds = ledger.turnOrigins(latest.id, latest.turnCount);
+    const originRequestId = originRequestIds.at(-1) ?? latest.parentRequestId;
     const mailboxMessageId = deterministicUuidV5(`final-err:${latest.id}:${latest.turnCount}`);
     const mailboxBody = buildFinalAnswerPayload({ status: 'errored', error: errorText });
     const provenanceJson = JSON.stringify({
@@ -263,7 +264,8 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       senderPath: latest.agentPath,
       recipientPath: latest.parentAgentPath,
       messageKind: 'FINAL_ANSWER',
-      originRequestId: latest.parentRequestId,
+      originRequestId,
+      originRequestIds,
       subagentTurnNumber: latest.turnCount,
     });
     return ledger.failTurnAndEnqueueMailbox({
@@ -273,7 +275,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       mailboxMessageId,
       mailboxBody,
       provenanceJson,
-      originRequestId: latest.parentRequestId,
+      originRequestId,
       allowFromInterrupted,
     });
   }
@@ -325,9 +327,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     }
 
     if (firstCleanupError !== undefined) throw firstCleanupError;
-    if (!isStopped() && (getLedger()?.listCleanupPending().length ?? 0) > 0) {
-      throw new Error('background_task_cleanup_pending');
-    }
   }
 
   async function reconcilePendingAgentUnlocked(
@@ -521,6 +520,9 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     const ledger = getLedger();
     if (!ledger || isStopped()) return { unresolved: false };
 
+    if ((await ctx.harness().inspect(BACKGROUND_CONTEXT)).scheduling === 'paused') {
+      return { unresolved: false }; // onRecovered restarts reconciliation after resume.
+    }
     let unresolved = false;
 
     for (const row of ledger.listCleanupPending()) {
@@ -544,9 +546,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     }
 
     if (isStopped()) return { unresolved: false };
-    if ((getLedger()?.listCleanupPending().length ?? 0) > 0) {
-      return { unresolved: true };
-    }
 
     for (const row of ledger.listInterruptPending()) {
       if (isStopped()) return { unresolved: false };

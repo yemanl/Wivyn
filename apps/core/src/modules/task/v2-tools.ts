@@ -21,6 +21,7 @@ import {
 } from '@wivyn/protocol';
 import { defineTool, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import type { createSubagentManager, SubagentState } from './background.js';
+import { delegationKey } from './ledger-schema.js';
 import type { TaskOrigin, TasksLedger } from './ledger.js';
 import { ROOT_AGENT_PATH, validateTaskName } from './paths.js';
 import {
@@ -100,6 +101,26 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
     };
   }
 
+  async function delegation(api: ToolExecutionApi) {
+    const source = await conversations().provenanceOf(api.conversationId, api.taskId);
+    const requestId = source?.rootRequestId;
+    return {
+      parentRequestId: requestId ?? null,
+      capture(agentId: string, submissionId: string): TaskOrigin {
+        if (!ctx.has('proactivity')) return 'unknown';
+        return ctx.use('proactivity').captureTasks([delegationKey(agentId, submissionId)], {
+          owner: source?.provenance === 'owner',
+          runId: source?.routine?.runId,
+          taskId: source?.report?.taskId,
+          ...(source?.report && requestId ? {
+            turn: { conversationId: source.rootConversationId, requestId },
+            contributors: source.report.contributors?.map(c => c.taskId),
+          } : {}),
+        });
+      },
+    };
+  }
+
   const spawnTool: ModuleTool = {
     ...defineTool({
       name: SPAWN_AGENT_TOOL,
@@ -164,8 +185,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
 
         const forkTurns: ForkTurns = parsedStrict.data.fork_turns ?? 'all';
 
-        const activeTurn = await conversations().activeTurnOf(api.conversationId);
-        const rootRequestId = activeTurn?.rootRequestId ?? null;
+        const source = await delegation(api);
         const parentInfo = (await conversations().workspaces()).find(
           c => c.conversationId === caller.ownerConversationId,
         );
@@ -188,53 +208,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           callCtx,
         );
 
-        const origin = await conversations().provenanceOf(api.conversationId, api.taskId);
-        const reportTaskIds = (() => {
-          if (!origin?.report) return [];
-          const ids = new Set<string>();
-          if (origin.report.contributors?.length) {
-            for (const c of origin.report.contributors) ids.add(c.taskId);
-          } else if (origin.rootRequestId && getLedger()) {
-            for (const id of getLedger()!.getTaskIdsByReportRequestId(origin.rootRequestId)) {
-              if (getLedger()!.get(id)?.ownerConversationId === caller.ownerConversationId) {
-                ids.add(id);
-              }
-            }
-          }
-          if (ids.size === 0) ids.add(origin.report.taskId);
-          return [...ids];
-        })();
-        const outreachOrigin: TaskOrigin = (() => {
-          if (origin?.routine) return `routine:${origin.routine.automationId}`;
-          if (reportTaskIds.length > 0) {
-            const origins = reportTaskIds.map(
-              id => manager.getTask(caller.ownerConversationId, id)?.outreachOrigin ?? 'unknown',
-            );
-            const routineOrigin = origins.find(o => o.startsWith('routine:'));
-            if (routineOrigin) return routineOrigin;
-            if (origins.every(o => o === 'owner')) return 'owner';
-            return 'unknown';
-          }
-          return origin?.provenance === 'owner' ? 'owner' : 'unknown';
-        })();
-
-        if (ctx.has('proactivity')) {
-          if (reportTaskIds.length > 0) {
-            for (const taskId of reportTaskIds) {
-              ctx.use('proactivity').captureTasks([identity.agentId], {
-                owner: false,
-                runId: origin?.routine?.runId,
-                taskId,
-              });
-            }
-          } else {
-            ctx.use('proactivity').captureTasks([identity.agentId], {
-              owner: origin?.provenance === 'owner',
-              runId: origin?.routine?.runId,
-              taskId: origin?.report?.taskId,
-            });
-          }
-        }
+        const outreachOrigin = source.capture(identity.agentId, identity.childRequestId);
 
         try {
           const spawned = await manager.spawn({
@@ -244,7 +218,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             treeId: caller.treeId,
             parentAgentPath: caller.callerPath,
             parentNativeId: api.conversationId,
-            parentRequestId: rootRequestId,
+            parentRequestId: source.parentRequestId,
             outreachOrigin,
             parentAgent,
             projectCwd,
@@ -332,7 +306,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           return { isError: true, output: [{ type: 'text', text: ROOT_ONLY_V2_ERROR }] };
         }
 
-        const activeTurn = await conversations().activeTurnOf(api.conversationId);
+        const source = await delegation(api);
         const submissionId = await api.memo('followupSubmissionId', randomUUID(), callCtx);
         const res = await manager.followupTask({
           treeId: caller.treeId,
@@ -341,7 +315,8 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           callerPath: caller.callerPath,
           target: rawArgs.target,
           message: rawArgs.message,
-          parentRequestId: activeTurn?.rootRequestId ?? null,
+          parentRequestId: source.parentRequestId,
+          capture: source.capture,
           submissionId,
         });
         if (!res.ok) {

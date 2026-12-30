@@ -104,7 +104,6 @@ export async function interruptSubagentUnlocked(
         if (current.childConversationId) {
           await abortAndDrainActiveTurnUnlocked(
             {
-              ctx,
               conversations: ctx.use('conversations'),
               activeSubmissions,
               activeWatchers,
@@ -135,9 +134,8 @@ export async function interruptSubagentUnlocked(
     }
 
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
-    await confirmWithdrawals(ctx, current.childConversationId, abortedQueued);
+    await confirmWithdrawals(ctx, current.childConversationId, ledger.unsettledSubmissions(current.id));
     if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    ledger.abortQueuedSubmissions(current.id, { reason: 'agent_interrupted' });
     ledger.markInterrupted(current.id);
     return { ok: true, previousStatus };
   } catch (error) {

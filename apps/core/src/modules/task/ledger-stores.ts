@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type DbRow,
+  delegationKey,
   reportRequestIdFor,
   type SubagentFileChangeRecord,
   type SubagentRecord,
@@ -31,13 +32,33 @@ export function createLedgerAuxiliaryStores(
     return rows.map(toSubmissionRecord);
   }
 
+  // Reuse carries earlier context forward. Never include a later turn in an older report.
+  function taskRouteKeys(agentId: string, turnNumber: number): string[] | undefined {
+    const rows = db.prepare(`
+      SELECT route_key, kind, turn_number, status FROM subagent_submissions
+      WHERE agent_id=? AND turn_number <= ? AND (status != 'aborted' OR started_at IS NOT NULL)
+      ORDER BY seq
+    `).all(agentId, turnNumber);
+    const keys: string[] = [];
+    // Before the submission ledger, only the initial delegation had an agent-wide snapshot.
+    if (!rows.some(row => row.kind === 'initial')) keys.push(agentId);
+    if (turnNumber > 1 && !rows.some(row => row.turn_number === turnNumber)) return;
+    for (const row of rows) {
+      if (row.status === 'queued') return; // Placement is still unknown.
+      if (row.route_key) keys.push(String(row.route_key));
+      else if (row.kind === 'initial') keys.push(agentId);
+      else return; // A legacy follow-up cannot borrow its agent's initial authority.
+    }
+    return keys;
+  }
+
   function turnOrigins(agentId: string, turnNumber: number): string[] {
     return (
       db
         .prepare(
-          `SELECT DISTINCT parent_request_id FROM subagent_submissions
+          `SELECT parent_request_id FROM subagent_submissions
            WHERE agent_id = ? AND turn_number = ? AND parent_request_id IS NOT NULL
-             AND status != 'aborted' ORDER BY seq`,
+             AND status NOT IN ('aborted','queued') GROUP BY parent_request_id ORDER BY MAX(seq)`,
         )
         .all(agentId, turnNumber) as Array<{ parent_request_id: string }>
     ).map(row => row.parent_request_id);
@@ -71,6 +92,7 @@ export function createLedgerAuxiliaryStores(
     if (
       !current ||
       current.status === 'shutdown' ||
+      current.interruptPending ||
       !sub ||
       (sub.status !== 'queued' && sub.status !== 'submitting')
     ) {
@@ -106,13 +128,14 @@ export function createLedgerAuxiliaryStores(
       if (existing) return { record: existing, inserted: false };
       db.prepare(
         `INSERT INTO subagent_submissions (
-          agent_id, submission_id, parent_request_id, message, kind, status,
+          agent_id, submission_id, parent_request_id, route_key, message, kind, status,
           turn_number, pi_submitted, error, created_at, started_at, ended_at
-        ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, NULL, NULL)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, NULL, NULL)`,
       ).run(
         input.agentId,
         input.submissionId,
         input.parentRequestId,
+        delegationKey(input.agentId, input.submissionId),
         input.message,
         input.kind,
         input.status,
@@ -136,7 +159,7 @@ export function createLedgerAuxiliaryStores(
     return inTransaction(() => {
       const current = getAgent(agentId);
       const sub = getSubmission(agentId, submissionId);
-      if (!current || !sub || current.status === 'shutdown') return undefined;
+      if (!current || !sub || current.interruptPending || current.status === 'shutdown') return undefined;
       if (sub.status === 'active' && current.childRequestId === submissionId) return current;
       if (current.status === 'running' && current.childRequestId !== submissionId) {
         return undefined;
@@ -178,14 +201,14 @@ export function createLedgerAuxiliaryStores(
     agentId: string,
     submissionId: string,
     status: 'completed' | 'failed' | 'aborted',
-    opts?: { error?: string | null },
+    opts?: { error?: string | null; turnNumber?: number },
   ): void {
     const ts = now();
     db.prepare(
       `UPDATE subagent_submissions
-       SET status = ?, error = COALESCE(?, error), ended_at = COALESCE(ended_at, ?)
+       SET status = ?, turn_number = COALESCE(?, turn_number), error = COALESCE(?, error), ended_at = COALESCE(ended_at, ?)
        WHERE agent_id = ? AND submission_id = ?`,
-    ).run(status, opts?.error ?? null, ts, agentId, submissionId);
+    ).run(status, opts?.turnNumber ?? null, opts?.error ?? null, ts, agentId, submissionId);
   }
 
   function cancellationRecords(agentId: string, exclude?: string) {
@@ -196,11 +219,12 @@ export function createLedgerAuxiliaryStores(
 
   function abortQueuedSubmissions(
     agentId: string,
-    options?: { excludeSubmissionId?: string; reason?: string },
+    options?: { excludeSubmissionId?: string; only?: string; reason?: string },
   ): SubagentSubmissionRecord[] {
     const ts = now();
     return inTransaction(() => {
-      const records = cancellationRecords(agentId, options?.excludeSubmissionId);
+      const records = cancellationRecords(agentId, options?.excludeSubmissionId)
+        .filter(r => !options?.only || options.only === r.submissionId);
       for (const rec of records) {
         const abortReason = options?.reason ?? 'aborted';
         db.prepare(
@@ -301,6 +325,7 @@ export function createLedgerAuxiliaryStores(
   return {
     getSubmission,
     listSubmissions,
+    taskRouteKeys,
     turnOrigins,
     listPendingQueuedSubmissions,
     getPendingSubmittingSubmission,
@@ -310,7 +335,11 @@ export function createLedgerAuxiliaryStores(
     markSubmissionPiSubmitted,
     activateSubmission,
     settleSubmission,
+    unsettledSubmissions: (agentId: string) => listSubmissions(agentId).filter(
+      sub => sub.status === 'active' || sub.status === 'submitting' || sub.status === 'queued',
+    ),
     cancellationRecords,
+    abortQueuedSubmission: (agentId: string, only: string) => abortQueuedSubmissions(agentId, { only }),
     abortQueuedSubmissions,
     listPendingOutboxReports,
     listOutboxByAgent,

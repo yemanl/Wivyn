@@ -32,6 +32,7 @@ async function resolveToolProvenance(
   provenance: VerifiedTurnProvenance;
   runId?: string | undefined;
   taskId?: string | undefined;
+  contributors?: string[] | undefined;
   turn?: { conversationId: string; requestId: string };
 } | null> {
   if (!ctx.has('conversations')) return null;
@@ -46,6 +47,7 @@ async function resolveToolProvenance(
     provenance: active.origin,
     runId: active.routine?.runId,
     taskId: active.report?.taskId,
+    contributors: active.report?.contributors?.map(c => c.taskId),
     turn: { conversationId: active.rootConversationId, requestId: active.rootRequestId },
   };
 }

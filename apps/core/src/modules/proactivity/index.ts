@@ -279,6 +279,7 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
       ready() {
         if (stopped) return;
         const s = requireStore();
+        if (ctx.has('task')) s.inTransaction(() => s.migrateTaskReports(ctx.use('task')));
         if (!s.version('baseline'))
           s.inTransaction(() => {
             for (const change of collectBriefingSources(s, ctx, () => {}, true))

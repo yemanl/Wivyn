@@ -98,7 +98,7 @@ const FACT_SPECS = {
     allowed: ['child_error', 'run_succeeded', 'paused', 'ignored'],
     expected: 'child_error',
     evidence: [
-      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
+      g(TASK_BACKGROUND, "if (!childResult || failed) {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
     ],
   },
   'task.shared_edits': {
@@ -165,7 +165,7 @@ const PATH_ANCHORS: Readonly<Record<PrimaryPath, { file: SnapshotFile; snippets:
     file: TASK_BACKGROUND,
     snippets: [
       'const outcome = await submission.wait(waitCtx);',
-      "if (outcome.status !== 'done')",
+      "if (!childResult || failed)",
       'failTurnWithCleanupUnlocked',
       'completeTurnAndEnqueueMailbox({',
       'mailbox.scheduleParentWake(',

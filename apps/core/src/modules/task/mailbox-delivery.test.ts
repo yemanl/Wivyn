@@ -224,8 +224,10 @@ test('coalesced task outreach suppresses mixed owner and routine contributors vi
           : id === 'routine-task'
             ? { id, outreachOrigin: 'routine:auto-1' }
             : undefined,
-      taskIdsForReport: (_convId: string, reqId: string) =>
-        reqId === 'coalesced-req' ? ['owner-task', 'routine-task'] : [],
+      taskRouteKeys: ({ agentId }: { agentId: string }) => [agentId],
+      taskContributorsForReport: (_convId: string, reqId: string) =>
+        (reqId === 'coalesced-req' ? ['owner-task', 'routine-task'] : ['owner-task'])
+          .map(agentId => ({ agentId, turnNumber: 1 })),
     }),
   } as unknown as ModuleContext;
   const base = {

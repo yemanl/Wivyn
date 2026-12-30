@@ -50,7 +50,11 @@ export type ChildDelegationIdentity = {
   readonly delegatedRequestId: string;
 };
 
+export type TaskContributor = { agentId: string; turnNumber: number };
+
 export type TaskApi = {
+  taskContributorsForReport(conversationId: string, requestId: string): TaskContributor[];
+  taskRouteKeys(turn: TaskContributor): string[] | undefined;
   onDispatch(listener: (task: SubagentRecord) => void): () => void;
   /** List subagents owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): SubagentRecord[];
@@ -288,6 +292,14 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             if (task?.ownerConversationId === conversationId) return task.id;
           }
           return undefined;
+        },
+        taskContributorsForReport(conversationId, requestId) {
+          const turns = ledger?.taskContributorsForReport(requestId) ?? [];
+          return turns.every(c => ledger?.get(c.agentId)?.ownerConversationId === conversationId)
+            ? turns : [];
+        },
+        taskRouteKeys({ agentId, turnNumber }) {
+          return ledger?.taskRouteKeys(agentId, turnNumber);
         },
         taskIdsForReport(conversationId, requestId) {
           if (!ledger) return [];

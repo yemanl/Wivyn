@@ -116,6 +116,12 @@ tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_
 - **Waking & coalescing**: plain `send_message` never wakes an idle agent (using atomic `LiveDoc`
   checks and passive writes), while `FINAL_ANSWER` completions and errors wake an idle parent once
   via `admitInternalReport`, coalescing simultaneous completions.
-  `interrupt_agent` aborts cleanly without emitting `FINAL_ANSWER`.
+  `interrupt_agent` aborts without emitting `FINAL_ANSWER`. After a crash, Core marks cancellation
+  before Pi resumes. The child keeps its slot until the run, submissions and processes have settled.
+- **Follow-ups and delivery**: Core records the outreach policy for each delegation before admission.
+  Successful and failed turns retain the request IDs of all consumed instructions. Queued instructions
+  that never entered the transcript do not contribute. Reports and further delegations inherit the
+  delivery restrictions of every contributing turn and its prior child context. Core deduplicates
+  notifications by report request and tracks briefing acknowledgments by agent and turn.
 
 See [subagents V2 decision](../DECISIONS/0041-subagents-v2.md).
