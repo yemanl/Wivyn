@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js'
 import {
   abortPiSubmissionsForRecords as abortPiSubmissions,
   closeSubagentUnlocked,
+  confirmWithdrawals,
   latestParentEntryId as readLatestParentEntryId,
   withMapLock,
 } from './background-control.js';
@@ -199,11 +200,16 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
   }
 
   async function reconcileJoined(
-    current: SubagentRecord, ledger: TasksLedger, conversationId: string, failed: boolean,
-  ): Promise<boolean> {
+    current: SubagentRecord,
+    ledger: TasksLedger,
+    conversationId: string,
+    failed: boolean,
+    outcome: SettledSubmissionRecord,
+  ): Promise<{ readonly ok: true; readonly joinedInputIds: string[] } | { readonly ok: false }> {
+    const joinedInputIds: string[] = [];
     try {
       for (const queued of ledger.listPendingQueuedSubmissions(current.id)) {
-        // A crash can lose the ACK after Pi admission. Only placement proves consumption.
+        // A crash can lose the ACK after Pi admission. Only placement in THIS finalized run proves consumption.
         const sub = await conversations().submission(conversationId, queued.submissionId);
         if (!sub && !queued.piSubmitted) continue;
         let state = await sub?.status(BACKGROUND_CONTEXT);
@@ -211,24 +217,50 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
           await sub.abort(BACKGROUND_CONTEXT);
           state = await sub.status(BACKGROUND_CONTEXT);
         }
-        if (!state || (state.status !== 'done' && state.status !== 'unanswered')) {
+        if (!state) {
           scheduleReconcileRetry();
-          return false;
+          return { ok: false };
         }
-        if (stopped) return false;
+        if (stopped) return { ok: false };
+        if (state.status === 'queued' || state.status === 'placed') {
+          if (failed) {
+            scheduleReconcileRetry();
+            return { ok: false };
+          }
+          // `outcome` is already settled, so a `queued` or `placed` submission belongs to a
+          // subsequent independent run, never Turn 1 — defer it cleanly to the next turn.
+          ledger.deferQueuedSubmission(current.id, queued.submissionId);
+          continue;
+        }
         if (state.entry === undefined) {
           ledger.abortQueuedSubmission(current.id, queued.submissionId);
           continue;
         }
+        if (state.type !== 'write') {
+          const joinedCurrentRun =
+            outcome.status === 'done'
+              ? state.status === 'done' && state.answer === outcome.answer
+              : state.status === 'unanswered';
+          if (!joinedCurrentRun) {
+            // Settled as an independent subsequent run; preserve its own result/failure for the next turn.
+            ledger.deferQueuedSubmission(current.id, queued.submissionId);
+            continue;
+          }
+          joinedInputIds.push(queued.submissionId);
+        }
         const batch = ledger.getMailboxBatchBySubmission(queued.submissionId);
         if (batch) ledger.acknowledgeMailboxBatch(batch.batchId);
-        ledger.settleSubmission(current.id, queued.submissionId,
-          failed && state.type !== 'write' ? 'failed' : 'completed', { turnNumber: current.turnCount });
+        ledger.settleSubmission(
+          current.id,
+          queued.submissionId,
+          failed && state.type !== 'write' ? 'failed' : 'completed',
+          { turnNumber: current.turnCount },
+        );
       }
-      return !stopped;
+      return stopped ? { ok: false } : { ok: true, joinedInputIds };
     } catch {
       scheduleReconcileRetry();
-      return false;
+      return { ok: false };
     }
   }
 
@@ -250,11 +282,26 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       : undefined;
     if (stopped) return 'resolved';
     if ((outcome.status === 'unanswered' && outcome.reason === 'aborted') || childResult?.status === 'cancelled') {
-      ledger.markInterrupted(agentId);
-      return 'resolved';
+      try {
+        const placedSubmissionIds = await confirmWithdrawals(
+          ctx,
+          childConversationId,
+          ledger.unsettledSubmissions(agentId),
+        );
+        if (outcome.entry !== undefined && !placedSubmissionIds.includes(childRequestId)) {
+          placedSubmissionIds.push(childRequestId);
+        }
+        if (stopped) return 'resolved';
+        ledger.markInterrupted(agentId, { placedSubmissionIds });
+        return 'resolved';
+      } catch {
+        scheduleReconcileRetry();
+        return 'indeterminate';
+      }
     }
     const failed = childResult?.status !== 'answered';
-    if (!(await reconcileJoined(current, ledger, childConversationId, failed))) return 'indeterminate';
+    const joined = await reconcileJoined(current, ledger, childConversationId, failed, outcome);
+    if (!joined.ok) return 'indeterminate';
     if (!childResult || failed) {
       const detail = childResult?.truncation ? `length_${childResult.truncation}` : childResult?.status ?? outcome.reason;
       await failTurnWithCleanupUnlocked({
@@ -266,12 +313,23 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     const origins = ledger.turnOrigins(agentId, turnNumber);
     const effectiveParentRequestId = origins.at(-1) ?? current.parentRequestId;
 
+    // When a busy steer joined this turn, the final assistant reply follows the last joined
+    // user input rather than `childRequestId`, so read that joined request's result first.
+    const lastJoinedId = joined.joinedInputIds.at(-1);
+    const joinedResult = lastJoinedId
+      ? await conversations().requestResult(childConversationId, lastJoinedId).catch(() => undefined)
+      : undefined;
+
     if (stopped) return 'resolved';
     const postFinalizeLedger = getLedger();
     if (!postFinalizeLedger) return 'resolved';
 
     const answer =
-      childResult.finalAnswer || childResult.reply || 'The subagent finished without an answer.';
+      joinedResult?.finalAnswer ||
+      joinedResult?.reply ||
+      childResult.finalAnswer ||
+      childResult.reply ||
+      'The subagent finished without an answer.';
     const mailboxMessageId = deterministicUuidV5(`final:${current.id}:${turnNumber}`);
     const mailboxBody = buildFinalAnswerPayload({
       status: 'completed',

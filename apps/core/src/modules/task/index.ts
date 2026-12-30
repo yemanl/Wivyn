@@ -32,7 +32,7 @@ import {
   type TaskBriefingOptions,
   type TasksLedger,
 } from './ledger.js';
-import { CHILD_SUBAGENT_GUIDE, ROOT_SUBAGENT_GUIDE } from './prompts.js';
+import { CHILD_SUBAGENT_GUIDE, childInstructions, ROOT_SUBAGENT_GUIDE } from './prompts.js';
 import { migrateSubagentStorage } from './storage-recovery.js';
 import { createV2SubagentTools, ROOT_ONLY_V2_ERROR } from './v2-tools.js';
 
@@ -95,6 +95,8 @@ export type TaskApi = {
   listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[];
   /** Whether a registered tool name is permitted under ordinary subagent restrictions. */
   isPermittedForSubagent(toolName: string): boolean;
+  /** Regenerates ordinary shared-workspace built-in instructions for a subagent. */
+  buildChildInstructions(params: { readonly taskName: string; readonly agentPath: string }): string;
   /** Get one subagent record if owned by `ownerConversationId`. */
   getTask(ownerConversationId: string, taskId: string): SubagentRecord | undefined;
   /** Shut down a subagent if owned by `ownerConversationId`. */
@@ -359,6 +361,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         },
         listTasksForBriefing: opts => manager.listTasksForBriefing(opts),
         isPermittedForSubagent: toolName => isPermittedForSubagent(ctx.tool(toolName)),
+        buildChildInstructions: params => childInstructions(params),
         getTask: (ownerConversationId, taskId) => manager.getTask(ownerConversationId, taskId),
         stopTask: (ownerConversationId, taskId) => manager.stopTask(ownerConversationId, taskId),
       } satisfies TaskApi,

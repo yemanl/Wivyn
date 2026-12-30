@@ -449,7 +449,6 @@ export function extractTurnCompletionEvidence(params: {
 
   ingestSubagentFileChanges({
     subagentFileChanges,
-    firstEntryId: entries.length > 0 ? (entries[0]!.id as number) : 0,
     turnChanges,
     matchTrackedFile,
     shellStates,

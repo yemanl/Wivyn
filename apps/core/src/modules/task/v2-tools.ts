@@ -271,6 +271,29 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
         const caller = await resolveCaller(api, callCtx);
         const activeTurn = await conversations().activeTurnOf(api.conversationId);
         const messageId = await api.memo('sendMessageId', randomUUID(), callCtx);
+
+        let capture: ((agentId: string, msgId: string) => void) | undefined;
+        if (ctx.has('proactivity')) {
+          if (caller.isSubagent) {
+            const senderRow = getLedger()?.get(caller.callerAgentId);
+            const senderTurnNumber = senderRow?.turnCount ?? 1;
+            capture = (targetAgentId, msgId) => {
+              ctx.use('proactivity').captureTasks([delegationKey(targetAgentId, msgId)], {
+                taskTurn: {
+                  ownerConversationId: caller.ownerConversationId,
+                  agentId: caller.callerAgentId,
+                  turnNumber: senderTurnNumber,
+                },
+              });
+            };
+          } else {
+            const source = await delegation(api);
+            capture = (targetAgentId, msgId) => {
+              source.capture(targetAgentId, msgId);
+            };
+          }
+        }
+
         const res = await manager.sendMessage({
           treeId: caller.treeId,
           callerAgentId: caller.callerAgentId,
@@ -279,6 +302,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           message: rawArgs.message,
           originRequestId: activeTurn?.rootRequestId ?? null,
           messageId,
+          capture,
         });
         if (!res.ok) {
           return { isError: true, output: [{ type: 'text', text: res.error }] };

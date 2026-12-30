@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { BACKGROUND_CONTEXT as context } from '../../runtime/module.js';
-import { until } from '../../testing/core.js';
+import { SubmissionSchema } from '@wivyn/protocol';
+import {
+  BACKGROUND_CONTEXT as context,
+  defineModule,
+  defineTool,
+  type ModuleContext,
+  Type,
+} from '../../runtime/module.js';
+import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import { blockedChild } from './turn-fixture.js';
 
 for (const cancelAll of [false, true]) {
@@ -73,3 +85,178 @@ for (const cancelAll of [false, true]) {
     assert.equal(f.reports.length, cancelAll ? 0 : 1);
   });
 }
+
+test('Neon High #3: two busy followup_task steers during one active tool round run sequentially with distinct turn outputs', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-neon-h3-double-steer-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let notifyToolEntered!: () => void;
+  const toolEntered = new Promise<void>(resolve => {
+    notifyToolEntered = resolve;
+  });
+  let releaseHoldTool!: () => void;
+  const holdToolGate = new Promise<void>(resolve => {
+    releaseHoldTool = resolve;
+  });
+
+  const server = await gateway((body, response) => {
+    const req = body as { messages: Array<{ role: string; content: unknown }> };
+    const systemText = req.messages
+      .filter(m => m.role === 'system')
+      .map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+      .join('\n');
+    const lastUserIdx = req.messages.map(m => m.role).lastIndexOf('user');
+    const lastUser = JSON.stringify(req.messages[lastUserIdx]?.content ?? '');
+    const toolMsgs = req.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+
+    if (systemText.includes('/root/worker')) {
+      if (lastUser.includes('STEER_SECOND_PROMPT')) {
+        response.end(streamed('ANSWER_FOR_TURN_2_DISTINCT'));
+        return;
+      }
+      if (lastUser.includes('STEER_FIRST_PROMPT')) {
+        response.end(streamed('ANSWER_FOR_TURN_1_WITH_STEER_1'));
+        return;
+      }
+      if (toolMsgs.length === 0) {
+        response.end(toolCalls({ id: 'hold_h3', name: 'hold_turn_h3', arguments: {} }));
+        return;
+      }
+      response.end(streamed('ANSWER_UNSTEERED'));
+      return;
+    }
+
+    if (toolMsgs.length === 0 && lastUser.includes('SPAWN_WORKER')) {
+      response.end(
+        toolCalls({
+          id: randomUUID(),
+          name: 'spawn_agent',
+          arguments: { task_name: 'worker', message: 'INITIAL_H3_WORK', fork_turns: 'none' },
+        }),
+      );
+      return;
+    }
+    if (toolMsgs.length === 0 && lastUser.includes('SEND_TWO_STEERS')) {
+      response.end(
+        toolCalls(
+          {
+            id: randomUUID(),
+            name: 'followup_task',
+            arguments: { target: '/root/worker', message: 'STEER_FIRST_PROMPT' },
+          },
+          {
+            id: randomUUID(),
+            name: 'followup_task',
+            arguments: { target: '/root/worker', message: 'STEER_SECOND_PROMPT' },
+          },
+        ),
+      );
+      return;
+    }
+    response.end(streamed('ok'));
+  });
+  t.after(() => {
+    releaseHoldTool();
+    server.close();
+  });
+
+  const holdMod = defineModule(() => ({
+    name: 'test-hold-h3',
+    tools: [
+      defineTool({
+        name: 'hold_turn_h3',
+        description: 'Pause child during active tool round',
+        parameters: Type.Object({}),
+        async execute() {
+          notifyToolEntered();
+          await holdToolGate;
+          return { output: [{ type: 'text', text: 'held' }] };
+        },
+      }),
+    ],
+  }));
+
+  let ctx!: ModuleContext;
+  const capture = defineModule(c => {
+    ctx = c;
+    return { name: 'cap-neon-h3' };
+  });
+  const core = await openCore(root, { env: server.env(), extra: [holdMod, capture] });
+  t.after(() => core.close());
+  const owner = await core.root();
+
+  const submitOwner = async (message: string) => {
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId: owner, requestId: randomUUID(), message }),
+    );
+    await settled(core, owner);
+  };
+
+  await submitOwner('SPAWN_WORKER');
+  await toolEntered;
+
+  // Dispatch TWO parallel `followup_task` calls during the SAME active tool round.
+  await submitOwner('SEND_TWO_STEERS');
+
+  const tasksDb = new DatabaseSync(join(root, 'data/modules/task/tasks.sqlite'));
+  t.after(() => tasksDb.close());
+  const queuedSubs = tasksDb
+    .prepare("SELECT submission_id, pi_submitted, message FROM subagent_submissions WHERE kind='follow_up' ORDER BY seq")
+    .all() as Array<{ submission_id: string; pi_submitted: number; message: string }>;
+  assert.equal(queuedSubs.length, 2);
+  assert.equal(
+    queuedSubs.filter(row => row.pi_submitted === 1).length,
+    1,
+    'only the first busy steer may be admitted to Pi while a tool round is active',
+  );
+  assert.equal(
+    queuedSubs.filter(row => row.pi_submitted === 0).length,
+    1,
+    'the second busy steer must remain queued in SQLite for Turn 2',
+  );
+
+  const steeredRow = queuedSubs.find(row => row.pi_submitted === 1)!;
+  const deferredRow = queuedSubs.find(row => row.pi_submitted === 0)!;
+  const expectedTurn1Answer = steeredRow.message.includes('STEER_FIRST_PROMPT')
+    ? 'ANSWER_FOR_TURN_1_WITH_STEER_1'
+    : 'ANSWER_FOR_TURN_2_DISTINCT';
+  const expectedTurn2Answer = deferredRow.message.includes('STEER_FIRST_PROMPT')
+    ? 'ANSWER_FOR_TURN_1_WITH_STEER_1'
+    : 'ANSWER_FOR_TURN_2_DISTINCT';
+
+  // Release the tool round and verify both turns complete with their own distinct results.
+  releaseHoldTool();
+  await until(
+    () => {
+      const worker = ctx.use('task').listTasks(owner)[0];
+      return worker?.turnCount === 2 && worker.status === 'completed' && worker.reportedAt !== null;
+    },
+    'second busy follow-up did not complete as Turn 2',
+  );
+  await settled(core, owner);
+
+  const finalAnswers = tasksDb
+    .prepare("SELECT subagent_turn_number, body FROM subagent_mailbox WHERE kind='FINAL_ANSWER' ORDER BY subagent_turn_number ASC")
+    .all() as Array<{ subagent_turn_number: number; body: string }>;
+  assert.equal(finalAnswers.length, 2, 'Turn 1 and Turn 2 must produce distinct FINAL_ANSWER rows');
+  assert.equal(finalAnswers[0]?.subagent_turn_number, 1);
+  assert.equal(finalAnswers[1]?.subagent_turn_number, 2);
+  assert.ok(
+    finalAnswers[0]?.body.includes(expectedTurn1Answer),
+    `Turn 1 expected ${expectedTurn1Answer}, got: ${JSON.stringify(finalAnswers)}`,
+  );
+  assert.ok(
+    finalAnswers[1]?.body.includes(expectedTurn2Answer),
+    `Turn 2 expected ${expectedTurn2Answer}, got: ${JSON.stringify(finalAnswers)}`,
+  );
+
+  const settledSubs = tasksDb
+    .prepare("SELECT submission_id, status, turn_number FROM subagent_submissions WHERE kind='follow_up' ORDER BY seq")
+    .all() as Array<{ submission_id: string; status: string; turn_number: number }>;
+  assert.equal(settledSubs.find(s => s.submission_id === steeredRow.submission_id)?.status, 'completed');
+  assert.equal(settledSubs.find(s => s.submission_id === steeredRow.submission_id)?.turn_number, 1);
+  assert.equal(settledSubs.find(s => s.submission_id === deferredRow.submission_id)?.status, 'completed');
+  assert.equal(settledSubs.find(s => s.submission_id === deferredRow.submission_id)?.turn_number, 2);
+});

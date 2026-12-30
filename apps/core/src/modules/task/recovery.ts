@@ -160,6 +160,11 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         await abortAndDrainActiveTurnUnlocked(
           {
             conversations: conversations(),
+            hasActiveRun: id =>
+              ctx
+                .harness()
+                .snapshot(LiveDoc, id, BACKGROUND_CONTEXT)
+                .then(live => Boolean(live?.run)),
             activeSubmissions,
             activeWatchers,
             isStopped,
@@ -183,9 +188,13 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       const live = await ctx.harness().snapshot(LiveDoc, childNativeId, BACKGROUND_CONTEXT);
       if (live?.run) throw new Error('Child conversation run is still active after abort.');
     }
-    await confirmWithdrawals(ctx, childConversationId, getLedger()?.unsettledSubmissions(row.id) ?? []);
+    const placedSubmissionIds = await confirmWithdrawals(
+      ctx,
+      childConversationId,
+      getLedger()?.unsettledSubmissions(row.id) ?? [],
+    );
     if (isStopped()) return;
-    getLedger()?.markInterrupted(row.id);
+    getLedger()?.markInterrupted(row.id, { placedSubmissionIds });
   }
 
   /** Reconciles any persisted `pending` mailbox batches against Pi Durable submissions (H2). */
@@ -353,6 +362,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
           return { unresolved: false };
         }
         postDiscoverLedger.abortQueuedSubmissions(current.id, {
+          excludeSubmissionId: current.childRequestId,
           reason: 'interrupted_before_start',
         });
         if (
@@ -454,6 +464,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         if (!missingLedger || isStopped()) return { unresolved: false };
         await abortPiSubmissionsForRecords(childConversationId, missingLedger.cancellationRecords(current.id));
         missingLedger.abortQueuedSubmissions(current.id, {
+          excludeSubmissionId: current.childRequestId,
           reason: 'missing_child_submission',
         });
         if (

@@ -49,6 +49,31 @@ export function createLedgerAuxiliaryStores(
       else if (row.kind === 'initial') keys.push(agentId);
       else return; // A legacy follow-up cannot borrow its agent's initial authority.
     }
+    // Fail closed if a child-bound `send_message` passive write with outreach constraints is still pending ACK.
+    const pendingMessageWrite = db
+      .prepare(
+        `SELECT 1 AS found FROM subagent_mailbox_batches b, json_each(b.message_ids_json) ids
+         JOIN subagent_mailbox m ON m.message_id = ids.value
+         WHERE b.recipient_agent_id = ? AND b.delivery_kind = 'passive_write' AND b.status = 'pending'
+           AND m.kind = 'MESSAGE' AND m.route_key IS NOT NULL
+         LIMIT 1`,
+      )
+      .get(agentId) as { found?: number } | undefined;
+    if (pendingMessageWrite?.found) return;
+    // Include outreach constraints from all delivered child-bound `send_message` rows up through this turn.
+    const msgRows = db
+      .prepare(
+        `SELECT route_key FROM subagent_mailbox
+         WHERE recipient_agent_id = ? AND kind = 'MESSAGE'
+           AND route_key IS NOT NULL
+           AND delivered_at IS NOT NULL
+           AND COALESCE(subagent_turn_number, 1) <= ?
+         ORDER BY seq`,
+      )
+      .all(agentId, turnNumber) as Array<{ route_key: string }>;
+    for (const msg of msgRows) {
+      keys.push(String(msg.route_key));
+    }
     return keys;
   }
 
@@ -206,9 +231,19 @@ export function createLedgerAuxiliaryStores(
     const ts = now();
     db.prepare(
       `UPDATE subagent_submissions
-       SET status = ?, turn_number = COALESCE(?, turn_number), error = COALESCE(?, error), ended_at = COALESCE(ended_at, ?)
+       SET status = ?, turn_number = COALESCE(?, turn_number), error = COALESCE(?, error),
+           started_at = CASE WHEN ? != 'aborted' THEN COALESCE(started_at, ?) ELSE started_at END,
+           ended_at = COALESCE(ended_at, ?)
        WHERE agent_id = ? AND submission_id = ?`,
-    ).run(status, opts?.turnNumber ?? null, opts?.error ?? null, ts, agentId, submissionId);
+    ).run(status, opts?.turnNumber ?? null, opts?.error ?? null, status, ts, ts, agentId, submissionId);
+  }
+
+  function deferQueuedSubmission(agentId: string, submissionId: string): void {
+    db.prepare(
+      `UPDATE subagent_submissions
+       SET turn_number = NULL
+       WHERE agent_id = ? AND submission_id = ? AND status = 'queued'`,
+    ).run(agentId, submissionId);
   }
 
   function cancellationRecords(agentId: string, exclude?: string) {
@@ -335,6 +370,7 @@ export function createLedgerAuxiliaryStores(
     markSubmissionPiSubmitted,
     activateSubmission,
     settleSubmission,
+    deferQueuedSubmission,
     unsettledSubmissions: (agentId: string) => listSubmissions(agentId).filter(
       sub => sub.status === 'active' || sub.status === 'submitting' || sub.status === 'queued',
     ),

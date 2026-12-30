@@ -118,3 +118,121 @@ test('briefing claim on turn one does not suppress a coalesced digest containing
   assert.equal(briefing.taskChangeCount, 0);
   assert.equal(briefing.digestItemCount, 1);
 });
+
+test('Neon Medium #1: migrates legacy terminal:<agentId> briefing_versions and briefing_pending_commits terminalTasks without suppressing reused turns', async t => {
+  const f = await fixture(t);
+  const api = () => f.ctx().use('proactivity');
+  // Prevent Turn 1 from being recorded in `proactive_ledger` so it is claimed ONLY via `briefing_versions`.
+  const origSubmit = api().submit.bind(api());
+  const gate = t.mock.method(api(), 'submit', (candidate: Parameters<typeof origSubmit>[0]) => {
+    if (candidate.sourceKind === 'task') throw new Error('skip ledger so briefing claims turn 1');
+    return origSubmit(candidate);
+  });
+
+  f.finish(false);
+  await until(() => gate.mock.calls.some(c => c.arguments[0].sourceKind === 'task'));
+  const agentId = f.agent().id;
+
+  // Claim Turn 1 via briefing (writes `terminal:<agentId>:1`).
+  assert.equal((await api().generateBriefing({ deliver: true })).taskChangeCount, 1);
+  const turn1VersionRow = f.store
+    .prepare('SELECT version FROM briefing_versions WHERE key = ?')
+    .get(`terminal:${agentId}:1`) as { version: string } | undefined;
+  assert.ok(turn1VersionRow?.version, 'briefing_versions must contain turn-scoped key before downgrade');
+
+  await f.close();
+
+  // Downgrade `briefing_versions` to pre-Chunk 3 bare `terminal:<agentId>` format.
+  f.store.prepare('DELETE FROM briefing_versions WHERE key = ?').run(`terminal:${agentId}:1`);
+  f.store
+    .prepare('INSERT INTO briefing_versions(key, version) VALUES (?, ?)')
+    .run(`terminal:${agentId}`, turn1VersionRow.version);
+
+  // Reopen Core: `migrateTaskReports` must upgrade `terminal:<agentId>` -> `terminal:<agentId>:1`.
+  await f.reopen();
+  const migratedRow = (
+    f.store
+      .prepare('SELECT key, version FROM briefing_versions WHERE key LIKE ?')
+      .all(`terminal:${agentId}%`) as Array<{ key: string; version: string }>
+  ).map(r => ({ key: r.key, version: r.version }));
+  assert.deepEqual(migratedRow, [{ key: `terminal:${agentId}:1`, version: turn1VersionRow.version }]);
+
+  // Historical Turn 1 must NOT be re-emitted as a new taskChange.
+  assert.equal((await api().generateBriefing({ deliver: true })).taskChangeCount, 0);
+
+  // Now reuse the same agent for Turn 2 (also skipping proactive_ledger to test briefing emission).
+  const origSubmit2 = api().submit.bind(api());
+  const gate2 = t.mock.method(api(), 'submit', (candidate: Parameters<typeof origSubmit2>[0]) => {
+    if (candidate.sourceKind === 'task') throw new Error('skip ledger for turn 2');
+    return origSubmit2(candidate);
+  });
+  await f.follow();
+  await until(() => f.agent().turnCount === 2 && gate2.mock.calls.some(c => c.arguments[0].sourceKind === 'task'));
+  gate2.mock.restore();
+
+  // Seed a crash-pending pre-Chunk 3 briefing in `briefing_pending_commits` carrying bare `<agentId>`
+  // in `terminalTasks` and `terminal:<agentId>` in `versions`, and verify upgrade migrates both.
+  const turn2ReportId = f.agent().reportRequestId;
+  await f.close();
+
+  const pendingBriefingId = randomUUID();
+  const pendingLedgerId = randomUUID();
+  const nowMs = Date.now();
+  f.store
+    .prepare(
+      `INSERT INTO proactive_ledger (
+         id, dedup_key, source_kind, source_id, decision, reason, urgency, title, body_preview, created_at
+       ) VALUES (?, ?, 'briefing', ?, 'delivered', 'briefing_ready', 'normal', 'Briefing', 'body', ?)`,
+    )
+    .run(pendingLedgerId, `briefing:${pendingBriefingId}`, pendingBriefingId, nowMs);
+  f.store
+    .prepare(
+      `INSERT INTO briefing_pending_commits (briefing_id, ledger_id, payload_json, created_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run(
+      pendingBriefingId,
+      pendingLedgerId,
+      JSON.stringify({
+        briefingId: pendingBriefingId,
+        kind: 'morning',
+        slotKey: null,
+        windowStartAt: nowMs - 60_000,
+        windowEndAt: nowMs,
+        fingerprint: 'legacy-fp',
+        recipientPlans: [],
+        versions: [[`terminal:${agentId}`, 'legacy-turn2-version']],
+        digestIds: [],
+        terminalTasks: [agentId],
+      }),
+      nowMs,
+    );
+
+  // Reopen Core: `migrateTaskReports` upgrades the pending commit to `<agentId>:2` BEFORE `recover()`,
+  // so Turn 2 is claimed under `<agentId>:2` (and Turn 2 report is deduped via `taskClaimed`).
+  await f.reopen();
+  await until(
+    () =>
+      f.store
+        .prepare('SELECT 1 AS ok FROM briefing_versions WHERE key = ?')
+        .get(`terminal:${agentId}:2`) !== undefined,
+    'migrated pending briefing did not commit terminal:<agentId>:2',
+  );
+  assert.equal(
+    f.store.prepare('SELECT 1 AS ok FROM briefing_versions WHERE key = ?').get(`terminal:${agentId}`),
+    undefined,
+    'bare legacy terminal:<agentId> key must not be written back on recovery',
+  );
+  assert.equal(f.notify(turn2ReportId).decision, 'suppressed_dedup');
+
+  // Reusing the agent for Turn 3 MUST still emit a fresh briefing change (`terminal:<agentId>:3`).
+  const origSubmit3 = api().submit.bind(api());
+  const gate3 = t.mock.method(api(), 'submit', (candidate: Parameters<typeof origSubmit3>[0]) => {
+    if (candidate.sourceKind === 'task') throw new Error('skip ledger for turn 3');
+    return origSubmit3(candidate);
+  });
+  await f.follow();
+  await until(() => f.agent().turnCount === 3 && gate3.mock.calls.some(c => c.arguments[0].sourceKind === 'task'));
+  gate3.mock.restore();
+  assert.equal((await api().generateBriefing({ deliver: true })).taskChangeCount, 1);
+});

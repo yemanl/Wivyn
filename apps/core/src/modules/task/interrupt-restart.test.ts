@@ -99,3 +99,47 @@ test('retired work remains marked for cleanup until Pi scheduling resumes', asyn
   assert.ok(!(await f.ctx().harness().snapshot(LiveDoc, child.id, context))?.run);
   assert.equal(f.reports.length, 0);
 });
+
+test('Neon High #3: interrupt drains active LiveDoc.run even when row.childRequestId is already settled', async t => {
+  const f = await blockedChild(t);
+  const agentId = f.agent().id;
+  const firstChildReqId = f.agent().childRequestId;
+
+  // Let Turn 1 settle in Pi (`status === 'done'`), then verify `abortAndDrainActiveTurnUnlocked`
+  // still invokes `handle.abort()` whenever `LiveDoc.run` is active even though `row.childRequestId`
+  // is already settled.
+  f.finish(false);
+  await until(() => f.agent().status === 'completed');
+  const firstSub = await f.ctx().use('conversations').submission(f.child, firstChildReqId);
+  assert.equal((await firstSub?.status(context))?.status, 'done');
+
+  await f.close();
+  f.db.exec(`UPDATE subagents SET status='running', interrupt_pending=0, ended_at=NULL WHERE id='${agentId}'`);
+
+  await f.reopen(true);
+  const liveChild = await f.ctx().use('conversations').resolve(f.child);
+  const { abortAndDrainActiveTurnUnlocked } = await import('./background-execution.js');
+  let abortCalls = 0;
+  const origAbort = liveChild.abort.bind(liveChild);
+  t.mock.method(liveChild, 'abort', async (...args: Parameters<typeof origAbort>) => {
+    abortCalls += 1;
+    return origAbort(...args);
+  });
+
+  await abortAndDrainActiveTurnUnlocked(
+    {
+      conversations: f.ctx().use('conversations'),
+      hasActiveRun: async () => true,
+      activeSubmissions: new Map(),
+      activeWatchers: new Set(),
+      isStopped: () => false,
+      stopSignal: () => new AbortController().signal,
+      interruptDrainTimeoutMs: 3_000,
+      watchSubmission: () => {},
+    },
+    { ...f.agent(), childRequestId: firstChildReqId },
+    liveChild,
+  );
+  assert.equal(abortCalls, 1, 'handle.abort() must still be invoked when LiveDoc.run is active even if childRequestId is settled');
+  assert.ok(!(await f.ctx().harness().snapshot(LiveDoc, liveChild.id, context))?.run);
+});

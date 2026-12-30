@@ -1,6 +1,6 @@
 import { EVENT_INGEST_RESULT_LIMIT, ModuleError, serve, WIRE_LIMITS } from '@wivyn/protocol';
 import { type ConversationId, defineModule, section } from '../../runtime/module.js';
-import { cleanupRetiredDryRuns } from './retired-cleanup.js';
+import { cleanupRetiredDryRuns, LEGACY_CODE_DRY_RUN_MARKER } from './retired-cleanup.js';
 import { createAutomationRunner, type RunnerOptions } from './runner.js';
 import {
   type Automation,
@@ -54,8 +54,10 @@ export { WebhookEventSource } from './webhook.js';
 export type AutomationsApi = {
   runIdForRequest(conversationId: string, requestId: string): string | undefined;
   isRetiredRoutineAdmission(params: {
+    readonly conversationId?: string | null | undefined;
     readonly requestId?: string | null | undefined;
     readonly runId?: string | null | undefined;
+    readonly message?: string | null | undefined;
   }): boolean;
   completedAfter(sequence: number): Array<{sequence: number; run: AutomationRun}>;
   list(options?: { includeDisabled?: boolean; offset?: number }): Automation[];
@@ -227,7 +229,9 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
 
     const api: AutomationsApi = {
       runIdForRequest: (conversation, request) => requireStore().runIdForRequest(conversation, request),
-      isRetiredRoutineAdmission: params => store?.hasRetiredCleanupFor(params) ?? false,
+      isRetiredRoutineAdmission: params =>
+        Boolean(params.message?.includes(LEGACY_CODE_DRY_RUN_MARKER)) ||
+        (store?.hasRetiredCleanupFor(params) ?? false),
       completedAfter: sequence => requireStore().completedAfter(sequence),
       list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true, opts?.offset),
       get: id => requireStore().getAutomation(id),

@@ -87,6 +87,7 @@ async function fixture() {
     async reopen() {
       await core.close();
       core = await open();
+      await context.use('conversations').recovered();
     },
     async close() {
       await core.close();

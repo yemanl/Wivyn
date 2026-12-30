@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { AgentDoc, type Conversation } from '@earendil-works/pi-durable';
 import { SubmissionSchema } from '@wivyn/protocol';
@@ -11,9 +12,11 @@ import {
   defineModule,
   type ModuleContext,
 } from '../../runtime/module.js';
-import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
+import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import { SubagentDoc } from '../task/index.js';
 import { Admissions, newEntry, Registry } from './registry.js';
 import {
+  LEGACY_PLANNING_CHILD_INSTRUCTION,
   LegacyPlanDoc,
   RETIRED_PLAN_TOOL,
   restoreWorkingModelTools,
@@ -489,6 +492,249 @@ test('historical fork from a pre-migration mid-planning entry sanitizes inherite
       await core.close();
     }
   }
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cleared modelTools/PlanDoc, and Plan Mode instructions restores ordinary child tools and instructions and runs followup_task', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-retired-plan-child-m1-'));
+  const projectDir = join(root, 'project');
+  await mkdir(projectDir, { recursive: true });
+
+  const childFollowupBodies: GatewayBody[] = [];
+  const server = await gateway((body: GatewayBody, res) => {
+    const systemText = body.messages
+      .filter(m => m.role === 'system')
+      .map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+      .join('\n');
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+
+    // Child conversation turn detection (ordinary or legacy child system prompt).
+    const isChildRequest = systemText.includes('/root/planner_child');
+    if (isChildRequest) {
+      if (lastUser.includes('FOLLOWUP_WRITE_TASK')) {
+        childFollowupBodies.push(body);
+        if (toolMsgs.length === 0) {
+          res.end(
+            toolCalls({
+              id: 'child_write_1',
+              name: 'write',
+              arguments: { path: 'restored.txt', content: 'PLANNING_CHILD_RESTORED' },
+            }),
+          );
+          return;
+        }
+        res.end(streamed('Wrote restored.txt successfully.'));
+        return;
+      }
+      res.end(streamed('Initial exploration complete.'));
+      return;
+    }
+
+    // Root conversation turns.
+    if (lastUser.includes('SPAWN_PLANNER_CHILD') && toolMsgs.length === 0) {
+      res.end(
+        toolCalls({
+          id: 'spawn_planner_1',
+          name: 'spawn_agent',
+          arguments: {
+            task_name: 'planner_child',
+            message: 'Inspect repository layout',
+            fork_turns: 'none',
+          },
+        }),
+      );
+      return;
+    }
+    if (lastUser.includes('FOLLOWUP_PLANNER_CHILD') && toolMsgs.length === 0) {
+      res.end(
+        toolCalls({
+          id: 'followup_planner_1',
+          name: 'followup_task',
+          arguments: {
+            target: '/root/planner_child',
+            message: 'FOLLOWUP_WRITE_TASK: create restored.txt',
+          },
+        }),
+      );
+      return;
+    }
+    res.end(streamed('Root acknowledged.'));
+  });
+
+  const configureModels = async (core: Awaited<ReturnType<typeof openCore>>) => {
+    await core.models.save({
+      gateway: {
+        name: 'Local',
+        baseUrl: `http://127.0.0.1:${server.port}/v1`,
+        apiKey: 'offline-test-key',
+        models: [{ id: 'm', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false }],
+      },
+      defaultModel: 'm',
+    });
+  };
+
+  let convId = '';
+  let childNativeId = 0 as Conversation['id'];
+
+  try {
+    // Phase 1: spawn a real subagent in a project workspace, wait for it to settle,
+    // then overwrite its persisted docs to the EXACT historical `e764eda2` planning-child shape.
+    {
+      const cap = captureContext();
+      const core = await openCore(root, { extra: [cap.mod] });
+      try {
+        await configureModels(core);
+        const created = await core.conversations.create({
+          conversationId: randomUUID(),
+          cwd: projectDir,
+        });
+        convId = created.conversationId;
+
+        await core.conversations.submit(submitOf(convId, 'SPAWN_PLANNER_CHILD'));
+        await settled(core, convId);
+        await until(
+          () => cap.ctx.use('task').listTasks(convId).some(
+            t => t.taskName === 'planner_child' && t.status === 'completed' && t.reportedAt !== null,
+          ),
+          'planner_child did not complete and report initial turn',
+        );
+        await settled(core, convId);
+
+        const taskRow = cap.ctx.use('task').listTasks(convId).find(t => t.taskName === 'planner_child')!;
+        assert.ok(taskRow.childNativeId);
+        childNativeId = taskRow.childNativeId as Conversation['id'];
+
+        const childHandle = await cap.ctx.harness().conversation(childNativeId, context);
+        assert.ok(childHandle);
+        await childHandle.commit(async tx => {
+          const subDoc = (await tx.doc(SubagentDoc, childNativeId)) as Record<string, unknown>;
+          subDoc.parentPlanning = true;
+          subDoc.workspaceMode = 'shared';
+
+          const agent = await tx.doc(AgentDoc, childNativeId);
+          agent.tools = [
+            'read',
+            'grep',
+            'glob',
+            'send_message',
+            'wait_agent',
+            'list_agents',
+            'memory_recall',
+          ];
+          delete agent.modelTools;
+          agent.instructions = [
+            'You are a subagent running at path `/root/planner_child` (task name: `planner_child`).',
+            `${LEGACY_PLANNING_CHILD_INSTRUCTION} Do not attempt to modify files or run state-changing commands.`,
+            'You can communicate within your conversation tree using `send_message`.',
+          ].join('\n');
+
+          const plan = await tx.doc(LegacyPlanDoc, childNativeId);
+          plan.on = false;
+          plan.removed = [];
+          plan.ready = null;
+          plan.text = null;
+          plan.steps = [];
+        }, context);
+      } finally {
+        await core.close();
+      }
+    }
+
+    // Reset user_version to pre-migration (4) so both startup migration paths run cleanly on upgrade.
+    const tasksDbPath = join(root, 'data', 'modules', 'task', 'tasks.sqlite');
+    const db = new DatabaseSync(tasksDbPath);
+    db.exec('PRAGMA user_version = 4');
+    db.close();
+
+    // Phase 2: reopen upgraded Core, verify ordinary child tools & instructions were restored
+    // (preserving general child restrictions), and run a real `followup_task` that writes a file.
+    {
+      const cap = captureContext();
+      const core = await openCore(root, { extra: [cap.mod] });
+      try {
+        await cap.ctx.use('conversations').recovered();
+        const harness = cap.ctx.harness();
+        const [agentSnap, subSnap] = await Promise.all([
+          harness.snapshot(AgentDoc, childNativeId, context),
+          harness.snapshot(SubagentDoc, childNativeId, context),
+        ]);
+
+        assert.equal(
+          'parentPlanning' in (subSnap as Record<string, unknown>),
+          false,
+          'parentPlanning marker must be stripped after migration',
+        );
+        assert.ok(Array.isArray(agentSnap?.tools), 'child AgentDoc.tools must remain an explicit list');
+        const childTools = agentSnap!.tools as string[];
+        assert.ok(childTools.includes('write'), 'restored child tools must include write');
+        assert.ok(childTools.includes('edit'), 'restored child tools must include edit');
+        assert.ok(childTools.includes('bash'), 'restored child tools must include bash');
+        assert.ok(!childTools.includes('spawn_agent'), 'child must not regain spawn_agent');
+        assert.ok(!childTools.includes('followup_task'), 'child must not regain followup_task');
+        assert.ok(!childTools.includes('interrupt_agent'), 'child must not regain interrupt_agent');
+        assert.ok(!childTools.includes('ask_owner'), 'child must not regain ask_owner');
+        assert.ok(!childTools.includes('memory_write'), 'child must not regain memory_write');
+        assert.ok(!childTools.includes(RETIRED_PLAN_TOOL), 'child must not include retired plan_ready');
+
+        assert.ok(
+          !agentSnap?.instructions?.includes(LEGACY_PLANNING_CHILD_INSTRUCTION),
+          'obsolete Plan Mode instruction must be replaced',
+        );
+        assert.ok(
+          agentSnap?.instructions?.includes('You share the project working directory'),
+          'built-in shared-workspace child instruction must be regenerated',
+        );
+        await core.conversations.submit(submitOf(convId, 'FOLLOWUP_PLANNER_CHILD'));
+        await settled(core, convId);
+        await until(
+          () => cap.ctx.use('task').listTasks(convId).some(
+            t => t.taskName === 'planner_child' && t.turnCount >= 2 && t.status === 'completed',
+          ),
+          'followup_task on migrated planning child did not complete',
+        );
+
+        assert.ok(childFollowupBodies.length >= 1, 'child followup must invoke model');
+        const offeredToChild = toolsOf(childFollowupBodies[0]!);
+        assert.ok(offeredToChild.includes('write'), 'followup child model request must offer write');
+        assert.ok(offeredToChild.includes('edit'), 'followup child model request must offer edit');
+        assert.ok(offeredToChild.includes('bash'), 'followup child model request must offer bash');
+        assert.ok(!offeredToChild.includes('spawn_agent'), 'followup child must not be offered spawn_agent');
+        assert.ok(!offeredToChild.includes('ask_owner'), 'followup child must not be offered ask_owner');
+        assert.ok(!offeredToChild.includes('memory_write'), 'followup child must not be offered memory_write');
+
+        const childSystem = childFollowupBodies[0]!.messages
+          .filter(m => m.role === 'system')
+          .map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+          .join('\n');
+        assert.equal(childSystem.includes('Plan Mode'), false, 'followup system prompt must not contain Plan Mode');
+
+        const written = await readFile(join(projectDir, 'restored.txt'), 'utf8');
+        assert.equal(written, 'PLANNING_CHILD_RESTORED');
+      } finally {
+        await core.close();
+      }
+    }
+
+    // Phase 3: second reopen verifies idempotency.
+    {
+      const cap = captureContext();
+      const core = await openCore(root, { extra: [cap.mod] });
+      try {
+        await cap.ctx.use('conversations').recovered();
+        const agentSnap = await cap.ctx.harness().snapshot(AgentDoc, childNativeId, context);
+        assert.ok(Array.isArray(agentSnap?.tools) && agentSnap.tools.includes('write'));
+        assert.equal(agentSnap?.instructions?.includes('Plan Mode'), false);
+      } finally {
+        await core.close();
+      }
+    }
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });

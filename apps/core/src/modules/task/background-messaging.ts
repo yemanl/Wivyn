@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  InboxDoc,
   LiveDoc,
   type Conversation,
   type SettledSubmissionRecord,
@@ -18,6 +19,7 @@ import {
   renderInterAgentPlainText,
 } from './helpers.js';
 import {
+  delegationKey,
   deterministicUuidV5,
   type SubagentRecord,
   type SubagentSubmissionRecord,
@@ -122,6 +124,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     readonly message: string;
     readonly originRequestId: string | null;
     readonly messageId?: string | undefined;
+    readonly capture?: ((agentId: string, messageId: string) => void) | undefined;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     const ledger = getLedger();
     if (!ledger || isStopped()) {
@@ -204,6 +207,9 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         return { ok: false, error: `Agent \`${targetPath}\` not found.` };
       }
 
+      const routeKey = params.capture ? delegationKey(latest.id, messageId) : null;
+      if (params.capture) params.capture(latest.id, messageId);
+
       const { record: msg } = liveLedger.enqueueMailboxMessage({
         messageId,
         treeId: params.treeId,
@@ -217,6 +223,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         wakeParent: false,
         subagentTurnNumber: latest.turnCount,
         originRequestId: params.originRequestId,
+        routeKey,
         provenanceJson: JSON.stringify({
           taskId: latest.id,
           status: 'finished',
@@ -437,37 +444,48 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         });
 
         // Attempt TriggerTurn steer at a safe active tool-round boundary (`live.tools` active).
-        // If the child is already in final generation, `yield`, or `afterRun`, keep the follow-up
-        // durably queued (unacknowledged) so turn 1 finishes finalization cleanly before
-        // `launchNextQueuedSubmissionUnlocked` admits turn 2 (M2 + H2).
+        // Because Pi Durable steers one-at-a-time and immediately starts a new run for any
+        // leftover queued steer when the current turn answers, never admit a second Pi steer
+        // while another unsettled steer is already submitted or queued in `InboxDoc` — keep it
+        // durably queued in SQLite so Turn 1 finishes cleanly before Turn 2 launches.
+        const hasPendingPiSteer = liveLedger
+          .listPendingQueuedSubmissions(row.id)
+          .some(sub => sub.submissionId !== submissionId && sub.piSubmitted);
+
         let steerOutcome: 'steered' | 'idle' = 'idle';
-        try {
-          steerOutcome = await handle.commit(async tx => {
-            const existing = await tx.submissionByRequest(handle.id, submissionId);
-            if (existing) return 'steered' as const;
-            const live = await tx.doc(LiveDoc, handle.id);
-            if (
-              !live.run ||
-              live.run.afterRun !== undefined ||
-              live.run.yield !== undefined ||
-              live.run.inputs.length === 0 ||
-              !live.tools?.length
-            ) {
-              return 'idle' as const;
-            }
-            await handle.admit(tx, {
-              type: 'input',
-              content: effectiveMessage,
-              requestId: submissionId,
-              whenBusy: 'steer',
-              whenIdle: 'reject',
-              onAbort: 'keep',
-            });
-            return 'steered' as const;
-          }, BACKGROUND_CONTEXT);
-        } catch (error) {
-          if (!isConversationIdleError(error)) throw error;
-          steerOutcome = 'idle';
+        if (!hasPendingPiSteer) {
+          try {
+            steerOutcome = await handle.commit(async tx => {
+              const existing = await tx.submissionByRequest(handle.id, submissionId);
+              if (existing) return 'steered' as const;
+              const live = await tx.doc(LiveDoc, handle.id);
+              if (
+                !live.run ||
+                live.run.afterRun !== undefined ||
+                live.run.yield !== undefined ||
+                live.run.inputs.length === 0 ||
+                !live.tools?.length
+              ) {
+                return 'idle' as const;
+              }
+              const inbox = await tx.doc(InboxDoc, handle.id);
+              if (inbox.items.some(item => item.mode !== 'write')) {
+                return 'idle' as const;
+              }
+              await handle.admit(tx, {
+                type: 'input',
+                content: effectiveMessage,
+                requestId: submissionId,
+                whenBusy: 'steer',
+                whenIdle: 'reject',
+                onAbort: 'keep',
+              });
+              return 'steered' as const;
+            }, BACKGROUND_CONTEXT);
+          } catch (error) {
+            if (!isConversationIdleError(error)) throw error;
+            steerOutcome = 'idle';
+          }
         }
 
         if (steerOutcome === 'steered') {

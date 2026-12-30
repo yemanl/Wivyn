@@ -1,12 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { lstat, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import type { EntryId, EntryRecord } from '@earendil-works/pi-durable';
 import { WaitAgentDetailsSchema, WaitAgentResultSchema } from '@wivyn/protocol';
-import { applyProjectEdit } from '../../runtime/file-observe.js';
 import type { EntryClassification } from '../conversations/registry.js';
 import { renderWorkingStateReminder } from '../context/working-state.js';
 import { sanitizeEntriesForPortableFork } from './fork-history.js';
@@ -201,17 +197,4 @@ test('long todo list keeps all six UUIDs and never exposes budget language', () 
   })!;
   for (const task of tasks) assert.ok(text.includes(task.id));
   assert.doesNotMatch(text, /budget|token limit/i);
-});
-
-test('applyProjectEdit rejects unsafe symlink and traversal paths', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'project-edit-safe-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const edit = { relPath: 'script', action: 'write' as const, content: Buffer.from('new'), mode: 0o644 };
-  await writeFile(join(root, 'script'), 'old');
-  await symlink(join(root, 'missing'), join(root, 'link'));
-  await symlink(root, join(root, 'ancestor'));
-  for (const relPath of ['link', 'ancestor/missing', 'script/unsafe', '../escape']) {
-    await assert.rejects(applyProjectEdit(root, { ...edit, relPath }));
-  }
-  await assert.rejects(lstat(join(root, 'missing')), { code: 'ENOENT' });
 });

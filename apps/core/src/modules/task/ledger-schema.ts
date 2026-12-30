@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS subagent_mailbox (
   wake_parent INTEGER NOT NULL DEFAULT 0 CHECK(wake_parent IN (0, 1)),
   subagent_turn_number INTEGER,
   origin_request_id TEXT,
+  route_key TEXT,
   provenance_json TEXT NOT NULL,
   delivered_at INTEGER,
   submission_id TEXT,
@@ -285,6 +286,7 @@ export type MailboxMessageRecord = {
   wakeParent: boolean;
   subagentTurnNumber: number | null;
   originRequestId: string | null;
+  routeKey?: string | null | undefined;
   provenanceJson: string;
   deliveredAt: number | null;
   submissionId: string | null;
@@ -480,6 +482,7 @@ export function toMailboxRecord(row: DbRow): MailboxMessageRecord {
     wakeParent: Number(row.wake_parent) !== 0,
     subagentTurnNumber: optNum(row.subagent_turn_number),
     originRequestId: optStr(row.origin_request_id),
+    routeKey: optStr(row.route_key),
     provenanceJson: String(row.provenance_json),
     deliveredAt: optNum(row.delivered_at),
     submissionId: optStr(row.submission_id),

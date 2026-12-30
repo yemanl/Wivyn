@@ -105,6 +105,11 @@ export async function interruptSubagentUnlocked(
           await abortAndDrainActiveTurnUnlocked(
             {
               conversations: ctx.use('conversations'),
+              hasActiveRun: id =>
+                ctx
+                  .harness()
+                  .snapshot(LiveDoc, id, BACKGROUND_CONTEXT)
+                  .then(live => Boolean(live?.run)),
               activeSubmissions,
               activeWatchers,
               isStopped,
@@ -134,9 +139,13 @@ export async function interruptSubagentUnlocked(
     }
 
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
-    await confirmWithdrawals(ctx, current.childConversationId, ledger.unsettledSubmissions(current.id));
+    const placedSubmissionIds = await confirmWithdrawals(
+      ctx,
+      current.childConversationId,
+      ledger.unsettledSubmissions(current.id),
+    );
     if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    ledger.markInterrupted(current.id);
+    ledger.markInterrupted(current.id, { placedSubmissionIds });
     return { ok: true, previousStatus };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -246,12 +255,15 @@ export async function abortPiSubmissionsForRecords(
 
 // 'already_placed' is not a successful withdrawal. Recheck after draining the
 // run, keeping every outstanding SQLite obligation retryable until then.
+// Returns every unsettled submission ID that Pi already placed into the child's
+// durable transcript (`state.entry !== undefined`) so outreach constraints stay attached.
 export async function confirmWithdrawals(
   ctx: ModuleContext,
   childConversationId: string | null,
   records: readonly SubagentSubmissionRecord[],
-): Promise<void> {
-  if (!childConversationId) return;
+): Promise<string[]> {
+  if (!childConversationId) return [];
+  const placed: string[] = [];
   for (const record of records) {
     const sub = await ctx.use('conversations').submission(childConversationId, record.submissionId);
     if (!sub && !record.piSubmitted) continue;
@@ -259,5 +271,9 @@ export async function confirmWithdrawals(
     if (state?.status !== 'done' && state?.status !== 'unanswered') {
       throw new Error('Child submission has not settled.');
     }
+    if (state.entry !== undefined) {
+      placed.push(record.submissionId);
+    }
   }
+  return placed;
 }

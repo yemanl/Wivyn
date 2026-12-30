@@ -349,3 +349,358 @@ test('Chunk 1 (2.4): migrating retired code_dry_run routines drops definitions/r
     'auto-edited,auto-healthy',
   );
 });
+
+test('Astra H1: deleted code_dry_run routine with outstanding queued and placed Pi submissions is discovered and cancelled across restart and second restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-auto-deleted-dryrun-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const seenRequests: string[] = [];
+  let releasePlacedModel!: () => void;
+  const placedModelStarted = new Promise<void>(resolve => {
+    releasePlacedModel = resolve;
+  });
+  let firstBoot = true;
+  let blockPlacedResolve!: () => void;
+  const blockPlaced = new Promise<void>(resolve => {
+    blockPlacedResolve = resolve;
+  });
+
+  const server = await gateway(async (body, response) => {
+    const req = body as { messages?: Array<{ role: string; content?: unknown }> };
+    const lastUser = [...(req.messages ?? [])].reverse().find(m => m.role === 'user');
+    const lastText =
+      typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+    seenRequests.push(lastText);
+
+    if (firstBoot && lastText.includes('DELETED_PLACED_DRY_RUN')) {
+      releasePlacedModel();
+      // Hold open until core.close() cuts off the in-flight generation before it answers.
+      await Promise.race([
+        blockPlaced,
+        new Promise<void>(resolve => {
+          response.on('close', resolve);
+        }),
+      ]);
+      if (!response.writableEnded) {
+        response.end();
+      }
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (lastText.includes('OWNER_SURVIVES_H1')) {
+      response.end(streamed('OWNER_SURVIVES_H1_OK'));
+      return;
+    }
+    response.end(streamed('UNEXPECTED_DELETED_DRY_RUN_EXECUTED'));
+  });
+  t.after(() => {
+    blockPlacedResolve();
+    server.close();
+  });
+
+  let ctx1!: ModuleContext;
+  let core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx1 = c; return { name: 'cap-h1-1' }; })],
+  });
+  await ctx1.use('conversations').recovered();
+  const convId = await core.root();
+  const conv2 = await ctx1.use('conversations').create({ conversationId: randomUUID() });
+
+  // 1) Admitted & actively running (placed) retired dry-run routine on convId.
+  const placedReqId = randomUUID();
+  await ctx1.use('conversations').admitRoutineTrigger({
+    conversationId: convId,
+    requestId: placedReqId,
+    message: 'DELETED_PLACED_DRY_RUN\n\n[Automation mode: code_dry_run]\nUse dry_run subagent.',
+    routine: {
+      automationId: 'auto-deleted-placed',
+      runId: 'run-deleted-placed',
+      name: 'Deleted Running Dry Run',
+    },
+  });
+  await placedModelStarted;
+
+  // 2) Queued retired dry-run routine on the same conversation behind the running turn.
+  const queuedReqId = randomUUID();
+  await ctx1.use('conversations').admitRoutineTrigger({
+    conversationId: convId,
+    requestId: queuedReqId,
+    message: 'DELETED_QUEUED_DRY_RUN\n\n[Automation mode: code_dry_run]\nUse dry_run subagent.',
+    routine: {
+      automationId: 'auto-deleted-queued',
+      runId: 'run-deleted-queued',
+      name: 'Deleted Queued Dry Run',
+    },
+    mode: 'followUp',
+  });
+
+  // 3) Unsubmitted retired dry-run admission in conv2's Admissions ledger (no DB rows anywhere).
+  const unsubmittedReqId = randomUUID();
+  const conv2Handle = await ctx1.use('conversations').resolve(conv2.conversationId);
+  await conv2Handle.commit(async tx => {
+    const doc = await tx.doc(Admissions, conv2Handle.id);
+    doc.requests.push({
+      requestId: unsubmittedReqId,
+      message: 'DELETED_UNSUBMITTED_DRY_RUN\n\n[Automation mode: code_dry_run]',
+      admittedAt: Date.now(),
+      origin: 'routine',
+      routine: {
+        automationId: 'auto-deleted-unsubmitted',
+        runId: 'run-deleted-unsubmitted',
+        name: 'Deleted Unsubmitted Dry Run',
+      },
+    });
+  }, BACKGROUND_CONTEXT);
+
+  // Stop Core while placed run is still mid-flight and automation DB has ZERO rows for any of these.
+  // (Simulates routine deletion cascading automation_runs before crash/restart.)
+  const closePromise = core.close();
+  blockPlacedResolve();
+  await closePromise;
+
+  firstBoot = false;
+  seenRequests.length = 0;
+
+  // Restart #1: upgraded Core has zero automation/run rows, yet MUST discover and cancel all three
+  // before Pi resumes so none execute on the shared workspace.
+  let ctx2!: ModuleContext;
+  core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx2 = c; return { name: 'cap-h1-2' }; })],
+  });
+  await ctx2.use('conversations').recovered();
+
+  const autoDbPath = join(root, 'data', 'modules', 'automations', 'automations.sqlite');
+  await until(async () => {
+    const placedSub = await ctx2.use('conversations').submission(convId, placedReqId);
+    const queuedSub = await ctx2.use('conversations').submission(convId, queuedReqId);
+    const p = await placedSub?.status(BACKGROUND_CONTEXT);
+    const q = await queuedSub?.status(BACKGROUND_CONTEXT);
+    const ro = new DatabaseSync(autoDbPath);
+    try {
+      const remaining = (ro.prepare('SELECT COUNT(*) AS c FROM automation_retired_cleanup').get() as { c: number }).c;
+      return p?.status === 'unanswered' && q?.status === 'unanswered' && remaining === 0;
+    } finally {
+      ro.close();
+    }
+  }, 'deleted retired dry-run submissions did not settle unanswered and clear cleanup table on restart 1');
+
+  assert.equal(
+    await ctx2.use('conversations').submission(conv2.conversationId, unsubmittedReqId),
+    undefined,
+    'deleted unsubmitted dry-run admission must be pruned before submission',
+  );
+  assert.equal(
+    seenRequests.some(
+      text =>
+        text.includes('DELETED_PLACED_DRY_RUN') ||
+        text.includes('DELETED_QUEUED_DRY_RUN') ||
+        text.includes('DELETED_UNSUBMITTED_DRY_RUN'),
+    ),
+    false,
+    'deleted dry-run routines must never execute after restart',
+  );
+
+  // Confirm owner input works normally on the same conversation after cleanup.
+  const ownerReqId = randomUUID();
+  await core.conversations.submit({
+    schemaVersion: 1,
+    conversationId: convId,
+    requestId: ownerReqId,
+    message: 'OWNER_SURVIVES_H1',
+  });
+  await until(async () => {
+    const snap = await settled(core, convId);
+    return snap.turns.some(turn => turn.requestId === ownerReqId && turn.status === 'answered');
+  }, 'owner turn did not succeed after deleted dry-run cleanup');
+
+  // Restart #2: verify idempotency across a second restart with zero re-execution or lingering rows.
+  await core.close();
+  seenRequests.length = 0;
+
+  let ctx3!: ModuleContext;
+  core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx3 = c; return { name: 'cap-h1-3' }; })],
+  });
+  t.after(() => core.close());
+  await ctx3.use('conversations').recovered();
+
+  const ro2 = new DatabaseSync(autoDbPath);
+  try {
+    const remaining = (ro2.prepare('SELECT COUNT(*) AS c FROM automation_retired_cleanup').get() as { c: number }).c;
+    assert.equal(remaining, 0);
+  } finally {
+    ro2.close();
+  }
+  assert.equal(seenRequests.length, 0, 'second restart must not re-run any cancelled dry-run submission');
+});
+
+test('Astra M2: retired routine cleanup scopes cancellation by conversation and routine provenance, preserving same-requestId owner submissions in another conversation', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-auto-m2-scope-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let firstBoot = true;
+  let releaseHoldA!: () => void;
+  let releaseHoldB!: () => void;
+  const holdAStarted = new Promise<void>(resolve => {
+    releaseHoldA = resolve;
+  });
+  const holdBStarted = new Promise<void>(resolve => {
+    releaseHoldB = resolve;
+  });
+  let unblockHold!: () => void;
+  const holdBlock = new Promise<void>(resolve => {
+    unblockHold = resolve;
+  });
+
+  const seenLastUsers: string[] = [];
+  const server = await gateway(async (body, response) => {
+    const req = body as { messages?: Array<{ role: string; content?: unknown }> };
+    const lastUser = [...(req.messages ?? [])].reverse().find(m => m.role === 'user');
+    const lastText =
+      typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+    seenLastUsers.push(lastText);
+
+    if (firstBoot && (lastText.includes('HOLD_CONVA') || lastText.includes('HOLD_CONVB'))) {
+      if (lastText.includes('HOLD_CONVA')) releaseHoldA();
+      if (lastText.includes('HOLD_CONVB')) releaseHoldB();
+      await Promise.race([
+        holdBlock,
+        new Promise<void>(resolve => {
+          response.on('close', resolve);
+        }),
+      ]);
+      if (!response.writableEnded) response.end();
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (lastText.includes('HOLD_CONVA') || lastText.includes('HOLD_CONVB')) {
+      response.end(streamed('HOLD_DONE'));
+      return;
+    }
+    if (lastText.includes('OWNER_SHARED_REQID_CONVB')) {
+      response.end(streamed('OWNER_CONVB_OK'));
+      return;
+    }
+    if (lastText.includes('OWNER_NULLCONV_REQID_CONVB')) {
+      response.end(streamed('OWNER_NULLCONV_CONVB_OK'));
+      return;
+    }
+    response.end(streamed('RETIRED_SHOULD_NOT_RUN'));
+  });
+  t.after(() => {
+    unblockHold();
+    server.close();
+  });
+
+  let ctx1!: ModuleContext;
+  let core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx1 = c; return { name: 'cap-m2-1' }; })],
+  });
+  await ctx1.use('conversations').recovered();
+  const convA = await core.root();
+  const convB = (await ctx1.use('conversations').create({ conversationId: randomUUID() })).conversationId;
+
+  // Hold both conversations in-flight so subsequent submissions remain genuinely queued in Pi Durable.
+  await core.conversations.submit({
+    schemaVersion: 1,
+    conversationId: convA,
+    requestId: randomUUID(),
+    message: 'HOLD_CONVA',
+  });
+  await core.conversations.submit({
+    schemaVersion: 1,
+    conversationId: convB,
+    requestId: randomUUID(),
+    message: 'HOLD_CONVB',
+  });
+  await Promise.all([holdAStarted, holdBStarted]);
+
+  const sharedReqId = randomUUID();
+  const nullConvSharedReqId = randomUUID();
+
+  // Case 1: Retired cleanup row WITH conversationId = convA; convB has an owner submission with the SAME requestId.
+  await ctx1.use('conversations').admitRoutineTrigger({
+    conversationId: convA,
+    requestId: sharedReqId,
+    message: 'RETIRED_CONVA_PROMPT',
+    routine: { automationId: 'auto-m2-1', runId: 'run-m2-scoped', name: 'M2 Scoped' },
+    mode: 'followUp',
+  });
+  await core.conversations.submit({
+    schemaVersion: 1,
+    conversationId: convB,
+    requestId: sharedReqId,
+    message: 'OWNER_SHARED_REQID_CONVB',
+    mode: 'followUp',
+  });
+
+  // Case 2: Retired cleanup row WITHOUT conversationId (NULL); convA has the routine submission,
+  // while convB has an unrelated owner submission with the SAME requestId.
+  await ctx1.use('conversations').admitRoutineTrigger({
+    conversationId: convA,
+    requestId: nullConvSharedReqId,
+    message: 'RETIRED_NULLCONV_CONVA_PROMPT',
+    routine: { automationId: 'auto-m2-2', runId: 'run-m2-nullconv', name: 'M2 Null Conv' },
+    mode: 'followUp',
+  });
+  await core.conversations.submit({
+    schemaVersion: 1,
+    conversationId: convB,
+    requestId: nullConvSharedReqId,
+    message: 'OWNER_NULLCONV_REQID_CONVB',
+    mode: 'followUp',
+  });
+
+  const closePromise = core.close();
+  unblockHold();
+  await closePromise;
+
+  firstBoot = false;
+  seenLastUsers.length = 0;
+
+  const autoDbPath = join(root, 'data', 'modules', 'automations', 'automations.sqlite');
+  const db = new DatabaseSync(autoDbPath);
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO automation_retired_cleanup (run_id, automation_id, conversation_id, request_id, created_at)
+     VALUES ('run-m2-scoped', 'auto-m2-1', ?, ?, ?),
+            ('run-m2-nullconv', 'auto-m2-2', NULL, ?, ?)`,
+  ).run(convA, sharedReqId, now, nullConvSharedReqId, now);
+  db.close();
+
+  let ctx2!: ModuleContext;
+  core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx2 = c; return { name: 'cap-m2-2' }; })],
+  });
+  t.after(() => core.close());
+  await ctx2.use('conversations').recovered();
+
+  await until(async () => {
+    const snapB = await settled(core, convB);
+    const t1 = snapB.turns.find(turn => turn.requestId === sharedReqId);
+    const t2 = snapB.turns.find(turn => turn.requestId === nullConvSharedReqId);
+    return t1?.status === 'answered' && t2?.status === 'answered';
+  }, 'unrelated owner submissions in convB with matching requestIds must complete cleanly');
+
+  const subA1 = await ctx2.use('conversations').submission(convA, sharedReqId);
+  const subA2 = await ctx2.use('conversations').submission(convA, nullConvSharedReqId);
+  const stA1 = await subA1?.status(BACKGROUND_CONTEXT);
+  const stA2 = await subA2?.status(BACKGROUND_CONTEXT);
+  assert.equal(stA1?.status, 'unanswered');
+  assert.equal(stA1?.reason, 'aborted');
+  assert.equal(stA2?.status, 'unanswered');
+  assert.equal(stA2?.reason, 'aborted');
+  assert.equal(
+    seenLastUsers.some(
+      text => text.includes('RETIRED_CONVA_PROMPT') || text.includes('RETIRED_NULLCONV_CONVA_PROMPT'),
+    ),
+    false,
+  );
+});

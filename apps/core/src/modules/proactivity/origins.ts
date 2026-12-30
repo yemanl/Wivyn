@@ -1,6 +1,6 @@
 import type { Automation } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
-import { compositeTaskRoute, expandChannel, reportRoutes, resolveEffectiveDeliveryPolicy } from './policy.js';
+import { compositeTaskRoute, expandChannel, reportRoutes, resolveEffectiveDeliveryPolicy, taskRoute } from './policy.js';
 import type { Origin, Route } from './schema.js';
 import type { ProactivityStore } from './store.js';
 
@@ -62,7 +62,11 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
     if (origin.owner && !task) return;
     let parents: Route[] = [];
     if (origin.runId) parents = s.routes('run:' + origin.runId);
-    else if (origin.turn && ctx.has('task')) {
+    else if (origin.taskTurn && ctx.has('task')) {
+      const row = ctx.use('task').getTask(origin.taskTurn.ownerConversationId, origin.taskTurn.agentId);
+      const route = row && taskRoute(s, ctx, row, origin.taskTurn.turnNumber);
+      if (route) parents = [route];
+    } else if (origin.turn && ctx.has('task')) {
       const { conversationId, requestId } = origin.turn;
       parents = reportRoutes(s, ctx, conversationId, requestId,
         [...(origin.taskId ? [origin.taskId] : []), ...(origin.contributors ?? [])]);
@@ -73,6 +77,9 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
     } else if (origin.taskId) parents = s.routes('task:' + origin.taskId);
     const parent = compositeTaskRoute(parents);
     if (!parent && !origin.owner) return unknown;
+    if (parent && parents.some(route => route.automationId !== parent.automationId)) {
+      return { ...unknown, constraints: parents };
+    }
     const sourceKind = task ? 'task' : parents.every(r => r.sourceKind === 'routine') ? 'routine' : 'task';
     const auto =
       parent?.automationId && ctx.has('automations')
@@ -109,7 +116,7 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
         }
         const route = compositeTaskRoute(captured);
         if (route?.automationId) return `routine:${route.automationId}` as const;
-        return origin.owner ? 'owner' : 'unknown';
+        return origin.owner || route?.sourceKind === 'task' ? 'owner' : 'unknown';
       });
     },
     captureMemory(changes: import('../memory/types.js').BriefingKeys, origin?: Origin) {

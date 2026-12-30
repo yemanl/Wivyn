@@ -1195,3 +1195,100 @@ test('a consumed steer cannot borrow an earlier edit and passing check, includin
     }
   });
 });
+
+test('Astra M3: shared subagent file edit with null parentEntryId invalidates an earlier passing parent verification', () => {
+  const entries: EntryRecord[] = [
+    {
+      id: 10 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.user',
+      model: [{ role: 'user', content: 'Fix app.ts and run tests.', timestamp: 1 }],
+    },
+    {
+      id: 11 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'call_verify', name: 'bash', arguments: { command: 'pnpm test' } }],
+          timestamp: 2,
+        } as never,
+      ],
+    },
+    {
+      id: 12 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.tool-result',
+      model: [
+        {
+          role: 'toolResult',
+          toolCallId: 'call_verify',
+          toolName: 'bash',
+          details: { exitCode: 0, command: 'pnpm test' },
+          content: [{ type: 'text', text: 'All tests passed.' }],
+          isError: false,
+          timestamp: 3,
+        } as never,
+      ],
+    },
+    {
+      id: 13 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.assistant',
+      model: [{ role: 'assistant', content: [{ type: 'text', text: 'Fixed app.ts and tests pass.' }], timestamp: 4 } as never],
+    },
+  ];
+
+  // Unknown parentEntryId (`null`) must be treated conservatively as Number.MAX_SAFE_INTEGER,
+  // making the earlier verification stale.
+  const { evidence: unknownOrder } = extractTurnCompletionEvidence({
+    requestId: 'req-m3-null',
+    ownerMessage: 'Fix app.ts and run tests.',
+    entries,
+    candidateAnswerText: 'Fixed app.ts and tests pass.',
+    lastAnswerEntryId: 13,
+    now: 100,
+    subagentFileChanges: [
+      {
+        id: 1,
+        agentId: 'agent-1',
+        agentPath: '/root/worker',
+        turnNumber: 1,
+        originRequestId: 'req-m3-null',
+        filePath: '/project/app.ts',
+        toolName: 'write',
+        parentEntryId: null,
+        changedAt: 3,
+      },
+    ],
+  });
+  assert.equal(unknownOrder.staleVerification, true);
+  assert.ok(unknownOrder.gaps.includes('stale_verification'));
+  assert.equal(unknownOrder.filesEdited[0]?.entryId, Number.MAX_SAFE_INTEGER);
+
+  // Control: when parentEntryId is known to precede verification (e.g. 10 < 11), verification remains valid.
+  const { evidence: knownEarlier } = extractTurnCompletionEvidence({
+    requestId: 'req-m3-known',
+    ownerMessage: 'Fix app.ts and run tests.',
+    entries,
+    candidateAnswerText: 'Fixed app.ts and tests pass.',
+    lastAnswerEntryId: 13,
+    now: 100,
+    subagentFileChanges: [
+      {
+        id: 2,
+        agentId: 'agent-1',
+        agentPath: '/root/worker',
+        turnNumber: 1,
+        originRequestId: 'req-m3-known',
+        filePath: '/project/app.ts',
+        toolName: 'write',
+        parentEntryId: 10,
+        changedAt: 2,
+      },
+    ],
+  });
+  assert.equal(knownEarlier.staleVerification, false);
+  assert.deepEqual(knownEarlier.gaps, []);
+});

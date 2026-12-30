@@ -9,6 +9,9 @@ import { Registry } from './registry.js';
 
 export const RETIRED_PLAN_TOOL = 'plan_ready';
 
+export const LEGACY_PLANNING_CHILD_INSTRUCTION =
+  'Your parent is currently in Plan Mode: you are restricted to read-only inspection and search.';
+
 export const RETIRED_TOOL_NAMES: ReadonlySet<string> = new Set([
   RETIRED_PLAN_TOOL,
   'agent_branch',
@@ -49,7 +52,14 @@ export const LegacyPlanDoc = defineDoc<LegacyPlanState>({
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
-const LegacySubagentDoc = defineDoc<{ isSubagent?: boolean }>({
+type LegacySubagentState = {
+  isSubagent?: boolean;
+  parentPlanning?: boolean;
+  agentId?: string | null;
+  agentPath?: string | null;
+};
+
+const LegacySubagentDoc = defineDoc<LegacySubagentState>({
   kind: 'wivyn.subagent',
   version: 1,
   scope: 'conversation',
@@ -172,8 +182,20 @@ function sameAgentTools(a: AgentTools, b: AgentTools): boolean {
   return sameStringArray(a.remove, b.remove);
 }
 
-function applyChildToolsPolicy(ctx: ModuleContext, current: AgentTools): AgentTools {
+function applyChildToolsPolicy(
+  ctx: ModuleContext,
+  current: AgentTools,
+  restoreOrdinaryTools = false,
+): AgentTools {
   const isPermitted = childPermissionCheck(ctx);
+  const installed = ctx.tools();
+  if (restoreOrdinaryTools && installed.length > 0) {
+    const installedPermitted = installed.filter(t => isPermitted(t.name)).map(t => t.name);
+    const existingPermitted = Array.isArray(current)
+      ? current.filter(name => isPermitted(name))
+      : [];
+    return [...new Set([...installedPermitted, ...existingPermitted])];
+  }
   if (Array.isArray(current)) {
     const filtered: string[] = [];
     const seen = new Set<string>();
@@ -184,7 +206,6 @@ function applyChildToolsPolicy(ctx: ModuleContext, current: AgentTools): AgentTo
     }
     return filtered;
   }
-  const installed = ctx.tools();
   if (current) {
     const disallowed = installed.filter(t => !isPermitted(t.name)).map(t => t.name);
     const merged = [...new Set([...current.remove, ...disallowed])];
@@ -194,6 +215,32 @@ function applyChildToolsPolicy(ctx: ModuleContext, current: AgentTools): AgentTo
     return installed.filter(t => isPermitted(t.name)).map(t => t.name);
   }
   return current;
+}
+
+function isLegacyPlanningChildState(
+  sub: LegacySubagentState | undefined,
+  instructions: string | undefined,
+): boolean {
+  return Boolean(sub?.parentPlanning === true || instructions?.includes(LEGACY_PLANNING_CHILD_INSTRUCTION));
+}
+
+function resolveLegacyChildIdentity(
+  sub: LegacySubagentState | undefined,
+  instructions: string | undefined,
+): { readonly taskName: string; readonly agentPath: string } {
+  const fromInstructions = instructions?.match(
+    /^You are a subagent running at path `([^`]+)` \(task name: `([^`]+)`\)\./m,
+  );
+  const agentPath =
+    sub?.agentPath ??
+    fromInstructions?.[1] ??
+    (sub?.agentId ? `/root/${sub.agentId}` : '/root/subagent');
+  const taskName =
+    fromInstructions?.[2] ??
+    agentPath.split('/').filter(Boolean).at(-1) ??
+    sub?.agentId ??
+    'subagent';
+  return { taskName, agentPath };
 }
 
 function applyPulseExplorationTools(current: ModelTools): NonNullable<ModelTools> {
@@ -234,7 +281,7 @@ function computeSanitizedAgentState(
   ctx: ModuleContext,
   agent: Pick<AgentState, 'tools' | 'modelTools'>,
   plan: LegacyPlanState | undefined,
-  options: { readonly isChild: boolean; readonly isPulse: boolean },
+  options: { readonly isChild: boolean; readonly isPulse: boolean; readonly isLegacyPlanningChild?: boolean },
 ): {
   readonly nextTools: AgentTools;
   readonly nextModelTools: ModelTools;
@@ -253,7 +300,7 @@ function computeSanitizedAgentState(
 
   let nextTools: AgentTools = agent.tools;
   if (options.isChild) {
-    nextTools = applyChildToolsPolicy(ctx, agent.tools);
+    nextTools = applyChildToolsPolicy(ctx, agent.tools, Boolean(options.isLegacyPlanningChild));
   }
   if (options.isPulse) {
     nextModelTools = applyPulseExplorationTools(nextModelTools);
@@ -270,8 +317,9 @@ function computeSanitizedAgentState(
 /**
  * Atomically sanitizes one conversation inside an active Pi Durable transaction:
  * restores any tools hidden by retired plan mode, strips `plan_ready` and retired tool names,
- * clears `wivyn.plan` state while leaving todos and transcript intact, and reapplies
- * ordinary child restrictions or pulse exploration tool configuration.
+ * clears `wivyn.plan` state while leaving todos and transcript intact, restores ordinary child
+ * tools and built-in instructions for legacy planning-created children before stripping
+ * `parentPlanning`, and reapplies ordinary child restrictions or pulse exploration tool config.
  *
  * Safe and idempotent to call on startup migration, historical fork initialization, and reopen.
  */
@@ -283,25 +331,36 @@ export async function sanitizeRetiredPlanInTx(
 ): Promise<boolean> {
   const plan = await tx.doc(LegacyPlanDoc, nativeId);
   const agent = await tx.doc(AgentDoc, nativeId);
+  const sub = options.isChild ? await tx.doc(LegacySubagentDoc, nativeId) : undefined;
   const planNeedsClear = hasLegacyPlanState(plan);
   const retiredInModelTools = hasRetiredModelTool(agent.modelTools);
+  const isLegacyPlanningChild =
+    options.isChild && isLegacyPlanningChildState(sub, agent.instructions);
   const { nextTools, nextModelTools, toolsChanged, modelToolsChanged } = computeSanitizedAgentState(
     ctx,
     agent,
     plan,
-    options,
+    { ...options, isLegacyPlanningChild },
   );
 
-  // Only reapply child/pulse tool config unconditionally when legacy plan state or retired tools
-  // were present, or when an existing filter already carries disallowed/retired entries.
+  // Only reapply child/pulse tool config unconditionally when legacy plan state, retired tools,
+  // or a legacy planning-child marker/instruction were present, or when an existing filter already
+  // carries disallowed/retired entries.
   const childNeedsToolCleanup =
     options.isChild &&
     (planNeedsClear ||
       retiredInModelTools ||
+      isLegacyPlanningChild ||
       (Array.isArray(agent.tools) && toolsChanged));
   const pulseNeedsReapply = options.isPulse && (planNeedsClear || retiredInModelTools);
 
-  if (!planNeedsClear && !modelToolsChanged && !childNeedsToolCleanup && !pulseNeedsReapply) {
+  if (
+    !planNeedsClear &&
+    !modelToolsChanged &&
+    !childNeedsToolCleanup &&
+    !pulseNeedsReapply &&
+    !isLegacyPlanningChild
+  ) {
     return false;
   }
 
@@ -312,6 +371,16 @@ export async function sanitizeRetiredPlanInTx(
   if (childNeedsToolCleanup) {
     if (nextTools === undefined) delete agent.tools;
     else agent.tools = nextTools;
+  }
+  if (isLegacyPlanningChild) {
+    if (ctx.has('task')) {
+      agent.instructions = ctx
+        .use('task')
+        .buildChildInstructions(resolveLegacyChildIdentity(sub, agent.instructions));
+    }
+    if (sub && 'parentPlanning' in sub) {
+      delete (sub as Record<string, unknown>).parentPlanning;
+    }
   }
   if (planNeedsClear) {
     plan.on = false;
@@ -368,13 +437,15 @@ export async function migrateRetiredPlanConversations(ctx: ModuleContext): Promi
 
     const planNeedsClear = hasLegacyPlanState(planSnap);
     const retiredInModelTools = hasRetiredModelTool(agentSnap?.modelTools);
-    if (!planNeedsClear && !retiredInModelTools) {
+    const isLegacyPlanningChild =
+      isChild && isLegacyPlanningChildState(subSnap, agentSnap?.instructions);
+    if (!planNeedsClear && !retiredInModelTools && !isLegacyPlanningChild) {
       if (!isChild) continue;
       const { toolsChanged, modelToolsChanged } = computeSanitizedAgentState(
         ctx,
         agentSnap ?? {},
         planSnap,
-        { isChild, isPulse },
+        { isChild, isPulse, isLegacyPlanningChild },
       );
       if (!modelToolsChanged && !(Array.isArray(agentSnap?.tools) && toolsChanged)) continue;
     }

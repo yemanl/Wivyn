@@ -866,7 +866,30 @@ export async function openAutomationsStore(
     ).map(toRetiredCleanup);
   }
 
+  function recordRetiredCleanup(input: {
+    readonly runId: string;
+    readonly automationId: string;
+    readonly conversationId?: string | null | undefined;
+    readonly requestId?: string | null | undefined;
+  }): void {
+    db.prepare(
+      `INSERT INTO automation_retired_cleanup (
+        run_id, automation_id, conversation_id, request_id, created_at
+      ) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(run_id) DO UPDATE SET
+        conversation_id = COALESCE(automation_retired_cleanup.conversation_id, excluded.conversation_id),
+        request_id = COALESCE(automation_retired_cleanup.request_id, excluded.request_id)`,
+    ).run(
+      input.runId,
+      input.automationId,
+      input.conversationId ?? null,
+      input.requestId ?? null,
+      now(),
+    );
+  }
+
   function hasRetiredCleanupFor(params: {
+    readonly conversationId?: string | null | undefined;
     readonly requestId?: string | null | undefined;
     readonly runId?: string | null | undefined;
   }): boolean {
@@ -877,9 +900,20 @@ export async function openAutomationsStore(
       if (byRun?.found) return true;
     }
     if (params.requestId) {
-      const byReq = db
-        .prepare('SELECT 1 AS found FROM automation_retired_cleanup WHERE request_id = ? LIMIT 1')
-        .get(params.requestId) as { found?: number } | undefined;
+      const byReq = params.conversationId
+        ? (db
+            .prepare(
+              `SELECT 1 AS found FROM automation_retired_cleanup
+               WHERE request_id = ?
+                 AND (conversation_id = ? OR (conversation_id IS NULL AND (? IS NULL OR run_id = ?)))
+               LIMIT 1`,
+            )
+            .get(params.requestId, params.conversationId, params.runId ?? null, params.runId ?? null) as
+            | { found?: number }
+            | undefined)
+        : (db
+            .prepare('SELECT 1 AS found FROM automation_retired_cleanup WHERE request_id = ? LIMIT 1')
+            .get(params.requestId) as { found?: number } | undefined);
       if (byReq?.found) return true;
     }
     return false;
@@ -949,6 +983,7 @@ export async function openAutomationsStore(
     countRunningRuns,
     hasAllowedEventDecision,
     listRetiredCleanups,
+    recordRetiredCleanup,
     hasRetiredCleanupFor,
     clearRetiredCleanup,
     recoverInterruptedRuns,

@@ -23,6 +23,7 @@ import { normalizeCanonicalPath, ROOT_AGENT_PATH } from './paths.js';
 
 export {
   type ChildIdentity,
+  delegationKey,
   deterministicUuidV5,
   type IdleSubagentStatus,
   type InsertPendingAgentInput,
@@ -56,6 +57,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
   db.exec(SUBAGENTS_V2_SCHEMA);
   if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_submissions') WHERE name='route_key'").get()) {
     db.exec('ALTER TABLE subagent_submissions ADD COLUMN route_key TEXT');
+  }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_mailbox') WHERE name='route_key'").get()) {
+    db.exec('ALTER TABLE subagent_mailbox ADD COLUMN route_key TEXT');
   }
   db.exec(SUBAGENTS_V2_INDEXES);
   installMailboxClaims(db);
@@ -451,7 +455,10 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return Number(result.changes) > 0;
   }
 
-  function markInterrupted(id: string): boolean {
+  function markInterrupted(
+    id: string,
+    options?: { readonly placedSubmissionIds?: readonly string[] | undefined },
+  ): boolean {
     const ts = now();
     return inTransaction(() => {
       const current = get(id);
@@ -471,6 +478,15 @@ export async function openTasksLedger(directory: string, now: () => number) {
         )
         .run(ts, id);
       if (Number(result.changes) > 0) {
+        for (const placedId of options?.placedSubmissionIds ?? []) {
+          db.prepare(
+            `UPDATE subagent_submissions
+             SET pi_submitted = 1,
+                 turn_number = COALESCE(turn_number, ?),
+                 started_at = COALESCE(started_at, ?)
+             WHERE agent_id = ? AND submission_id = ?`,
+          ).run(current.turnCount, ts, id, placedId);
+        }
         aux.abortQueuedSubmissions(id, { reason: 'agent_interrupted' });
         db.prepare(
           `UPDATE subagent_submissions

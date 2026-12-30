@@ -174,8 +174,10 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
         if (
           ctx.has('automations') &&
           ctx.use('automations').isRetiredRoutineAdmission({
+            conversationId: entry.conversationId,
             requestId: request.requestId,
             runId: request.routine?.runId,
+            message: request.message,
           })
         ) {
           await conversation.commit(async tx => {

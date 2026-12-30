@@ -56,6 +56,7 @@ export type EnqueueMailboxInput = {
   readonly wakeParent: boolean;
   readonly subagentTurnNumber?: number | null | undefined;
   readonly originRequestId?: string | null | undefined;
+  readonly routeKey?: string | null | undefined;
   readonly provenanceJson: string;
   readonly submissionId?: string | null | undefined;
 };
@@ -103,8 +104,8 @@ export function createMailboxAndEvidenceStore(
           message_id, tree_id, recipient_agent_id, recipient_path,
           sender_agent_id, sender_path, kind, body,
           trigger_turn, wake_parent, subagent_turn_number, origin_request_id,
-          provenance_json, delivered_at, submission_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+          route_key, provenance_json, delivered_at, submission_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
       ).run(
         input.messageId,
         input.treeId,
@@ -118,6 +119,7 @@ export function createMailboxAndEvidenceStore(
         input.wakeParent ? 1 : 0,
         input.subagentTurnNumber ?? null,
         input.originRequestId ?? null,
+        input.routeKey ?? null,
         input.provenanceJson,
         input.submissionId ?? null,
         ts,
@@ -360,6 +362,20 @@ export function createMailboxAndEvidenceStore(
       );
       for (const id of batch.messageIds) {
         markMsg.run(ts, batch.submissionId, id);
+      }
+
+      if (batch.deliveryKind === 'passive_write' && batch.recipientAgentId !== batch.treeId) {
+        const markChildMsgTurn = db.prepare(
+          `UPDATE subagent_mailbox
+           SET subagent_turn_number = (
+             SELECT CASE WHEN status IN ('pending_init', 'running') THEN turn_count ELSE turn_count + 1 END
+             FROM subagents WHERE id = recipient_agent_id
+           )
+           WHERE message_id = ? AND kind = 'MESSAGE'`,
+        );
+        for (const id of batch.messageIds) {
+          markChildMsgTurn.run(id);
+        }
       }
 
       // A queued follow-up admitted while the original child is running joins

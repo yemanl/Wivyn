@@ -25,7 +25,6 @@ type MatchTrackedFileFn = (
  */
 export function ingestSubagentFileChanges(params: {
   readonly subagentFileChanges: readonly SubagentFileChangeEvidence[] | undefined;
-  readonly firstEntryId: number;
   readonly turnChanges: TurnChangeRecord | undefined;
   readonly matchTrackedFile: MatchTrackedFileFn;
   readonly shellStates: Map<string, string>;
@@ -34,7 +33,6 @@ export function ingestSubagentFileChanges(params: {
 }): void {
   const {
     subagentFileChanges,
-    firstEntryId,
     turnChanges,
     matchTrackedFile,
     shellStates,
@@ -54,7 +52,9 @@ export function ingestSubagentFileChanges(params: {
       continue;
     }
 
-    const effectiveEntryId = change.parentEntryId ?? firstEntryId;
+    // When parent entry ordering is unavailable (`parentEntryId === null`), treat the edit
+    // conservatively as occurring after any earlier parent verification in the turn.
+    const effectiveEntryId = change.parentEntryId ?? Number.MAX_SAFE_INTEGER;
     const matched = matchTrackedFile(change.filePath, turnChanges);
     shellStates.delete(matched.path);
     filesEdited.push({

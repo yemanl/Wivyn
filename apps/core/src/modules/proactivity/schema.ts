@@ -358,6 +358,7 @@ export type Origin = {
   runId?: string | undefined;
   taskId?: string | undefined;
   turn?: { conversationId: string; requestId: string };
+  taskTurn?: { ownerConversationId: string; agentId: string; turnNumber: number };
   contributors?: string[] | undefined;
 };
 export type Route = {

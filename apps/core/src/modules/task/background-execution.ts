@@ -184,6 +184,7 @@ export function createReconcileRetry(deps: {
 
 type AbortDrainDeps = {
   readonly conversations: { submission(c: string, s: string): Promise<Submission | undefined> };
+  readonly hasActiveRun: (nativeId: Conversation['id']) => Promise<boolean>;
   readonly activeSubmissions: Map<string, Submission>;
   readonly activeWatchers: Set<string>;
   readonly isStopped: () => boolean;
@@ -214,6 +215,7 @@ export async function abortAndDrainActiveTurnUnlocked(
     }
   }
   if (deps.isStopped()) return;
+  let aborted = false;
   if (activeSub) {
     let state: Awaited<ReturnType<Submission['status']>>;
     try {
@@ -230,6 +232,7 @@ export async function abortAndDrainActiveTurnUnlocked(
       ]);
       try {
         await handle.abort(withAbortSignal(signal, BACKGROUND_CONTEXT));
+        aborted = true;
       } catch (error) {
         if (row.status === 'interrupted' && !isUnknownConversation(error)) {
           throw new IndeterminateSubmissionError(error);
@@ -254,6 +257,23 @@ export async function abortAndDrainActiveTurnUnlocked(
         }
         throw error;
       }
+    }
+  }
+
+  // Even when `row.childRequestId` is missing or already settled, Pi Durable may still have
+  // an active `LiveDoc.run` (e.g. from a subsequent run). Always abort it so drain succeeds.
+  if (!aborted && !deps.isStopped() && (await deps.hasActiveRun(handle.id))) {
+    const signal = AbortSignal.any([
+      deps.stopSignal(),
+      AbortSignal.timeout(deps.interruptDrainTimeoutMs),
+    ]);
+    try {
+      await handle.abort(withAbortSignal(signal, BACKGROUND_CONTEXT));
+    } catch (error) {
+      if (row.status === 'interrupted' && !isUnknownConversation(error)) {
+        throw new IndeterminateSubmissionError(error);
+      }
+      throw error;
     }
   }
 }

@@ -64,6 +64,92 @@ export function taskReportStore(db: DatabaseSync) {
       ).run('submission:' + key, 'submission:' + old);
       recordTaskReport(key, tasks.taskContributorsForReport(conversationId, requestId).map(taskTurnId));
     }
+
+    // Migrate legacy pre-Chunk 3 terminal briefing claims (`terminal:<agentId>` in
+    // `briefing_versions` and bare `<agentId>` entries in `briefing_pending_commits`)
+    // to turn-scoped `<agentId>:<turnCount>` keys so historical claims are preserved
+    // without suppressing future turns when an agent is reused.
+    const legacyVersions = db
+      .prepare(
+        `SELECT key, version FROM briefing_versions
+         WHERE key LIKE 'terminal:%' AND instr(substr(key, 10), ':') = 0`,
+      )
+      .all() as Array<{ key: string; version: string }>;
+    const pendingCommits = db
+      .prepare('SELECT briefing_id, payload_json FROM briefing_pending_commits')
+      .all() as Array<{ briefing_id: string; payload_json: string }>;
+
+    if (legacyVersions.length === 0 && pendingCommits.length === 0) return;
+
+    const turnByAgentId = new Map<string, number>();
+    let sinceMs = -1;
+    let afterId: string | undefined;
+    for (;;) {
+      const batch = tasks.listTasksForBriefing({
+        includeActive: true,
+        order: 'asc',
+        sinceMs,
+        ...(afterId !== undefined ? { afterId } : {}),
+        limit: 200,
+      });
+      for (const task of batch) {
+        sinceMs = task.endedAt ?? task.startedAt ?? task.createdAt;
+        afterId = task.id;
+        turnByAgentId.set(task.id, task.turnCount);
+      }
+      if (batch.length < 200) break;
+    }
+
+    for (const row of legacyVersions) {
+      const agentId = row.key.slice('terminal:'.length);
+      const turnCount = turnByAgentId.get(agentId);
+      if (turnCount === undefined) continue;
+      const migratedKey = `terminal:${taskTurnId({ agentId, turnNumber: turnCount })}`;
+      db.prepare('INSERT OR IGNORE INTO briefing_versions(key, version) VALUES (?, ?)').run(
+        migratedKey,
+        row.version,
+      );
+      db.prepare('DELETE FROM briefing_versions WHERE key = ?').run(row.key);
+    }
+
+    for (const row of pendingCommits) {
+      const payload = JSON.parse(row.payload_json) as {
+        versions?: Array<[string, string]>;
+        terminalTasks?: string[];
+      };
+      let changed = false;
+      if (Array.isArray(payload.versions)) {
+        payload.versions = payload.versions.map(([k, v]) => {
+          if (k.startsWith('terminal:') && !k.slice('terminal:'.length).includes(':')) {
+            const agentId = k.slice('terminal:'.length);
+            const turnCount = turnByAgentId.get(agentId);
+            if (turnCount !== undefined) {
+              changed = true;
+              return [`terminal:${taskTurnId({ agentId, turnNumber: turnCount })}`, v];
+            }
+          }
+          return [k, v];
+        });
+      }
+      if (Array.isArray(payload.terminalTasks)) {
+        payload.terminalTasks = payload.terminalTasks.map(entry => {
+          if (!entry.includes(':')) {
+            const turnCount = turnByAgentId.get(entry);
+            if (turnCount !== undefined) {
+              changed = true;
+              return taskTurnId({ agentId: entry, turnNumber: turnCount });
+            }
+          }
+          return entry;
+        });
+      }
+      if (changed) {
+        db.prepare('UPDATE briefing_pending_commits SET payload_json = ? WHERE briefing_id = ?').run(
+          JSON.stringify(payload),
+          row.briefing_id,
+        );
+      }
+    }
   }
 
   return { recordTaskReport, wasTaskHandled, taskSubmissionRoutes, taskClaimed, migrateTaskReports };
