@@ -416,17 +416,27 @@ export function projectTranscript({
           ...(provenance ? { provenance } : {}),
         });
       } else if (kind === TASK_REPORT_ENTRY_KIND && message.role === 'user') {
-        closeTurn();
-        currentTurn = reqIdx !== undefined ? turns[reqIdx] : undefined;
-        current = currentTurn ? currentTurn.requestId : null;
+        const entryData =
+          entry.data && typeof entry.data === 'object' && !Array.isArray(entry.data)
+            ? (entry.data as Record<string, unknown>)
+            : undefined;
+        const isPassiveInTurn =
+          reqIdx === undefined &&
+          (Boolean(placedSubmissions?.writes.has(entry.id)) || entryData?.inTurn === true);
+        if (!isPassiveInTurn) {
+          closeTurn();
+          currentTurn = reqIdx !== undefined ? turns[reqIdx] : undefined;
+          current = currentTurn ? currentTurn.requestId : null;
+        }
         const content = message.content as string | Block[];
-        const text = currentTurn ? currentTurn.message : typedText(content);
-        const source = taskReportSource(entry.data) ?? currentTurn?.source;
-        const provenance: InputProvenance | undefined = source ?? currentTurn?.provenance;
-        if (source && currentTurn && !currentTurn.source) {
+        const text = !isPassiveInTurn && currentTurn ? currentTurn.message : typedText(content);
+        const source = taskReportSource(entry.data) ?? (!isPassiveInTurn ? currentTurn?.source : undefined);
+        const provenance: InputProvenance | undefined =
+          source ?? (!isPassiveInTurn ? currentTurn?.provenance : undefined);
+        if (!isPassiveInTurn && source && currentTurn && !currentTurn.source) {
           currentTurn.source = source;
         }
-        if (provenance && currentTurn && !currentTurn.provenance) {
+        if (!isPassiveInTurn && provenance && currentTurn && !currentTurn.provenance) {
           currentTurn.provenance = provenance;
         }
         items.push({

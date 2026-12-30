@@ -1,6 +1,8 @@
 # ADR-0039: Add durable code mode with full wrapper enforcement across plan mode, subagents, hooks, evidence, redaction, and context spill
 
 > **Accepted** Add durable code mode to Wivyn as a built-in core module (`codemode`) powered by Pi Durable 1.12.0 (`@earendil-works/pi-durable/codemode`) and `@earendil-works/pi-codemode@1.12.0` (`CodemodeSandbox` QuickJS/WASM VM in a worker thread, promoted from transitive to direct dependency of `apps/core`). Models may write short JavaScript scripts via the `codemode` tool that invoke Wivyn's conversation tools as `await tools.<name>(args)` while keeping intermediate tool outputs out of the LLM context. Every nested call executes through Pi Durable's `ToolTask` and Wivyn's existing wrappers (plan-mode read-only enforcement, subagent role filtering and LayerFS path remapping, `PreToolUse`/`PostToolUse` hooks, file-change tracking, M7 completion evidence counted once including across restart replay, M8 connector redaction, and M9 redact-then-spill truncation and old-result clearing) — with zero approval layers, zero new SQLite databases, and no compatibility layers.
+>
+> **Note (ADR-0041)**: Plan-mode enforcement, `allowInPlan`, `plan_ready`, built-in subagent roles, and LayerFS path remapping referenced below were removed under [ADR-0041](0041-subagents-v2.md); nested `codemode` calls still enforce ordinary child tool boundaries, hooks, file-change tracking, completion evidence, redaction, and spill truncation.
 
 ## Context
 

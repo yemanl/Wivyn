@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { isExploreSafe, type ModuleTool } from '../../runtime/module.js';
+import { effectOf, type ModuleTool } from '../../runtime/module.js';
 import { LspManager, type ServerSpec } from './lsp-manager.js';
 import { createLspTool, wrapFileWriteWithDiagnostics } from './lsp-tool.js';
 
@@ -175,7 +175,8 @@ test('lsp tool is explore-safe and supports definition, references, symbols, dia
   const api = { env: { cwd: project } } as never;
 
   try {
-    assert.equal(isExploreSafe(lspTool), true);
+    assert.equal(effectOf(lspTool), 'none');
+    assert.equal(lspTool.waitsOnOwner, undefined);
 
     // Unsupported extension degrades gracefully
     const unsupported = await lspTool.execute({ action: 'symbols', path: 'README.md' }, api, {} as never);

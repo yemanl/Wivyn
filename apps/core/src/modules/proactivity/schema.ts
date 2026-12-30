@@ -172,6 +172,12 @@ CREATE INDEX IF NOT EXISTS digest_items_status_created
 CREATE INDEX IF NOT EXISTS digest_items_briefing
   ON digest_items(briefing_id) WHERE briefing_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS task_report_turns (
+  turn_id TEXT NOT NULL,
+  dedup_key TEXT NOT NULL,
+  PRIMARY KEY(turn_id, dedup_key)
+);
+
 CREATE TABLE IF NOT EXISTS outreach_routes (
   source TEXT NOT NULL,
   route TEXT NOT NULL CHECK(json_valid(route)),
@@ -303,6 +309,7 @@ export type PendingBriefingCommitRecord = {
 };
 
 export type ProactiveCandidate = {
+  contributorTaskIds?: readonly string[] | undefined;
   constraints?: Route[];
   dedupKey: string;
   sourceKind: ProactivitySourceKind;
@@ -346,7 +353,14 @@ export type ProactiveSubmitResult = {
   delivery: Promise<ProactiveDeliveryOutcome>;
 };
 
-export type Origin = { owner?: boolean; runId?: string | undefined; taskId?: string | undefined };
+export type Origin = {
+  owner?: boolean;
+  runId?: string | undefined;
+  taskId?: string | undefined;
+  turn?: { conversationId: string; requestId: string };
+  taskTurn?: { ownerConversationId: string; agentId: string; turnNumber: number };
+  contributors?: string[] | undefined;
+};
 export type Route = {
   storedChannel?: DeliveryChannel;
   storedMode?: AutomationDelivery;
@@ -359,7 +373,7 @@ export type Route = {
 
 export type ProactivityApi = {
   captureRoutine(key: string, automation: Automation, internal?: boolean, parentRunId?: string): void;
-  captureTasks(ids: string[], origin: Origin): void;
+  captureTasks(ids: string[], origin: Origin): import('../task/ledger.js').TaskOrigin;
   captureMemory(changes: import('../memory/types.js').BriefingKeys, origin?: Origin): void;
   canReply(requestId: string, chatId: string): boolean;
   getPreferences(): ProactivityPreferences;

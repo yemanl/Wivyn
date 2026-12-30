@@ -28,16 +28,11 @@ export type ToolContent = 'terminal' | 'file' | 'search';
 /**
  * A Pi Durable tool with Wivyn's metadata.
  * - `waitsOnOwner`: a call waits for the owner's answer, as `ask_owner` does, so subagents never get it.
- * - `mutatesState`: changes conversation or process state (`todo_write`, `plan_ready`, `process_kill`, `process_output`),
- *   so read-only `explore` subagents and raw plan checks do not treat `effect: 'none'` alone as side-effect-free.
- * - `allowInPlan`: predicate on arguments for tools whose read-only safety depends on arguments (`task` with `kind: 'explore'`).
  */
 export type ModuleTool = ToolRegistration & {
   readonly effect?: Effect;
   readonly content?: ToolContent;
   readonly waitsOnOwner?: boolean;
-  readonly mutatesState?: boolean;
-  readonly allowInPlan?: (args: Record<string, unknown>) => boolean;
 };
 /** Wraps every installed tool with this effect, whichever Module registers it. */
 export type EffectWrap = { readonly effect: Effect; wrap(tool: ModuleTool): ModuleTool };
@@ -166,10 +161,6 @@ export function defineModule(module: Module | ModuleFactory): Module | ModuleFac
 }
 
 export const effectOf = (tool: ModuleTool | undefined): Effect => tool?.effect ?? 'unknown';
-
-/** Whether `tool` is purely observational: changes neither files nor conversation/process state and never waits on the owner. */
-export const isExploreSafe = (tool: ModuleTool | undefined): boolean =>
-  Boolean(tool && effectOf(tool) === 'none' && !tool.waitsOnOwner && !tool.mutatesState);
 
 /** Maximum character length for internal routine trigger messages (prompt + bounded event payload + instructions). */
 export const ROUTINE_TRIGGER_MAX_MESSAGE_CHARS = 26_000;

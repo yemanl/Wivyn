@@ -6,7 +6,7 @@ export const EVENT_INGEST_RESULT_LIMIT = 200;
 export const EVENT_ID_MAX_CHARS = 300;
 
 export const AutomationIdSchema = z.string().min(1).max(200);
-export const AutomationModeSchema = z.enum(['script_only', 'agent', 'code_dry_run']);
+export const AutomationModeSchema = z.enum(['script_only', 'agent']);
 export const AutomationScheduleKindSchema = z.enum(['cron', 'interval', 'once']);
 export const AutomationRunStatusSchema = z.enum(['running', 'succeeded', 'silent', 'failed', 'skipped']);
 export const AutomationRunTriggerKindSchema = z.enum(['schedule', 'event', 'manual']);
@@ -140,7 +140,6 @@ export const AutomationRunSchema = z.strictObject({
   summary: z.string().max(2_000).nullable(),
   stdout: z.string().max(64_000).nullable(),
   conversationId: ConversationIdSchema.nullable(),
-  stagedBranch: z.string().max(200).nullable(),
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
   error: z.string().max(2_000).nullable(),

@@ -56,7 +56,6 @@ test('M9 R2 H3: actual Pi Google and OpenAI Completions converters produce zero 
   const wsInput = {
     compactionEntryId: 99,
     todos: [{ content: 'Finish provider serialization check', status: 'in_progress' as const }],
-    activePlan: null,
     tasks: [],
     processes: [],
     recentFiles: ['src/app.ts'],

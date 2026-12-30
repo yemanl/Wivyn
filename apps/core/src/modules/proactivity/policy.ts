@@ -1,3 +1,5 @@
+import { taskReportKey } from '../../runtime/task-report.js';
+import type { SubagentRecord } from '../task/ledger.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { DigestItemRecord, ProactiveCandidate, Route, ProactiveLedgerEntry } from './schema.js';
 import type { AutomationDelivery, AutomationDeliveryChannel, DeliveryChannel } from '@wivyn/protocol';
@@ -178,11 +180,55 @@ export function routeAllows(
   );
 }
 
-export function taskRoute(s: ProactivityStore, id: string, origin: string | undefined): Route | undefined {
-  if (!origin || origin === 'unknown') return;
-  const route = s.routes('task:' + id)[0];
-  if (origin === 'owner') return route ?? { sourceKind: 'task', topic: 'tasks' };
-  if (route?.automationId && origin === 'routine:' + route.automationId) return route;
+export function compositeTaskRoute(routes: readonly Route[]): Route | undefined {
+  if (!routes.length) return;
+  const constraints = flattenConstraints(routes);
+  const ids = new Set(constraints.flatMap(r => (r.automationId ? [r.automationId] : [])));
+  if (ids.size > 1) return;
+  const automationId = ids.values().next().value;
+  // The composite supplies identity only. Each contributor retains its own audience.
+  return { sourceKind: 'task', automationId, channelOverride: 'both', constraints };
+}
+
+export function taskRoute(
+  s: ProactivityStore,
+  ctx: ModuleContext,
+  task: SubagentRecord,
+  turnNumber = task.turnCount ?? 1,
+): Route | undefined {
+  const api = ctx.use('task');
+  const agentId = task.id;
+  const keys = api.taskRouteKeys({ agentId, turnNumber });
+  if (!keys) return;
+  const routes: Route[] = [];
+  for (const key of keys) {
+    const stored = s.routes('task:' + key);
+    if (key === agentId) {
+      if (task.outreachOrigin === 'unknown') return;
+      if (task.outreachOrigin === 'owner' && !stored.length) stored.push({ sourceKind: 'task', topic: 'tasks' });
+      if (task.outreachOrigin.startsWith('routine:') &&
+          stored.some(r => !r.automationId || task.outreachOrigin !== 'routine:' + r.automationId)) return;
+    }
+    if (!stored.length) return;
+    routes.push(...stored);
+  }
+  return compositeTaskRoute(routes);
+}
+
+export function reportRoutes(
+  s: ProactivityStore, ctx: ModuleContext, conversationId: string, requestId: string,
+  expected: readonly string[],
+): Route[] {
+  const turns = ctx.use('task').taskContributorsForReport(conversationId, requestId);
+  if (expected.some(id => !turns.some(t => t.agentId === id))) return [];
+  const routes: Route[] = [];
+  for (const turn of turns) {
+    const task = ctx.use('task').getTask(conversationId, turn.agentId);
+    const route = task && taskRoute(s, ctx, task, turn.turnNumber);
+    if (!route) return [];
+    routes.push(route);
+  }
+  return routes;
 }
 
 export function resolveCandidate(
@@ -195,11 +241,21 @@ export function resolveCandidate(
   let constraints: Route[] = [];
   if (candidate.sourceKind === 'task') {
     if (!candidate.conversationId || !ctx.has('task')) return unresolved;
-    const task = ctx.use('task').getTask(candidate.conversationId, candidate.sourceId);
-    const route = taskRoute(s, candidate.sourceId, task?.outreachOrigin);
-    if (!route) return unresolved;
-    constraints = [route];
-    candidate = { ...candidate, automationId: route.automationId, constraints };
+    const ids = [candidate.sourceId, ...(candidate.contributorTaskIds ?? [])];
+    const conversationId = candidate.conversationId;
+    const requestId = candidate.requestId ??
+      ctx.use('task').getTask(conversationId, candidate.sourceId)?.reportRequestId;
+    if (!requestId) return unresolved;
+    if (!candidate.requestId) {
+      candidate = { ...candidate, requestId, dedupKey: taskReportKey(conversationId, requestId) };
+    }
+    constraints = reportRoutes(s, ctx, conversationId, requestId, ids);
+    if (!constraints.length) return { ...candidate, unresolvedOrigin: true };
+    // A single proactive delivery has one automation policy and audience. Mixed
+    // origins cannot inherit just the primary contributor's authority.
+    const composite = compositeTaskRoute(constraints);
+    if (!composite || constraints.some(route => route.automationId !== composite.automationId)) return unresolved;
+    candidate = { ...candidate, automationId: composite.automationId, constraints };
   } else if (candidate.sourceKind === 'routine') {
     constraints = s.routes('run:' + candidate.sourceId);
   }
@@ -228,11 +284,40 @@ export function digestRoute(s: ProactivityStore, d: DigestItemRecord): Route {
     storedChannel: d.deliveryChannel,
     channelOverride: d.deliveryChannel,
     deliveryTarget: d.deliveryTarget,
-    constraints: s.routes('submission:' + d.dedupKey),
+    constraints: flattenConstraints(s.routes('submission:' + d.dedupKey)),
   };
 }
 
-export function* allConstraints(routes: Route[]): Generator<Route> {
+function stripRoute(route: Route): Route {
+  const leaf: Record<string, unknown> = {};
+  for (const key of Object.keys(route).sort()) {
+    if (key === 'constraints') continue;
+    const value = (route as Record<string, unknown>)[key];
+    if (value !== undefined) leaf[key] = value;
+  }
+  return leaf as Route;
+}
+
+export function flattenConstraints(routes: readonly Route[]): Route[] {
+  const seen = new Set<string>();
+  const flat: Route[] = [];
+  for (const route of allConstraints(routes)) {
+    const leaf = stripRoute(route);
+    const key = JSON.stringify(leaf);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    flat.push(leaf);
+  }
+  return flat;
+}
+
+export function compactRoute(route: Route): Route {
+  return route.constraints
+    ? { ...stripRoute(route), constraints: flattenConstraints(route.constraints) }
+    : stripRoute(route);
+}
+
+export function* allConstraints(routes: readonly Route[]): Generator<Route> {
   for (const route of routes) {
     yield route;
     if (route.constraints) yield* allConstraints(route.constraints);

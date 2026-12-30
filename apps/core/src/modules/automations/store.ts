@@ -7,7 +7,6 @@ import { computeNextRunAt, validateSchedule } from './cron.js';
 import {
   AUTOMATIONS_SCHEMA,
   type Automation,
-  type AutomationMode,
   type AutomationRun,
   type AutomationRunStatus,
   type AutomationRunTriggerKind,
@@ -34,10 +33,12 @@ import {
   normalizeAutomationTopic,
   normalizeDeliveryTarget,
   parseOptionalIso,
+  type RetiredRoutineCleanupRecord,
   routineRequestIdFor,
   type RunningRunRecord,
   toAutomation,
   toRecord,
+  toRetiredCleanup,
   toRun,
   toRunningRun,
   type TryFinalizeRunResult,
@@ -57,6 +58,7 @@ export {
   type DeferredQueueLimits,
   type DisposedDeferredEvent,
   type FinalizeRunResult,
+  type RetiredRoutineCleanupRecord,
   type RunningRunRecord,
   type TryFinalizeRunResult,
 };
@@ -72,7 +74,7 @@ export async function openAutomationsStore(
   const db = new DatabaseSync(join(directory, 'automations.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(AUTOMATIONS_SCHEMA);
-  migrateAutomationsSchema(db);
+  migrateAutomationsSchema(db, now);
   // Install before interrupted runs are finalized. Existing terminal history is deliberately absent.
   db.exec(`
     CREATE TABLE IF NOT EXISTS outreach_completions (
@@ -623,7 +625,6 @@ export async function openAutomationsStore(
     summary?: string | null;
     stdout?: string | null;
     conversationId?: string | null;
-    stagedBranch?: string | null;
     startedAtMs?: number;
     finishedAtMs?: number | null;
     error?: string | null;
@@ -633,16 +634,15 @@ export async function openAutomationsStore(
     eventId?: string | null;
     requestId?: string | null;
     silentReason?: string | null;
-    mode?: AutomationMode | null;
   }): AutomationRun {
     const id = input.id ?? randomUUID();
     if (capture) capture('run:' + id, getAutomation(input.automationId)!, input.internal);
     db.prepare(
       `INSERT INTO automation_runs (
         id, automation_id, status, reason, summary, stdout,
-        conversation_id, staged_branch, started_at, finished_at, error,
-        trigger_kind, event_source, event_type, event_id, request_id, silent_reason, mode
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        conversation_id, started_at, finished_at, error,
+        trigger_kind, event_source, event_type, event_id, request_id, silent_reason
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.automationId,
@@ -651,7 +651,6 @@ export async function openAutomationsStore(
       input.summary ?? null,
       input.stdout ?? null,
       input.conversationId ?? null,
-      input.stagedBranch ?? null,
       input.startedAtMs ?? now(),
       input.finishedAtMs ?? null,
       input.error ?? null,
@@ -661,7 +660,6 @@ export async function openAutomationsStore(
       input.eventId !== undefined && input.eventId !== null ? assertValidEventId(input.eventId) : null,
       input.requestId ?? null,
       input.silentReason ?? null,
-      input.mode ?? null,
     );
     return toRun(db.prepare('SELECT * FROM automation_runs WHERE id = ?').get(id) as DbRow);
   }
@@ -680,7 +678,6 @@ export async function openAutomationsStore(
     summary?: string | null;
     stdout?: string | null;
     conversationId?: string | null;
-    stagedBranch?: string | null;
     finishedAtMs?: number;
     error?: string | null;
     silentReason?: string | null;
@@ -694,7 +691,7 @@ export async function openAutomationsStore(
           .prepare(
             `UPDATE automation_runs SET
               status = ?, reason = COALESCE(?, reason), summary = ?, stdout = ?,
-              conversation_id = COALESCE(?, conversation_id), staged_branch = ?,
+              conversation_id = COALESCE(?, conversation_id),
               finished_at = ?, error = ?, silent_reason = ?
             WHERE id = ? AND status = 'running'`,
           )
@@ -704,7 +701,6 @@ export async function openAutomationsStore(
             update.summary ?? null,
             update.stdout ?? null,
             update.conversationId ?? null,
-            update.stagedBranch ?? null,
             finishedAtMs,
             update.error ?? null,
             update.silentReason ?? null,
@@ -862,6 +858,71 @@ export async function openAutomationsStore(
     return Boolean(row?.found);
   }
 
+  function listRetiredCleanups(): RetiredRoutineCleanupRecord[] {
+    return (
+      db
+        .prepare('SELECT * FROM automation_retired_cleanup ORDER BY created_at ASC, run_id ASC')
+        .all() as DbRow[]
+    ).map(toRetiredCleanup);
+  }
+
+  function recordRetiredCleanup(input: {
+    readonly runId: string;
+    readonly automationId: string;
+    readonly conversationId?: string | null | undefined;
+    readonly requestId?: string | null | undefined;
+  }): void {
+    db.prepare(
+      `INSERT INTO automation_retired_cleanup (
+        run_id, automation_id, conversation_id, request_id, created_at
+      ) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(run_id) DO UPDATE SET
+        conversation_id = COALESCE(automation_retired_cleanup.conversation_id, excluded.conversation_id),
+        request_id = COALESCE(automation_retired_cleanup.request_id, excluded.request_id)`,
+    ).run(
+      input.runId,
+      input.automationId,
+      input.conversationId ?? null,
+      input.requestId ?? null,
+      now(),
+    );
+  }
+
+  function hasRetiredCleanupFor(params: {
+    readonly conversationId?: string | null | undefined;
+    readonly requestId?: string | null | undefined;
+    readonly runId?: string | null | undefined;
+  }): boolean {
+    if (params.runId) {
+      const byRun = db
+        .prepare('SELECT 1 AS found FROM automation_retired_cleanup WHERE run_id = ? LIMIT 1')
+        .get(params.runId) as { found?: number } | undefined;
+      if (byRun?.found) return true;
+    }
+    if (params.requestId) {
+      const byReq = params.conversationId
+        ? (db
+            .prepare(
+              `SELECT 1 AS found FROM automation_retired_cleanup
+               WHERE request_id = ?
+                 AND (conversation_id = ? OR (conversation_id IS NULL AND (? IS NULL OR run_id = ?)))
+               LIMIT 1`,
+            )
+            .get(params.requestId, params.conversationId, params.runId ?? null, params.runId ?? null) as
+            | { found?: number }
+            | undefined)
+        : (db
+            .prepare('SELECT 1 AS found FROM automation_retired_cleanup WHERE request_id = ? LIMIT 1')
+            .get(params.requestId) as { found?: number } | undefined);
+      if (byReq?.found) return true;
+    }
+    return false;
+  }
+
+  function clearRetiredCleanup(runId: string): boolean {
+    return Number(db.prepare('DELETE FROM automation_retired_cleanup WHERE run_id = ?').run(runId).changes) > 0;
+  }
+
   function recoverInterruptedRunsReturning(): AutomationRun[] {
     const rows = db
       .prepare("SELECT id FROM automation_runs WHERE status = 'running' AND request_id IS NULL")
@@ -921,6 +982,10 @@ export async function openAutomationsStore(
     listRunningRuns,
     countRunningRuns,
     hasAllowedEventDecision,
+    listRetiredCleanups,
+    recordRetiredCleanup,
+    hasRetiredCleanupFor,
+    clearRetiredCleanup,
     recoverInterruptedRuns,
     recoverInterruptedRunsReturning,
     ...eventAuditOps,

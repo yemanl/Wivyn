@@ -4,13 +4,12 @@ import Observation
 import SwiftUI
 import WivynKit
 
-/// What one conversation shows: its items, how each turn stands, Wivyn's task list and whether it plans first.
+/// What one conversation shows: its items, how each turn stands, and Wivyn's task list.
 struct Conversation {
   var items: [TranscriptItem] = []
   var turns: [Turn] = []
   var queued: [QueuedInput] = []
   var todos: [Todo] = []
-  var plan: PlanState?
   var turnChanges: [String: TurnChangesSummary] = [:]
   /// The background processes Wivyn started here, a subagent's included, newest first.
   var processes: [WivynKit.Process] = []
@@ -277,7 +276,6 @@ final class Session {
   var draftProject: ConversationProject?
   var draftModel: (id: String, provider: String)?
   var draftThinking: ThinkingLevel?
-  var draftPlanMode = false
   @ObservationIgnored var thinkingClock = 0
   @ObservationIgnored var pendingThinking: [ConversationId: (seq: Int, level: ThinkingLevel)] = [:]
   @ObservationIgnored var pollWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
@@ -516,22 +514,6 @@ final class Session {
       {
         let mapped = Dictionary(uniqueKeysWithValues: list.turns.map { ($0.requestId, $0) })
         updateConversation { if $0.turnChanges != mapped { $0.turnChanges = mapped } }
-      }
-      wakePoll(refreshSnapshot: false)
-    case .planChanged(let conversationId):
-      guard conversationId == selection else { return }
-      needsStateRefresh = true
-      let token = fence.token()
-      if let plan = try? await core.call(Modules.Plan.Read.self, .init(conversationId: conversationId)),
-        isCurrent(core, token)
-      {
-        updateConversation { if $0.plan != plan { $0.plan = plan } }
-        let current = deferredConversationUpdate ?? conversation
-        interactions[conversationId, default: .init()].reconcile(
-          items: current.items,
-          turns: current.turns,
-          plan: plan
-        )
       }
       wakePoll(refreshSnapshot: false)
     }

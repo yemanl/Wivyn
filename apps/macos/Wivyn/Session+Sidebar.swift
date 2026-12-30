@@ -24,7 +24,6 @@ extension Session {
     draftProject = cwd.map { ConversationProject(cwd: $0, branch: nil) }
     draftModel = nil
     draftThinking = nil
-    draftPlanMode = false
     if let initialDraft {
       setDraftText(initialDraft, for: nil)
     }

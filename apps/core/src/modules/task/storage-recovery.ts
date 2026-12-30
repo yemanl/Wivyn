@@ -1,33 +1,31 @@
-import type { Conversation, ConversationDocToken } from '@earendil-works/pi-durable';
-import { readProjectFile } from '../../runtime/file-observe.js';
+import { AgentDoc, type Conversation, type ConversationDocToken } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
-import type { WorkspaceFileEdit } from './workspace.js';
-import type { SubagentState } from './background.js';
-import type { SubagentRecord, TasksLedger } from './ledger.js';
+import type { SubagentState } from './background-spawn.js';
+import type { TasksLedger } from './ledger.js';
+import { childInstructions } from './prompts.js';
 
-function legacyPayload(row: SubagentRecord, typed: boolean) {
-  const status = row.status === 'completed' ? 'finished' : 'failed';
-  const kind = row.role === 'explorer' ? 'explore' : 'general';
-  const body =
-    status === 'finished'
-      ? row.resultSummary?.trim() || 'The subagent finished without an answer.'
-      : 'Error: ' + (row.error?.trim() || 'The subagent stopped without an answer.');
-  const full =
-    '[Background task ' +
-    status +
-    ' · ' +
-    row.id +
-    ' · ' +
-    row.description +
-    ']\n' +
-    (typed ? 'Source: background task report (not from the owner)\n' : '') +
-    'Kind: ' +
-    kind +
-    '\n\n' +
-    body;
-  return full.length <= 4000 ? full : full.slice(0, 3997).trimEnd() + '...';
-}
+const OBSOLETE_DOC_KEYS = [
+  'role',
+  'parentPlanning',
+  'workspaceMode',
+  'workspaceProjectCwd',
+  'workspaceBranch',
+  'workspaceMountPath',
+] as const;
 
+const LEGACY_PLANNING_CHILD_INSTRUCTION =
+  'Your parent is currently in Plan Mode: you are restricted to read-only inspection and search.';
+
+/**
+ * Idempotent Pi-document migration for `wivyn.subagent`:
+ * - Sets `isSubagent: true` on any pre-M12 document carrying a legacy `role` string so tool
+ *   wrappers and boundaries never mistake a legacy child for a root conversation.
+ * - Detects legacy planning-created children (`parentPlanning === true` or obsolete Plan Mode
+ *   instructions) BEFORE removing `parentPlanning`, restoring ordinary child tools and
+ *   regenerating built-in shared-workspace instructions while preserving child restrictions.
+ * - Strips removed fields (`role`, `parentPlanning`, and LayerFS workspace keys) from persisted
+ *   `wivyn.subagent` documents.
+ */
 export async function migrateSubagentStorage(
   ctx: ModuleContext,
   ledger: TasksLedger,
@@ -42,79 +40,67 @@ export async function migrateSubagentStorage(
       nativeIds.add((await conversations.resolve(child)).id);
     }
   }
+  const taskApi = ctx.has('task') ? ctx.use('task') : undefined;
   for (const native of nativeIds) {
     const id = native as Conversation['id'];
     const handle = await harness.conversation(id, context);
     if (!handle) continue;
-    const role = String((await harness.snapshot(doc, id, context))?.role);
-    if (role !== 'explore' && role !== 'general') continue;
+    const [snap, agentSnap] = await Promise.all([
+      harness.snapshot(doc, id, context),
+      harness.snapshot(AgentDoc, id, context),
+    ]);
+    if (!snap) continue;
+    const record = snap as Record<string, unknown>;
+    const legacyRole = 'role' in record ? record.role : undefined;
+    const needsIdentityFix = !snap.isSubagent && legacyRole !== null && legacyRole !== undefined;
+    const isLegacyPlanningChild =
+      record.parentPlanning === true ||
+      Boolean(agentSnap?.instructions?.includes(LEGACY_PLANNING_CHILD_INSTRUCTION));
+    const hasObsoleteFields = OBSOLETE_DOC_KEYS.some(key => key in record);
+    if (!needsIdentityFix && !isLegacyPlanningChild && !hasObsoleteFields) continue;
+
+    const ledgerRow =
+      (snap.agentId ? ledger.get(snap.agentId) : undefined) ?? ledger.getByChildNativeId(native);
+
     await handle.commit(async tx => {
-      (await tx.doc(doc, id)).role = role === 'explore' ? 'explorer' : 'worker';
+      const target = (await tx.doc(doc, id)) as Record<string, unknown>;
+      if (needsIdentityFix) {
+        target.isSubagent = true;
+      }
+      if (isLegacyPlanningChild) {
+        const agent = await tx.doc(AgentDoc, id);
+        if (taskApi) {
+          const installedPermitted = ctx
+            .tools()
+            .filter(tool => taskApi.isPermittedForSubagent(tool.name))
+            .map(tool => tool.name);
+          const existingPermitted = Array.isArray(agent.tools)
+            ? agent.tools.filter(name => taskApi.isPermittedForSubagent(name))
+            : [];
+          if (installedPermitted.length > 0) {
+            agent.tools = [...new Set([...installedPermitted, ...existingPermitted])];
+          }
+        }
+        const fromInstructions = agent.instructions?.match(
+          /^You are a subagent running at path `([^`]+)` \(task name: `([^`]+)`\)\./m,
+        );
+        const agentPath =
+          snap.agentPath ??
+          ledgerRow?.agentPath ??
+          fromInstructions?.[1] ??
+          (snap.agentId ? `/root/${snap.agentId}` : '/root/subagent');
+        const taskName =
+          ledgerRow?.taskName ??
+          fromInstructions?.[2] ??
+          agentPath.split('/').filter(Boolean).at(-1) ??
+          snap.agentId ??
+          'subagent';
+        agent.instructions = childInstructions({ taskName, agentPath });
+      }
+      for (const key of OBSOLETE_DOC_KEYS) {
+        if (key in target) delete target[key];
+      }
     }, context);
   }
-  for (const row of ledger.listReportableTerminal()) {
-    if (row.nickname || row.turnCount !== 1) continue;
-    const report = {
-      taskId: row.id,
-      kind: row.role,
-      description: row.description,
-      status: row.status === 'completed' ? ('finished' as const) : ('failed' as const),
-    };
-    // Reconcile inherited copies even if the original notification was acknowledged.
-    for (const typed of [false, true]) {
-      const confirmed = await conversations.reconcileLegacyReport({
-        conversationId: row.ownerConversationId,
-        requestId: row.reportRequestId,
-        legacyMessage: legacyPayload(row, typed),
-        report,
-      });
-      if (confirmed.includes(row.ownerConversationId) && row.reportedAt === null) {
-        ledger.markOutboxReported(row.reportRequestId);
-      }
-    }
-  }
   ledger.finishStorageMigration();
-}
-
-async function matchesHost(project: string, edit: WorkspaceFileEdit): Promise<boolean> {
-  let host: Awaited<ReturnType<typeof readProjectFile>>;
-  try {
-    host = await readProjectFile(project, edit.relPath);
-  } catch {
-    return false;
-  }
-  return edit.action === 'delete'
-    ? host === null
-    : Boolean(host && edit.content.equals(host.content) && host.mode === edit.mode);
-}
-
-export async function recoverFinalizations(ledger: TasksLedger, agentId?: string) {
-  for (const pending of ledger.pendingFinalizations()) {
-    if (agentId && pending.agentId !== agentId) continue;
-    const changedFiles: string[] = [];
-    const conflictFiles: string[] = [];
-    for (const edit of pending.edits) {
-      const matches = await matchesHost(pending.project, edit);
-      (matches ? changedFiles : conflictFiles).push(edit.relPath);
-    }
-    ledger.finishFinalization({ ...pending, changedFiles, conflictFiles, mergedFiles: [] });
-  }
-}
-
-// A crash can occur after writing the host but before the SQLite outcome transaction.
-// Only claim success if every intended byte and mode is present.
-export async function recoverApplications(ledger: TasksLedger, onlyBranch?: string) {
-  for (const row of ledger.pendingApplications()) {
-    if (onlyBranch && row.branch !== onlyBranch) continue;
-    const app = ledger.application(row.branch, row.ownerConversationId)!;
-    let complete = true;
-    for (const edit of app.edits) {
-      if (!(await matchesHost(row.projectCwd, edit))) {
-        complete = false;
-        break;
-      }
-    }
-    if (complete) ledger.completeStagedBranchApply(row.branch, row.ownerConversationId, app.applicationId);
-    else ledger.cancelApplication(row.branch, app.applicationId);
-  }
 }

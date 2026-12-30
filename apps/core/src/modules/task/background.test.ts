@@ -51,12 +51,12 @@ test('async spawn_agent delivers exactly-once backgroundTask completion notifica
           toolCalls({
             id: 'sp-1',
             name: 'spawn_agent',
-            arguments: { agent_type: 'explorer', message: 'CHILD_ASYNC_WORK' },
+            arguments: { task_name: 'async_worker', message: 'CHILD_ASYNC_WORK' },
           }),
         );
         return;
       }
-      response.end(streamed('Spawned explorer asynchronously.'));
+      response.end(streamed('Spawned async subagent.'));
       return;
     }
     response.end(streamed('OK'));
@@ -92,12 +92,15 @@ test('async spawn_agent delivers exactly-once backgroundTask completion notifica
     const evidenceBefore = await ctx.use('conversations').completionEvidence(convId, parentRequest);
     assert.ok(evidenceBefore);
     const later = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
-    later.prepare('INSERT INTO subagent_merge_events (agent_id, turn_number, owner_conversation_id, parent_request_id, applied_at, changed_files_json, merged_files_json, conflict_files_json) VALUES (?,?,?,?,?,?,?,?)')
-      .run(agentId, 1, convId, parentRequest, Date.now(), '["late.ts"]', '[]', '["conflict.ts"]');
+    later.prepare(
+      `INSERT INTO subagent_file_changes (
+        tree_id, owner_conversation_id, agent_id, agent_path, turn_number,
+        origin_request_id, file_path, tool_name, parent_entry_id, changed_at
+      ) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    ).run(convId, convId, agentId, '/root/async_worker', 1, parentRequest, 'late.ts', 'edit', 99, Date.now());
     later.close();
     const refreshed = await ctx.use('conversations').completionEvidence(convId, parentRequest);
     assert.ok(refreshed?.filesEdited.some(edit => edit.path === 'late.ts'));
-    assert.deepEqual(refreshed?.subagentConflicts[0]?.conflictFiles, ['conflict.ts']);
     releaseChild();
     await until(
       () => {
@@ -114,10 +117,10 @@ test('async spawn_agent delivers exactly-once backgroundTask completion notifica
     assert.equal(reportTurns1[0]!.provenance?.status, 'finished');
     assert.equal(reportAcks, 1);
 
-    // Simulate crash right after admission before reported_at was persisted in tasks.sqlite.
+    // Simulate crash right after admission before delivered_at / reported_at were persisted in tasks.sqlite.
     await core.close();
     const db = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
-    db.prepare('UPDATE subagent_report_outbox SET reported_at = NULL WHERE agent_id = ?').run(agentId);
+    db.prepare("UPDATE subagent_mailbox SET delivered_at = NULL WHERE sender_agent_id = ? AND kind = 'FINAL_ANSWER'").run(agentId);
     db.prepare('UPDATE subagent_reports SET reported_at = NULL WHERE agent_id = ?').run(agentId);
     db.prepare('UPDATE subagents SET reported_at = NULL WHERE id = ?').run(agentId);
     db.close();
@@ -143,10 +146,7 @@ test('crash recovery aborts cleanup_pending shutdown child during preResume befo
   t.after(() => rm(root, { recursive: true, force: true }));
 
   let childCalls = 0;
-  let releaseChild!: () => void;
-  const childStarted = new Promise<void>(resolve => {
-    releaseChild = resolve;
-  });
+  let childEntered = false;
 
   const server = await gateway(async (body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -154,13 +154,13 @@ test('crash recovery aborts cleanup_pending shutdown child during preResume befo
     const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
     const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
 
-    if (prompt.startsWith('[Subagent ')) {
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
       response.end(streamed('Ack'));
       return;
     }
     if (prompt.includes('CHILD_HANG_UNTIL_SHUTDOWN')) {
       childCalls++;
-      releaseChild();
+      childEntered = true;
       // Keep SSE stream open until aborted or server closed.
       response.write(
         `data: ${JSON.stringify({ id: 'h', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: { role: 'assistant', content: 'working...' }, finish_reason: null }] })}\n\n`,
@@ -173,7 +173,7 @@ test('crash recovery aborts cleanup_pending shutdown child during preResume befo
           toolCalls({
             id: 'sp-hang',
             name: 'spawn_agent',
-            arguments: { agent_type: 'explorer', message: 'CHILD_HANG_UNTIL_SHUTDOWN' },
+            arguments: { task_name: 'hang_child', message: 'CHILD_HANG_UNTIL_SHUTDOWN' },
           }),
         );
         return;
@@ -201,7 +201,7 @@ test('crash recovery aborts cleanup_pending shutdown child during preResume befo
       }),
     );
     await settled(core, convId);
-    await childStarted;
+    await until(() => childEntered, 'hanging child did not start');
 
     const agentId = ctx1.use('task').listTasks(convId)[0]!.id;
     await core.close();
@@ -231,11 +231,11 @@ test('crash recovery aborts cleanup_pending shutdown child during preResume befo
   }
 });
 
-test('multi-turn send_input emits distinct completion reports and preserves taskIdForReport for every turn', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-bg-multiturn-'));
+test('multi-turn followup_task emits distinct completion reports and preserves taskIdForReport for every turn', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-bg-multiturn-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  let spawnedAgentId = '';
+  let spawnedAgentPath = '';
 
   const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -243,6 +243,10 @@ test('multi-turn send_input emits distinct completion reports and preserves task
     const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
     const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
 
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Acked report.'));
+      return;
+    }
     if (prompt.includes('CHILD_TURN_1')) {
       response.end(streamed('CHILD_ANSWER_ONE'));
       return;
@@ -257,12 +261,12 @@ test('multi-turn send_input emits distinct completion reports and preserves task
           toolCalls({
             id: 'sp-mt',
             name: 'spawn_agent',
-            arguments: { agent_type: 'explorer', message: 'CHILD_TURN_1' },
+            arguments: { task_name: 'multi_worker', message: 'CHILD_TURN_1' },
           }),
         );
         return;
       }
-      spawnedAgentId = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_id: string }).agent_id;
+      spawnedAgentPath = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_path: string }).agent_path;
       response.end(streamed('Spawned turn 1.'));
       return;
     }
@@ -270,9 +274,9 @@ test('multi-turn send_input emits distinct completion reports and preserves task
       if (toolMsgs.length === 0) {
         response.end(
           toolCalls({
-            id: 'si-mt',
-            name: 'send_input',
-            arguments: { target: spawnedAgentId, message: 'CHILD_TURN_2' },
+            id: 'ft-mt',
+            name: 'followup_task',
+            arguments: { target: spawnedAgentPath, message: 'CHILD_TURN_2' },
           }),
         );
         return;
@@ -304,7 +308,9 @@ test('multi-turn send_input emits distinct completion reports and preserves task
     const rec = ctx.use('task').listTasks(convId)[0];
     return Boolean(rec && rec.status === 'completed' && rec.reportedAt !== null);
   }, 'turn 1 did not complete and report');
-  const turn1ReportId = ctx.use('task').listTasks(convId)[0]!.reportRequestId;
+  const turn1Rec = ctx.use('task').listTasks(convId)[0]!;
+  const spawnedAgentId = turn1Rec.id;
+  const turn1ReportId = turn1Rec.reportRequestId;
   await settled(core, convId);
 
   await core.conversations.submit(
@@ -322,6 +328,7 @@ test('multi-turn send_input emits distinct completion reports and preserves task
   const turn2Rec = ctx.use('task').listTasks(convId)[0]!;
   const snap = await settled(core, convId);
 
+  assert.equal(spawnedAgentPath, '/root/multi_worker');
   assert.notEqual(turn2Rec.reportRequestId, turn1ReportId);
   assert.equal(ctx.use('task').taskIdForReport(convId, turn1ReportId), spawnedAgentId);
   assert.equal(ctx.use('task').taskIdForReport(convId, turn2Rec.reportRequestId), spawnedAgentId);

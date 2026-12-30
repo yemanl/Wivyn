@@ -102,7 +102,10 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
       const prompt = lastUserText(body);
       const toolTexts = toolTextsAfterLastUser(body);
 
-      if (prompt.includes('M9_BG_CHILD_AUDIT') || prompt.includes('M9_CHILD_POST_COMPACT_CHECK')) {
+      if (
+        (prompt.includes('Message Type: NEW_TASK') && prompt.includes('M9_BG_CHILD_AUDIT')) ||
+        prompt.includes('M9_CHILD_POST_COMPACT_CHECK')
+      ) {
         capturedChild.push(body);
         if (prompt.includes('M9_CHILD_POST_COMPACT_CHECK')) {
           respondText(response, 'Child post-compaction check complete.');
@@ -120,22 +123,6 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
       }
 
       capturedParent.push(body);
-
-      if (prompt.includes('M9_MAKE_PLAN')) {
-        if (toolTexts.length === 0) {
-          respondTools(response, {
-            id: 'm9-plan-ready',
-            name: 'plan_ready',
-            arguments: {
-              plan: 'M9_PLAN_BLUEPRINT: migrate context shaper and keep todos intact.',
-              steps: ['Read spec.md', 'Write notes.md', 'Verify after compaction'],
-            },
-          });
-          return;
-        }
-        respondText(response, 'Plan handed to owner.');
-        return;
-      }
 
       if (prompt.includes('M9_EXECUTE_WORK')) {
         if (toolTexts.length === 0) {
@@ -157,7 +144,8 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
               id: 'm9-bg-task',
               name: 'spawn_agent',
               arguments: {
-                agent_type: 'explorer',
+                task_name: 'm9_bg_audit',
+                fork_turns: 'none',
                 message: `M9_BG_CHILD_AUDIT ${'childpadding '.repeat(200)}`,
               },
             },
@@ -187,11 +175,6 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
 
       const conversationId = await core.root();
       await core.conversations.update({ action: 'project', conversationId, cwd: projectDir });
-
-      await core.plan.set({ conversationId, on: true });
-      await core.conversations.submit(submission(conversationId, 'M9_MAKE_PLAN'));
-      await settled(core, conversationId);
-      await core.plan.set({ conversationId, on: false });
 
       await core.conversations.submit(submission(conversationId, `M9_EXECUTE_WORK ${'work '.repeat(350)}`));
       await settled(core, conversationId);
@@ -241,8 +224,7 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
         estimateTextTokens(wsText) <= 1_200 &&
         wsText.includes('- [x] Read spec.md') &&
         wsText.includes('- [>] Verify after compaction') &&
-        wsText.includes('M9_PLAN_BLUEPRINT') &&
-        wsText.includes(`${bgTask.id} [running]`) &&
+        wsText.includes(`${bgTask.agentPath} [running]`) &&
         wsText.includes('notes.md') &&
         wsText.includes('spec.md');
 

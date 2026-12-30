@@ -1,5 +1,6 @@
 import { EVENT_INGEST_RESULT_LIMIT, ModuleError, serve, WIRE_LIMITS } from '@wivyn/protocol';
 import { type ConversationId, defineModule, section } from '../../runtime/module.js';
+import { cleanupRetiredDryRuns, LEGACY_CODE_DRY_RUN_MARKER } from './retired-cleanup.js';
 import { createAutomationRunner, type RunnerOptions } from './runner.js';
 import {
   type Automation,
@@ -52,6 +53,12 @@ export { WebhookEventSource } from './webhook.js';
 
 export type AutomationsApi = {
   runIdForRequest(conversationId: string, requestId: string): string | undefined;
+  isRetiredRoutineAdmission(params: {
+    readonly conversationId?: string | null | undefined;
+    readonly requestId?: string | null | undefined;
+    readonly runId?: string | null | undefined;
+    readonly message?: string | null | undefined;
+  }): boolean;
   completedAfter(sequence: number): Array<{sequence: number; run: AutomationRun}>;
   list(options?: { includeDisabled?: boolean; offset?: number }): Automation[];
   get(id: string): Automation | undefined;
@@ -117,6 +124,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     let store: AutomationsStore | undefined;
     let runner: ReturnType<typeof createAutomationRunner> | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
+    let retiredRetryTimer: ReturnType<typeof setTimeout> | undefined;
     let unsubscribeWorking = () => {};
     let unsubscribeRecovered = () => {};
     let stopped = false;
@@ -221,6 +229,9 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
 
     const api: AutomationsApi = {
       runIdForRequest: (conversation, request) => requireStore().runIdForRequest(conversation, request),
+      isRetiredRoutineAdmission: params =>
+        Boolean(params.message?.includes(LEGACY_CODE_DRY_RUN_MARKER)) ||
+        (store?.hasRetiredCleanupFor(params) ?? false),
       completedAfter: sequence => requireStore().completedAfter(sequence),
       list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true, opts?.offset),
       get: id => requireStore().getAutomation(id),
@@ -270,17 +281,47 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       }),
     };
 
+    function scheduleRetiredCleanupRetry(): void {
+      if (stopped || retiredRetryTimer) return;
+      retiredRetryTimer = setTimeout(() => {
+        retiredRetryTimer = undefined;
+        if (stopped || !store) return;
+        void reconcileRetiredCleanups().catch(() => {});
+      }, 250);
+      retiredRetryTimer.unref?.();
+    }
+
+    async function reconcileRetiredCleanups(): Promise<void> {
+      if (stopped || !store) return;
+      const res = await cleanupRetiredDryRuns(ctx, store, {
+        preResume: false,
+        isStopped: () => stopped,
+      });
+      if (res.unresolved && !stopped) {
+        scheduleRetiredCleanupRetry();
+      }
+    }
+
     return {
       name: 'automations',
       rootOnly: true,
       description:
-        'Resident routine engine: scheduled and event-driven watchdogs, background agent routines, code dry-runs, and bounded lifecycles.',
+        'Resident routine engine: scheduled and event-driven watchdogs, background agent routines, and bounded lifecycles.',
+      contributes: {
+        'conversations.preResume': async () => {
+          if (!store || stopped) return;
+          await cleanupRetiredDryRuns(ctx, store, {
+            preResume: true,
+            isStopped: () => stopped,
+          });
+        },
+      },
       sections: [
         section('automations', () =>
           [
             'Resident automations are deferred: call `tool_search({ query: "automation" })` then call them directly.',
             '- One-off ping -> `reminder_set`; durable facts or behavioral rules -> `memory_write`; scheduled (`cron`/`interval`/`once`) or event-triggered (`trigger: { kind: "event", source, eventTypes?, filter? }`) bounded routine (`expiresAt`/`maxRuns`/`until`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`/`automation_runs`/`automation_event_decisions`, gating: `respectQuietHours`/`idleOnly`/active hours).',
-            `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`, \`code_dry_run\` (LayerFS staged branch). During a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
+            `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`. During a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
           ].join('\n'),
         ),
       ],
@@ -429,8 +470,8 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           if (typeof convApi.onRecovered === 'function') {
             unsubscribeRecovered = convApi.onRecovered(() => {
               if (!stopped && runner) {
-                void runner
-                  .reconcileRunningRuns()
+                void reconcileRetiredCleanups()
+                  .then(() => runner?.reconcileRunningRuns())
                   .then(() => runner?.drainDeferred())
                   .catch(() => {});
               }
@@ -468,6 +509,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           if (stopped || !runner) return;
 
           try {
+            await reconcileRetiredCleanups();
             await runner.reconcileRunningRuns();
             await runner.drainDeferred();
           } catch (error) {
@@ -522,6 +564,10 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         if (timer) {
           clearInterval(timer);
           timer = undefined;
+        }
+        if (retiredRetryTimer) {
+          clearTimeout(retiredRetryTimer);
+          retiredRetryTimer = undefined;
         }
         unsubscribeWorking();
         unsubscribeWorking = () => {};

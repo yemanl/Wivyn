@@ -500,6 +500,10 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
       res.end(streamed(`DONE:${toolOut}`));
       return;
     }
+    if (lastUser.includes('Message Type: FINAL_ANSWER')) {
+      res.end(streamed('Parent acked background report.'));
+      return;
+    }
     if (lastUser.includes('BG_CHILD_PROMPT')) {
       res.end(streamed('Background child finished analysis.'));
       return;
@@ -510,7 +514,7 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
           id: 'call_bg_task_1',
           name: 'spawn_agent',
           arguments: {
-            agent_type: 'explorer',
+            task_name: 'bg_analysis',
             message: 'BG_CHILD_PROMPT',
           },
         }),

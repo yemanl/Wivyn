@@ -618,7 +618,6 @@ export function createEventIngestor(deps: EventIngestorDeps) {
               eventSource: event.source,
               eventType: event.type,
               eventId: event.eventId,
-              mode: latest.mode,
             });
             const linked = deps.store().linkEventDecisionRun(claim.decision.id, skipped.id);
             return { kind: 'skipped', decision: linked, run: skipped };

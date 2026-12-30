@@ -1,5 +1,5 @@
 import type { Conversation, EntryRecord, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
-import type { Admission, AgentRole, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
+import type { Admission, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import type { TurnCompletionEvidence } from './evidence.js';
@@ -35,11 +35,17 @@ export type WorkingActivity = {
   routine?: boolean;
 };
 
+export type InternalReportContributor = {
+  taskId: string;
+  status: 'finished' | 'failed';
+};
+
 export type InternalReportMeta = {
-  readonly taskId: string;
-  readonly status: 'finished' | 'failed';
-  readonly kind: AgentRole;
-  readonly description: string;
+  taskId: string;
+  status: 'finished' | 'failed';
+  kind: string;
+  description: string;
+  contributors?: InternalReportContributor[];
 };
 
 export type RoutineMeta = {
@@ -133,7 +139,13 @@ export type ConversationsApi = {
         rootRequestId?: string | undefined;
         origin?: 'owner' | 'pulse' | 'backgroundTask' | 'routine' | 'internalFeedback';
         routine?: { automationId: string; runId: string; name: string } | undefined;
-        report?: { taskId: string; status: 'finished' | 'failed' } | undefined;
+        report?:
+          | {
+              taskId: string;
+              status: 'finished' | 'failed';
+              contributors?: readonly InternalReportContributor[] | undefined;
+            }
+          | undefined;
       }
     | undefined
   >;
@@ -157,7 +169,13 @@ export type ConversationsApi = {
         childConversationId?: string | undefined;
         rootRequestId?: string | undefined;
         routine?: { automationId: string; runId: string; name: string } | undefined;
-        report?: { taskId: string; status: 'finished' | 'failed' } | undefined;
+        report?:
+          | {
+              taskId: string;
+              status: 'finished' | 'failed';
+              contributors?: readonly InternalReportContributor[] | undefined;
+            }
+          | undefined;
       }
     | undefined
   >;

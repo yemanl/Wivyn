@@ -1428,8 +1428,8 @@ test('reconciliation isolates per-row lookup errors, keeps sources & scheduling 
 
   const db = new DatabaseSync(join(root, 'data', 'modules', 'automations', 'automations.sqlite'));
   db.prepare(
-    `INSERT INTO automation_runs (id, automation_id, status, conversation_id, started_at, request_id, mode)
-     VALUES ('run-bad-lookup', ?, 'running', 'conv-bad', ?, 'req-bad', 'agent')`,
+    `INSERT INTO automation_runs (id, automation_id, status, conversation_id, started_at, request_id)
+     VALUES ('run-bad-lookup', ?, 'running', 'conv-bad', ?, 'req-bad')`,
   ).run(badAuto.id, now - 10_000);
   db.close();
 

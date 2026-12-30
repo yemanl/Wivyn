@@ -113,6 +113,9 @@ function listTrackedFiles(repoRoot: string): Promise<string[]> {
       [
         'ls-files',
         '-z',
+        '--cached',
+        '--others',
+        '--exclude-standard',
         '--',
         'apps/core/src',
         'package.json',
@@ -123,7 +126,10 @@ function listTrackedFiles(repoRoot: string): Promise<string[]> {
       { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
       (error, stdout) => {
         if (error) rejectPromise(new Error('rewind_snapshot_tracked_files_missing'));
-        else resolvePromise(stdout.split('\0').filter(Boolean));
+        else {
+          const unique = new Set(stdout.split('\0').filter(Boolean));
+          resolvePromise([...unique].filter(path => existsSync(join(repoRoot, path))));
+        }
       },
     );
   });

@@ -89,14 +89,7 @@ extension Session {
         archive(id, false)
       }
     case .retrySend:
-      if let id = selection,
-        let pendingPlan = interactions[id]?.pendingPlanExecution,
-        submissions[id]?.unconfirmedPlanExecution != nil
-      {
-        startPlan(callId: pendingPlan.callId)
-      } else {
-        send()
-      }
+      send()
     case .restartCore:
       restart()
     }

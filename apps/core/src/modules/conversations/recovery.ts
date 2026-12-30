@@ -13,7 +13,8 @@ import {
   RegistrySchema,
   ROUTINE_TRIGGER_ENTRY_KIND,
 } from './registry.js';
-import { buildMessageContent, isRequestSubmitted } from './submit.js';
+import { migrateRetiredPlanConversations } from './retired-plan-migration.js';
+import { buildMessageContent, drainBeforeOwnerInput, isRequestSubmitted } from './submit.js';
 
 export type LifecycleDependencies = {
   ctx: ModuleContext;
@@ -149,10 +150,12 @@ export async function configureAllConversations(
       await conversation.commit(tx => configureExplorationTools(tx, conversation.id), context);
     }
   }
+  await migrateRetiredPlanConversations(deps.ctx);
 }
 
 export async function recoverPendingAdmissions(deps: LifecycleDependencies): Promise<boolean> {
   const { ctx, registry, roots, owned, find, ledger, rootOf, waiting, isStopped } = deps;
+  await migrateRetiredPlanConversations(ctx);
   for (const prepare of ctx.contributions('conversations.recovery')) await prepare();
   if (isStopped() || ctx.use('models').readiness() !== 'ready') return false;
 
@@ -168,6 +171,21 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
         continue;
       }
       if (request.origin === 'routine') {
+        if (
+          ctx.has('automations') &&
+          ctx.use('automations').isRetiredRoutineAdmission({
+            conversationId: entry.conversationId,
+            requestId: request.requestId,
+            runId: request.routine?.runId,
+            message: request.message,
+          })
+        ) {
+          await conversation.commit(async tx => {
+            const doc = await tx.doc(Admissions, conversation.id);
+            doc.requests = doc.requests.filter(item => item.requestId !== request.requestId);
+          }, context);
+          continue;
+        }
         await conversation.submit(
           {
             type: 'input',
@@ -192,6 +210,7 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
         continue;
       }
       const images = await waiting.read(request.requestId);
+      await drainBeforeOwnerInput(ctx, entry, conversation);
       await conversation.submit(
         {
           type: 'input',

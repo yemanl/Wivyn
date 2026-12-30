@@ -665,78 +665,6 @@ test('connector_call enforces exact safe single-retry matrix across schema refre
   }
 });
 
-test('Plan Mode allows explicitly read-only connector_call tools while blocking mutating/unannotated tools', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-plan-'));
-  const home = join(root, 'home');
-  await mkdir(home, { recursive: true });
-
-  const mockServer = new MockMcpServer({
-    tools: [
-      {
-        name: 'get_issue',
-        description: 'Read issue',
-        inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-        annotations: { readOnlyHint: true },
-      },
-      {
-        name: 'update_issue',
-        description: 'Mutate issue',
-        inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-      },
-    ],
-    onCall: ({ name, arguments: args }) => ({
-      content: [{ type: 'text', text: `called:${name}:${args.id}` }],
-    }),
-  });
-
-  await writeFile(
-    join(home, 'mcp.json'),
-    JSON.stringify({ mcpServers: { tracker: { url: 'https://tracker.example.test/mcp' } } }),
-  );
-
-  const server = await gateway((body, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const toolMsgs = body.messages.filter(m => m.role === 'tool');
-    if (toolMsgs.length === 0) {
-      res.end(
-        toolCalls(
-          { id: 'c_ro', name: 'connector_call', arguments: { connector: 'tracker', tool: 'get_issue', arguments: { id: 'ISS-1' } } },
-          { id: 'c_rw', name: 'connector_call', arguments: { connector: 'tracker', tool: 'update_issue', arguments: { id: 'ISS-1' } } },
-        ),
-      );
-      return;
-    }
-    res.end(streamed('Plan checks complete.'));
-  });
-
-  const core = await openCore(root, {
-    env: server.env(),
-    mcpTransportFactory: createMockMcpTransportFactory({ tracker: mockServer }),
-  });
-  try {
-    const convId = await core.root();
-    await core.plan.set({ conversationId: convId, on: true });
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId: convId,
-        requestId: randomUUID(),
-        message: 'Check issue ISS-1 in plan mode',
-      }),
-    );
-    const snap = await settled(core, convId);
-    const roCall = snap.items.find(i => i.type === 'tool' && i.callId === 'c_ro');
-    const rwCall = snap.items.find(i => i.type === 'tool' && i.callId === 'c_rw');
-    assert.ok(roCall?.type === 'tool' && roCall.status === 'done' && roCall.output.includes('called:get_issue:ISS-1'));
-    assert.ok(rwCall?.type === 'tool' && rwCall.status === 'error' && rwCall.output.includes('Not while planning'));
-    assert.deepEqual(mockServer.callLog.map(c => c.name), ['get_issue']);
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test('MCP cross-module integration: inbound notifications bridge to M4 routines with dedup/redaction and unhealthy connectors surface in M6 briefings with change detection and topic override', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-m4-m6-'));
   const home = join(root, 'home');
@@ -934,7 +862,7 @@ test('MCP cross-module integration: inbound notifications bridge to M4 routines 
   }
 });
 
-test('connector tools and catalog section stay deferred with zero prompt overhead when 0 connectors are configured, promote once when configured, and expose read-only tools to explore subagents', async () => {
+test('connector tools and catalog section stay deferred with zero prompt overhead when 0 connectors are configured, promote once when configured, and expose connector tools to subagents', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-zero-mcp-'));
   const home = join(root, 'home');
   await mkdir(home, { recursive: true });
@@ -951,13 +879,12 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
   });
   const capturedTools: string[][] = [];
   let exploreTools: string[] | undefined;
-  let turn = 0;
   const gw = await gateway((body, response) => {
     const names = (body.tools ?? []).map(t => t.function.name).sort();
     const lastText = JSON.stringify(body.messages.at(-1));
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (lastText.includes('[Subagent ')) {
-      response.end(streamed('Ack.'));
+    if (lastText.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Done.'));
       return;
     }
     if (lastText.includes('EXPLORE_CHECK')) {
@@ -966,29 +893,25 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
       return;
     }
     capturedTools.push(names);
-    turn++;
-    if (turn === 2 && lastText.includes('RUN_EXPLORE')) {
+    if (lastText.includes('RUN_EXPLORE')) {
       response.end(
         toolCalls({
           id: 'sub-exp',
           name: 'spawn_agent',
-          arguments: { agent_type: 'explorer', message: 'EXPLORE_CHECK' },
+          arguments: { task_name: 'explore_check', message: 'EXPLORE_CHECK' },
         }),
       );
       return;
     }
-    if (turn === 3 && lastText.includes('agent_id')) {
-      const parsed = JSON.parse(String(body.messages.at(-1)?.content ?? '{}')) as { agent_id?: string };
-      if (parsed.agent_id) {
-        response.end(
-          toolCalls({
-            id: 'sub-wait',
-            name: 'wait_agent',
-            arguments: { targets: [parsed.agent_id] },
-          }),
-        );
-        return;
-      }
+    if (lastText.includes('agent_path')) {
+      response.end(
+        toolCalls({
+          id: 'sub-wait',
+          name: 'wait_agent',
+          arguments: {},
+        }),
+      );
+      return;
     }
     response.end(streamed('Done.'));
   });
@@ -1030,7 +953,7 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
         schemaVersion: 1,
         conversationId: cid,
         requestId: randomUUID(),
-        message: 'RUN_EXPLORE with configured connector.',
+        message: 'Check configured connector tools.',
       }),
     );
     await settled(core, cid);
@@ -1038,10 +961,23 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
     assert.equal(capturedTools[1]!.includes('connector_status'), true);
     assert.equal(capturedTools[1]!.includes('connector_discover'), true);
     assert.equal(capturedTools[1]!.includes('connector_call'), true);
+
+    // Subagent receives connector tools when connectors are configured while ordinary child boundaries stay enforced.
+    await core.conversations.submit(
+      SubmissionSchema.parse({
+        schemaVersion: 1,
+        conversationId: cid,
+        requestId: randomUUID(),
+        message: 'RUN_EXPLORE with configured connector.',
+      }),
+    );
+    await settled(core, cid);
     assert.ok(exploreTools);
     assert.equal(exploreTools!.includes('connector_status'), true);
     assert.equal(exploreTools!.includes('connector_discover'), true);
-    assert.equal(exploreTools!.includes('connector_call'), false);
+    assert.equal(exploreTools!.includes('connector_call'), true);
+    assert.equal(exploreTools!.includes('ask_owner'), false);
+    assert.equal(exploreTools!.includes('spawn_agent'), false);
 
     // Removing the last connector returns connector_* tools to deferred.
     await core.mcp.remove({ name: 'crm' });

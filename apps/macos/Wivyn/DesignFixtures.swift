@@ -57,9 +57,8 @@ enum DesignFixtures {
         continuation.onTermination = { _ in task.cancel() }
       })
     case 4: (Conversation(items: failing, turns: [Turn(requestId: "r1", message: "", status: .cancelled), Turn(requestId: "r2", message: "", status: .failed)]), nil)
-    case 5: (Conversation(items: planning, turns: [Turn(requestId: "r1", message: "", status: .answered)],
-        todos: planSteps.map { Todo(content: $0, status: .pending) },
-        plan: PlanState(conversationId: conversations[5].conversationId, on: true, ready: "plan-1")), nil)
+    case 5: (Conversation(items: todoTracking, turns: [Turn(requestId: "r1", message: "", status: .answered)],
+        todos: todoSampleItems), nil)
     case 6: (Conversation(items: videoShowcase(), turns: [Turn(requestId: "r1", message: "", status: .answered)]), nil)
     case 13, 14, 15, 16: (DesignFixturesQA.conversation(for: index), nil)
     default: (Conversation(), nil)
@@ -384,18 +383,25 @@ enum DesignFixtures {
     return s.items
   }()
 
-  // MARK: 5, a plan handed in for the owner to start
+  // MARK: 5, a multi-step task tracked with todos
 
-  private static let planSteps = ["导出三张卡 11 月的账单为 CSV", "按商户合并重复扣款", "把订阅类支出单独列出来", "生成一页汇总，标出比 10 月多的项目"]
-  private static let planning: [TranscriptItem] = {
+  private static let todoSampleItems: [Todo] = [
+    Todo(content: "导出三张卡 11 月的账单为 CSV", status: .completed),
+    Todo(content: "按商户合并重复扣款", status: .inProgress),
+    Todo(content: "把订阅类支出单独列出来", status: .pending),
+    Todo(content: "生成一页汇总，标出比 10 月多的项目", status: .pending),
+  ]
+  private static let todoTracking: [TranscriptItem] = {
     let s = Script()
-    s.owner("帮我把 11 月的账单理一下，我想知道钱都花哪了。先给我个计划。")
+    s.owner("帮我把 11 月的账单理一下，我想知道钱都花哪了。")
     s.tool("find", ["pattern": .string("*.csv"), "path": .string("~/Documents/账单")], output: "2026-10/招行.csv\n2026-10/汇总.md\n2026-11/招行.csv\n2026-11/中信.csv", details: .object(["matches": .number(4)]), type: .search)
     s.tool("read", ["path": .string("~/Documents/账单/2026-10/汇总.md")], output: "# 10 月\n\n餐饮 2,140\n订阅 386\n交通 512\n", type: .file)
-    s.tool("plan_ready", [
-      "plan": .string("照 10 月那份汇总的格式来，这样两个月能直接对比。\n\n- **只读不改**：原始 CSV 不动，结果写到 `2026-11/汇总.md`\n- 交通卡的账单目录里没有，需要你导出一份，或者这个月先不算\n- 订阅单独列，因为 10 月有两笔你说过想退"),
-      "steps": .array(planSteps.map(JSONValue.string)),
-    ], output: "The plan is with the owner. They will start it or ask for changes.", id: "plan-1")
+    s.tool("todo_write", [
+      "todos": .array(todoSampleItems.map { item in
+        .object(["content": .string(item.content), "status": .string(item.status.rawValue)])
+      }),
+    ], output: "Task list updated: 1/4 done.", id: "todo-1")
+    s.wivyn("照 10 月那份汇总的格式来整理，这样两个月能直接对比。\n\n- 原始 CSV 保持不动，结果写到 `2026-11/汇总.md`\n- 交通卡的账单目录里没有，需要时再补\n- 订阅类支出会单独列出，方便核对想退的两笔")
     return s.items
   }()
 
@@ -423,15 +429,15 @@ enum DesignFixtures {
         participant Core as Wivyn Core (Pi Durable)
         participant Mind as Mind SQLite (记忆/脉络)
         participant Hooks as Lifecycle Hooks
-        participant Tools as LayerFS / MCP 工具层
+        participant Tools as Subagent / MCP 工具层
 
         Owner->>App: 发起长程任务托付
         App->>Core: JSON-RPC turn.start
         Core->>Mind: recall() 注入长期记忆与挂念
         Mind-->>Core: 返回高置信度节点
         Core->>Hooks: beforeToolCall 护栏校验
-        Hooks->>Tools: 启动隔离 LayerFS 沙箱执行
-        Tools-->>Core: 返回 diff 与实测日志
+        Hooks->>Tools: 在共享工作区调度子代理与工具执行
+        Tools-->>Core: 返回改动记录与实测日志
         Core-->>App: 流式推送正文与工具轨迹
         App-->>Owner: 原生桌面渲染 + 离桌通知触达
       ```

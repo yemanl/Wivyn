@@ -138,7 +138,6 @@ struct ConversationView: View {
           reduceMotion: reduceMotion,
           editorialEnabled: atmosphere.editorialEnabled,
           colorScheme: colorScheme,
-          planActionable: { session.isPlanActionable(callId: $0) },
           spacingFor: { idx in
             let prev = idx > 0 ? blocks[idx - 1] : nil
             if dividerHeaders[blocks[idx].id] != nil { return 6 }
@@ -503,12 +502,6 @@ struct ConversationView: View {
       }
     case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking).equatable()
     case .ask(let tool): AskCard(step: Step(tool))
-    case .plan(let tool):
-      PlanCard(
-        step: Step(tool),
-        ready: session.isPlanActionable(callId: tool.callId),
-        busy: busy || readOnly
-      )
     case .failed(_, let requestId):
       let isBackgroundReport = requestId.flatMap { id in
         session.conversation.turns.first(where: { $0.requestId == id })?.source

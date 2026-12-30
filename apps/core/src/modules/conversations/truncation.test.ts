@@ -338,8 +338,8 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
       const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
       const lastUser = lastUserIdx >= 0 ? JSON.stringify(body.messages[lastUserIdx]!.content) : '';
       const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
-      if (lastUser.includes('[Subagent ')) {
-        response.end(streamed('Ack.'));
+      if (lastUser.includes('Message Type: FINAL_ANSWER')) {
+        response.end(streamed('Observed child failure.'));
         return;
       }
       if (lastUser.includes('SUBAGENT_WORK_PROMPT')) {
@@ -352,7 +352,7 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
             id: 'call_sub_1',
             name: 'spawn_agent',
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'trunc_child',
               message: 'SUBAGENT_WORK_PROMPT',
             },
           }),
@@ -360,12 +360,12 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
         return;
       }
       if (toolMsgs.length === 1) {
-        const parsed = JSON.parse(String(toolMsgs[0]!.content)) as { agent_id: string };
+        JSON.parse(String(toolMsgs[0]!.content));
         response.end(
           toolCalls({
             id: 'call_wait_1',
             name: 'wait_agent',
-            arguments: { targets: [parsed.agent_id] },
+            arguments: {},
           }),
         );
         return;
@@ -466,8 +466,16 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
       item => item.requestId === taskReq && item.type === 'tool' && item.callId === 'call_wait_1',
     );
     assert.ok(taskToolItem && taskToolItem.type === 'tool');
-    assert.match(taskToolItem.output, /errored/i);
-    assert.match(taskToolItem.output, /length_text/i);
+    assert.match(taskToolItem.output, /"timed_out":false/);
+    const childRec = ctx.use('task').listTasks(rootId)[0];
+    assert.equal(childRec?.status, 'errored');
+    assert.match(childRec?.error ?? '', /length_text/i);
+    const reportItem = taskSnap.items.find(
+      item => item.type === 'message' && item.source?.kind === 'backgroundTask',
+    );
+    assert.ok(reportItem && reportItem.type === 'message');
+    assert.match(reportItem.text, /Status: errored/i);
+    assert.match(reportItem.text, /length_text/i);
 
     // 5. Pulse exploration must not mark curiosity as answered when exploration turn is truncated.
     mode = 'text';

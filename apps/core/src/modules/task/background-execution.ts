@@ -5,29 +5,17 @@ import type {
   Submission,
 } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, type ModuleContext, ModuleError } from '../../runtime/module.js';
-import { renderSubagentReportMessage } from './helpers.js';
-import type {
-  SubagentRecord,
-  SubagentSubmissionRecord,
-  TasksLedger,
+import { buildFinalAnswerPayload } from './helpers.js';
+import {
+  deterministicUuidV5,
+  type SubagentRecord,
+  type SubagentSubmissionRecord,
+  type TasksLedger,
 } from './ledger.js';
 
 function isUnknownConversation(error: unknown): boolean {
   return error instanceof ModuleError && error.code === 'unknown_conversation';
 }
-
-export type PendingFinalization = {
-  readonly turnNumber: number;
-  readonly childConversationId: string;
-  readonly childRequestId: string;
-  readonly outcome?: SettledSubmissionRecord | undefined;
-  readonly errorMessage?: string | undefined;
-};
-
-export type ClearRedirectResult =
-  | { readonly kind: 'cleared'; readonly row: SubagentRecord }
-  | { readonly kind: 'indeterminate' }
-  | { readonly kind: 'keep_redirect' };
 
 export class IndeterminateSubmissionError extends Error {
   constructor(cause: unknown) {
@@ -69,14 +57,11 @@ export async function resolveStalePendingUnlocked(
     if (deps.isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
     const pending = ledger.getPendingSubmittingSubmission(current.id);
     const staleId =
-      current.redirectSubmissionId && current.redirectSubmissionId !== incomingSubmissionId
-        ? current.redirectSubmissionId
-        : pending && pending.kind !== 'initial' && pending.submissionId !== incomingSubmissionId
+      pending && pending.kind !== 'initial' && pending.submissionId !== incomingSubmissionId
           ? pending.submissionId
           : null;
     if (!staleId) return { ok: true, row: current };
 
-    const staleSub = ledger.getSubmission(current.id, staleId);
     let inPi: Submission | undefined;
     if (current.childConversationId) {
       try {
@@ -88,16 +73,9 @@ export async function resolveStalePendingUnlocked(
       }
     }
     if (deps.isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    // A redirect left on an `interrupted` agent is a durable recovery obligation
-    // (e.g. persisted before a restart); replay it via reconciliation, never supersede it.
-    if (!inPi && current.status === 'interrupted' && current.redirectSubmissionId === staleId) {
-      return { ok: false, error: 'Agent submission is still pending.' };
-    }
     if (inPi && current.childConversationId) {
       ledger.markSubmissionPiSubmitted(current.id, staleId);
-      const activated = ledger.activateSubmission(current.id, staleId, {
-        fromRunning: staleSub?.kind === 'interrupt',
-      });
+      const activated = ledger.activateSubmission(current.id, staleId);
       if (activated) {
         const st = await inPi.status(BACKGROUND_CONTEXT).catch(() => undefined);
         if (deps.isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
@@ -124,18 +102,18 @@ export async function resolveStalePendingUnlocked(
       }
       if (deps.isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
       const refreshed = ledger.get(current.id);
-      if (!refreshed) return { ok: false, error: `Agent \`${current.id}\` not found.` };
+      if (!refreshed) return { ok: false, error: `Agent \`${current.agentPath}\` not found.` };
       current = refreshed;
       continue;
     }
     if (current.childRequestId === staleId) {
       return { ok: false, error: 'Agent submission is still pending.' };
     }
-    ledger.settleRedirectSubmission(current.id, staleId, 'aborted', {
+    ledger.settleSubmission(current.id, staleId, 'aborted', {
       error: 'superseded_by_new_submission',
     });
     const refreshed = ledger.get(current.id);
-    if (!refreshed) return { ok: false, error: `Agent \`${current.id}\` not found.` };
+    if (!refreshed) return { ok: false, error: `Agent \`${current.agentPath}\` not found.` };
     current = refreshed;
   }
   return { ok: false, error: 'Agent submission is still pending.' };
@@ -147,7 +125,8 @@ export function createReconcileRetry(deps: {
   readonly run: () => Promise<{ readonly unresolved: boolean }>;
   readonly delays?: readonly number[] | undefined;
 }) {
-  const delays = deps.delays && deps.delays.length > 0 ? deps.delays : [250, 1_000, 3_000, 10_000, 30_000];
+  const delays =
+    deps.delays && deps.delays.length > 0 ? deps.delays : [250, 1_000, 3_000, 10_000, 30_000];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
   let running = false;
@@ -167,7 +146,8 @@ export function createReconcileRetry(deps: {
       if (deps.isStopped()) return;
       running = true;
       rescheduleRequested = false;
-      void deps.run()
+      void deps
+        .run()
         .then(result => {
           running = false;
           if (deps.isStopped()) return;
@@ -203,8 +183,8 @@ export function createReconcileRetry(deps: {
 }
 
 type AbortDrainDeps = {
-  readonly ctx: ModuleContext;
   readonly conversations: { submission(c: string, s: string): Promise<Submission | undefined> };
+  readonly hasActiveRun: (nativeId: Conversation['id']) => Promise<boolean>;
   readonly activeSubmissions: Map<string, Submission>;
   readonly activeWatchers: Set<string>;
   readonly isStopped: () => boolean;
@@ -218,40 +198,6 @@ type AbortDrainDeps = {
     submission: Submission,
   ) => void;
 };
-
-export async function clearUnsubmittedRedirectUnlocked(
-  deps: {
-    readonly conversations: { submission(c: string, s: string): Promise<Submission | undefined> };
-    readonly isStopped: () => boolean;
-    readonly scheduleReconcileRetry: () => void;
-  },
-  ledger: TasksLedger,
-  current: SubagentRecord,
-  reason: string,
-): Promise<ClearRedirectResult> {
-  const redirectId = current.redirectSubmissionId;
-  if (!redirectId) return { kind: 'cleared', row: current };
-  if (redirectId === current.childRequestId) return { kind: 'keep_redirect' };
-  let inPi: Submission | undefined;
-  if (current.childConversationId) {
-    try {
-      inPi = await deps.conversations.submission(current.childConversationId, redirectId);
-    } catch (error) {
-      // Only a confirmed-missing conversation proves the redirect was never admitted.
-      if (!isUnknownConversation(error)) {
-        if (!deps.isStopped()) deps.scheduleReconcileRetry();
-        return { kind: 'indeterminate' };
-      }
-    }
-  }
-  if (deps.isStopped()) return { kind: 'keep_redirect' };
-  if (inPi) return { kind: 'keep_redirect' };
-  ledger.settleRedirectSubmission(current.id, redirectId, 'aborted', { error: reason });
-  const updated = ledger.get(current.id);
-  return updated && updated.status !== 'shutdown'
-    ? { kind: 'cleared', row: updated }
-    : { kind: 'keep_redirect' };
-}
 
 export async function abortAndDrainActiveTurnUnlocked(
   deps: AbortDrainDeps,
@@ -269,6 +215,7 @@ export async function abortAndDrainActiveTurnUnlocked(
     }
   }
   if (deps.isStopped()) return;
+  let aborted = false;
   if (activeSub) {
     let state: Awaited<ReturnType<Submission['status']>>;
     try {
@@ -279,8 +226,13 @@ export async function abortAndDrainActiveTurnUnlocked(
     }
     if (deps.isStopped()) return;
     if (state.status !== 'done' && state.status !== 'unanswered') {
+      const signal = AbortSignal.any([
+        deps.stopSignal(),
+        AbortSignal.timeout(deps.interruptDrainTimeoutMs),
+      ]);
       try {
-        await handle.abort(BACKGROUND_CONTEXT);
+        await handle.abort(withAbortSignal(signal, BACKGROUND_CONTEXT));
+        aborted = true;
       } catch (error) {
         if (row.status === 'interrupted' && !isUnknownConversation(error)) {
           throw new IndeterminateSubmissionError(error);
@@ -288,15 +240,17 @@ export async function abortAndDrainActiveTurnUnlocked(
         throw error;
       }
       if (deps.isStopped()) return;
-      const signal = AbortSignal.any([
-        deps.stopSignal(),
-        AbortSignal.timeout(deps.interruptDrainTimeoutMs),
-      ]);
       try {
         await activeSub.wait(withAbortSignal(signal, BACKGROUND_CONTEXT));
       } catch (error) {
         if (!deps.isStopped() && !deps.stopSignal().aborted && !deps.activeWatchers.has(watchKey)) {
-          deps.watchSubmission(row.id, row.turnCount, row.childConversationId!, row.childRequestId, activeSub);
+          deps.watchSubmission(
+            row.id,
+            row.turnCount,
+            row.childConversationId!,
+            row.childRequestId,
+            activeSub,
+          );
         }
         if (row.status === 'interrupted' && !isUnknownConversation(error)) {
           throw new IndeterminateSubmissionError(error);
@@ -306,10 +260,15 @@ export async function abortAndDrainActiveTurnUnlocked(
     }
   }
 
-  if (deps.isStopped()) return;
-  if (row.childConversationId && deps.ctx.has('processes')) {
+  // Even when `row.childRequestId` is missing or already settled, Pi Durable may still have
+  // an active `LiveDoc.run` (e.g. from a subsequent run). Always abort it so drain succeeds.
+  if (!aborted && !deps.isStopped() && (await deps.hasActiveRun(handle.id))) {
+    const signal = AbortSignal.any([
+      deps.stopSignal(),
+      AbortSignal.timeout(deps.interruptDrainTimeoutMs),
+    ]);
     try {
-      await deps.ctx.use('processes').killForChild(row.childConversationId);
+      await handle.abort(withAbortSignal(signal, BACKGROUND_CONTEXT));
     } catch (error) {
       if (row.status === 'interrupted' && !isUnknownConversation(error)) {
         throw new IndeterminateSubmissionError(error);
@@ -323,18 +282,12 @@ export type FailTurnCleanupDeps = {
   readonly ctx: ModuleContext;
   readonly getLedger: () => TasksLedger | undefined;
   readonly isStopped: () => boolean;
-  readonly releaseLeaseFor: (
-    agentId: string,
-    childNativeId: Conversation['id'] | null,
-    row?: SubagentRecord,
-  ) => Promise<void>;
-  readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
   readonly abortPiSubmissionsForRecords: (
     childConversationId: string | null,
     records: readonly SubagentSubmissionRecord[],
   ) => Promise<void>;
-  readonly notifyStatusChange: (agentId: string) => void;
-  readonly deliverPendingOutbox: (agentId?: string) => Promise<void>;
+  readonly notifyMailbox: (treeId: string, recipientAgentId: string) => void;
+  readonly scheduleParentWake: (treeId: string) => void;
 };
 
 export async function failTurnWithCleanupHelper(
@@ -345,48 +298,52 @@ export async function failTurnWithCleanupHelper(
     turnNumber: number;
     childConversationId: string;
     childRequestId: string;
+    origins: string[];
     errorText: string;
-    discardLease?: boolean;
   },
 ): Promise<void> {
   const { agentId, current, turnNumber, childConversationId, childRequestId, errorText } = params;
   try {
     if (deps.ctx.has('processes')) await deps.ctx.use('processes').killForChild(childConversationId);
-    if (params.discardLease) {
-      await deps.releaseLeaseFor(agentId, current.childNativeId as Conversation['id'] | null, current);
-    } else {
-      await deps.resetToCheckpoint(current);
-    }
   } catch {
     deps.getLedger()?.setCleanupPending(agentId);
   }
   if (deps.isStopped()) return;
   const ledger = deps.getLedger();
   if (!ledger) return;
-  const aborted = ledger.abortQueuedSubmissions(agentId, {
-    reason: 'preceding_turn_failed',
-    excludeSubmissionId: childRequestId,
-  });
-  await deps.abortPiSubmissionsForRecords(childConversationId, aborted);
-  const rendered = renderSubagentReportMessage({
-    id: current.id,
-    status: 'errored',
-    role: current.role,
-    nickname: current.nickname,
+  await deps.abortPiSubmissionsForRecords(
+    childConversationId,
+    ledger.cancellationRecords(agentId, childRequestId, true),
+  );
+  const originRequestId = params.origins.at(-1) ?? current.parentRequestId;
+  const mailboxMessageId = deterministicUuidV5(`final-err:${current.id}:${turnNumber}`);
+  const mailboxBody = buildFinalAnswerPayload({ status: 'errored', error: errorText });
+  const provenanceJson = JSON.stringify({
+    taskId: current.id,
+    status: 'failed',
+    kind: 'subagent',
     description: current.description,
-    error: errorText,
+    senderPath: current.agentPath,
+    recipientPath: current.parentAgentPath,
+    messageKind: 'FINAL_ANSWER',
+    originRequestId,
+    originRequestIds: params.origins,
+    subagentTurnNumber: turnNumber,
   });
   if (
-    ledger.failTurnAndEnqueueReport({
+    ledger.failTurnAndEnqueueMailbox({
       agentId,
       submissionId: childRequestId,
       turnNumber,
       error: errorText,
-      renderedReport: rendered,
+      mailboxMessageId,
+      mailboxBody,
+      provenanceJson,
+      originRequestId,
     })
   ) {
-    deps.notifyStatusChange(agentId);
-    await deps.deliverPendingOutbox(agentId);
+    deps.notifyMailbox(current.treeId, current.treeId);
+    deps.scheduleParentWake(current.treeId);
   }
 }
 
@@ -394,12 +351,6 @@ export type ExecuteSubmissionDeps = {
   readonly ctx: ModuleContext;
   readonly getLedger: () => TasksLedger | undefined;
   readonly isStopped: () => boolean;
-  readonly stopSignal: () => AbortSignal;
-  readonly activeSubmissions: Map<string, Submission>;
-  readonly activeWatchers: Set<string>;
-  readonly interruptDrainTimeoutMs: number;
-  readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
-  readonly ensureLiveLeaseForResume: (row: SubagentRecord) => Promise<void>;
   readonly scheduleReconcileRetry: () => void;
   readonly watchSubmission: (
     agentId: string,
@@ -422,7 +373,6 @@ export type ExecuteSubmissionDeps = {
     childConversationId: string;
     childRequestId: string;
     errorText: string;
-    discardLease?: boolean;
   }) => Promise<void>;
 };
 
@@ -436,10 +386,13 @@ export async function executeRecordedSubmissionUnlocked(
   const conversations = () => ctx.use('conversations');
   const ledger = getLedger();
   if (!ledger || isStopped()) {
-    return { ok: false, error: isStopped() ? 'Subagent manager is stopped.' : 'Subagent ledger is not open.' };
+    return {
+      ok: false,
+      error: isStopped() ? 'Subagent manager is stopped.' : 'Subagent ledger is not open.',
+    };
   }
   if (!row.childConversationId) {
-    return { ok: false, error: `Agent \`${row.id}\` conversation is not initialized.` };
+    return { ok: false, error: `Agent \`${row.agentPath}\` conversation is not initialized.` };
   }
 
   let accepted = false;
@@ -456,36 +409,9 @@ export async function executeRecordedSubmissionUnlocked(
     }
     if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
     accepted = Boolean(submission);
-    // A pending redirect with the old child request still selected is a durable abort obligation.
-    if (sub.kind === 'interrupt' && row.childRequestId !== sub.submissionId && !submission) {
-      await abortAndDrainActiveTurnUnlocked(
-        {
-          ctx,
-          conversations: conversations(),
-          activeSubmissions: deps.activeSubmissions,
-          activeWatchers: deps.activeWatchers,
-          isStopped,
-          stopSignal: deps.stopSignal,
-          interruptDrainTimeoutMs: deps.interruptDrainTimeoutMs,
-          watchSubmission,
-        },
-        row,
-        handle,
-      );
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-      ledger.markInterrupted(row.id);
-      await deps.resetToCheckpoint(row);
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    } else if (!submission && (row.status === 'errored' || row.status === 'interrupted')) {
-      await deps.resetToCheckpoint(row);
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    }
-    if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    const reserved = ledger.promoteSubmission(row.id, sub.submissionId);
+    ledger.promoteSubmission(row.id, sub.submissionId);
     if (!submission) {
       launchAttempted = true;
-      await deps.ensureLiveLeaseForResume(reserved);
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
       await conversations().appendChildRequest(row.childConversationId, {
         requestId: sub.submissionId,
         message: sub.message,
@@ -501,10 +427,12 @@ export async function executeRecordedSubmissionUnlocked(
     const postLedger = getLedger();
     if (!postLedger || isStopped()) return { ok: true, submissionId: sub.submissionId };
     postLedger.markSubmissionPiSubmitted(row.id, sub.submissionId);
-    const updated = postLedger.activateSubmission(row.id, sub.submissionId, {
-      fromRunning: sub.kind === 'interrupt',
-    });
-    if (!updated) return { ok: false, error: `Agent \`${row.id}\` could not activate submission.` };
+    const pendingBatch = postLedger.getMailboxBatchBySubmission(sub.submissionId);
+    if (pendingBatch) postLedger.acknowledgeMailboxBatch(pendingBatch.batchId);
+    const updated = postLedger.activateSubmission(row.id, sub.submissionId);
+    if (!updated) {
+      return { ok: false, error: `Agent \`${row.agentPath}\` could not activate submission.` };
+    }
 
     const statusRecord = await submission.status(BACKGROUND_CONTEXT);
     if (isStopped()) return { ok: true, submissionId: sub.submissionId };
@@ -541,16 +469,25 @@ export async function executeRecordedSubmissionUnlocked(
         }
         if (isStopped()) return { ok: false, error: msg };
         if (lookupIndeterminate) {
-          // Admission uncertain: keep pending for reconciliation rather than cleaning up a possibly running turn.
           scheduleReconcileRetry();
           return { ok: false, error: msg };
         }
         if (existing) {
           ledger.markSubmissionPiSubmitted(row.id, sub.submissionId);
-          ledger.activateSubmission(row.id, sub.submissionId, { fromRunning: sub.kind === 'interrupt' });
-          watchSubmission(row.id, current.turnCount, row.childConversationId, sub.submissionId, existing);
+          const pendingBatch = ledger.getMailboxBatchBySubmission(sub.submissionId);
+          if (pendingBatch) ledger.acknowledgeMailboxBatch(pendingBatch.batchId);
+          ledger.activateSubmission(row.id, sub.submissionId);
+          watchSubmission(
+            row.id,
+            current.turnCount,
+            row.childConversationId,
+            sub.submissionId,
+            existing,
+          );
           return { ok: true, submissionId: sub.submissionId };
         }
+        const failedBatch = ledger.getMailboxBatchBySubmission(sub.submissionId);
+        if (failedBatch) ledger.deletePendingMailboxBatch(failedBatch.batchId);
         await deps.failTurnWithCleanupUnlocked({
           agentId: row.id,
           current,
@@ -560,7 +497,6 @@ export async function executeRecordedSubmissionUnlocked(
           errorText: msg,
         });
       } else if (!launchAttempted && !accepted && current && indeterminate) {
-        // Pre-launch lookup or drain was indeterminate: keep the recorded submission/redirect for reconciliation.
         scheduleReconcileRetry();
       } else if (!launchAttempted && !accepted && current && previouslyReserved) {
         await deps.failTurnWithCleanupUnlocked({
@@ -574,7 +510,7 @@ export async function executeRecordedSubmissionUnlocked(
       } else if (!launchAttempted && !accepted && current) {
         const stillActiveTurn = current.status === 'running' || current.status === 'pending_init';
         if (!stillActiveTurn || isUnknownConversation(error)) {
-          ledger.settleRedirectSubmission(row.id, sub.submissionId, 'failed', { error: msg });
+          ledger.settleSubmission(row.id, sub.submissionId, 'failed', { error: msg });
           if (stillActiveTurn) {
             await deps.failTurnWithCleanupUnlocked({
               agentId: row.id,
@@ -587,7 +523,13 @@ export async function executeRecordedSubmissionUnlocked(
           }
         }
       } else if (accepted && submission && current && current.childRequestId === sub.submissionId) {
-        watchSubmission(row.id, current.turnCount, row.childConversationId, sub.submissionId, submission);
+        watchSubmission(
+          row.id,
+          current.turnCount,
+          row.childConversationId,
+          sub.submissionId,
+          submission,
+        );
       }
     }
     return { ok: false, error: msg };

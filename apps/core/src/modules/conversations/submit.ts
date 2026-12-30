@@ -34,6 +34,7 @@ const RoutineTriggerSubmissionSchema = z.strictObject({
   message: z.string().trim().min(1).max(ROUTINE_TRIGGER_MAX_MESSAGE_CHARS),
   mode: QueueModeSchema.optional(),
 });
+const InternalReportSubmissionSchema = RoutineTriggerSubmissionSchema;
 import type { InternalReportMeta, LegacyReportLookup, RoutineMeta, WorkingActivity } from './types.js';
 
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
@@ -48,11 +49,18 @@ function sameReportMeta(
 ): boolean {
   if (left === undefined && right === undefined) return true;
   if (!left || !right) return false;
+  const leftContrib = left.contributors ?? [];
+  const rightContrib = right.contributors ?? [];
   return (
     left.taskId === right.taskId &&
     left.status === right.status &&
     left.kind === right.kind &&
-    left.description === right.description
+    left.description === right.description &&
+    leftContrib.length === rightContrib.length &&
+    leftContrib.every(
+      (item, index) =>
+        item.taskId === rightContrib[index]?.taskId && item.status === rightContrib[index]?.status,
+    )
   );
 }
 
@@ -314,6 +322,7 @@ export async function submitConversationMessage(
   }
 
   if (!(await isRequestSubmitted(conversation, input.requestId))) {
+    await drainBeforeOwnerInput(ctx, entry, conversation);
     for (const listener of workingListeners) {
       listener(input.conversationId, true, {
         origin: entry.origin ?? 'owner',
@@ -356,7 +365,7 @@ export async function admitInternalReportMessage(
   },
 ): Promise<Admission> {
   const { ctx, requireReady, find, ledger, waitForRecovery, changed, workingListeners } = deps;
-  const parsed = SubmissionSchema.parse({
+  const parsed = InternalReportSubmissionSchema.parse({
     schemaVersion: 1,
     conversationId: input.conversationId,
     requestId: input.requestId,
@@ -444,6 +453,7 @@ export async function admitInternalReportMessage(
             status: report.status,
             kind: report.kind,
             description: report.description,
+            ...(report.contributors?.length ? { contributors: report.contributors } : {}),
           },
         },
       });
@@ -689,4 +699,10 @@ export async function appendChildRequestAdmission(
     }
     LedgerSchema.parse(doc);
   }, context);
+}
+
+export async function drainBeforeOwnerInput(ctx: ModuleContext, entry: Entry, conversation: Conversation) {
+  if (!entry.parent && ctx.has('task')) {
+    await ctx.use('task').drainRootMailboxBeforeTurn(entry.conversationId, conversation);
+  }
 }

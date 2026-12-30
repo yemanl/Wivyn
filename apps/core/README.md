@@ -17,7 +17,7 @@ dispatch. Keep stdout for the wire.
 
 ## Find the mechanism
 
-- [Turn lifecycle](../../docs/architecture/conversations.md) and [subagent workspaces](src/modules/task/workspace.ts)
+- [Turn lifecycle](../../docs/architecture/conversations.md) and [subagents](src/modules/task/index.ts)
 - [Mind coordination](../../docs/architecture/mind.md) and [storage](../../docs/architecture/storage.md)
 - [Capabilities and extension boundaries](../../docs/architecture/extensions.md)
 

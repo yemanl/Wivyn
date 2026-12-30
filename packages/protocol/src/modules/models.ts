@@ -96,15 +96,14 @@ export type CompactionPreference = z.infer<typeof CompactionPreferenceSchema>;
 
 /**
  * The model each slot uses, for a Module that calls a model of its own (`title` names conversations,
- * `subagent*` selects role defaults for spawned subagents). A slot left out, or naming a model that is
- * no longer there, falls back to the default or parent model. Only slots with a caller are listed.
+ * `mind` runs mind operations, `subagentDefault` selects the optional default model for spawned subagents).
+ * A slot left out, or naming a model that is no longer there, falls back to the default or parent model.
+ * Only slots with a caller are listed.
  */
 export const ModelSlotsSchema = z.strictObject({
   title: z.string().trim().min(1).max(200).optional(),
   mind: z.string().trim().min(1).max(200).optional(),
   subagentDefault: z.string().trim().min(1).max(200).optional(),
-  subagentExplorer: z.string().trim().min(1).max(200).optional(),
-  subagentWorker: z.string().trim().min(1).max(200).optional(),
 });
 export type ModelSlots = z.infer<typeof ModelSlotsSchema>;
 export type ModelSlot = keyof ModelSlots;

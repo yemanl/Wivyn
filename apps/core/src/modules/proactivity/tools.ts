@@ -246,7 +246,6 @@ export function proactivityTools(
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const generateBriefingTool: ModuleTool = {
@@ -290,7 +289,6 @@ export function proactivityTools(
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const ledgerTool: ModuleTool = {

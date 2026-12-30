@@ -89,7 +89,7 @@ function formatSymbols(items: readonly (LspDocumentSymbol | LspSymbolInformation
 
 /**
  * Read-only code intelligence tool backed by lazily-started language servers (TypeScript/JavaScript and Swift).
- * Purely observational (`effect: 'none'`), so Plan Mode and `explore` subagents can use it too.
+ * Purely observational (`effect: 'none'`).
  */
 export function createLspTool(manager: LspManager): ModuleTool {
   return {

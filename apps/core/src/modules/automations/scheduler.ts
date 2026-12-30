@@ -100,7 +100,6 @@ export function createDueScheduler(deps: SchedulerDeps) {
               startedAtMs: checkNowMs,
               finishedAtMs: checkNowMs,
               triggerKind: 'schedule',
-              mode: latest.mode,
             });
           });
           return skipped ? { kind: 'skipped', run: skipped } : { kind: 'none', changed: false };
@@ -160,7 +159,6 @@ export function createDueScheduler(deps: SchedulerDeps) {
               startedAtMs: commitNowMs,
               finishedAtMs: commitNowMs,
               triggerKind: 'schedule',
-              mode: latest.mode,
             });
             return { kind: 'skipped', run: skipped };
           }
@@ -181,7 +179,6 @@ export function createDueScheduler(deps: SchedulerDeps) {
               startedAtMs: commitNowMs,
               finishedAtMs: commitNowMs,
               triggerKind: 'schedule',
-              mode: latest.mode,
             });
             return { kind: 'skipped', run: skipped };
           }

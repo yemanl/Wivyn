@@ -136,7 +136,6 @@ test('renderWorkingStateReminder preserves ADR-0038 priority order, 1,200-token 
     renderWorkingStateReminder({
       compactionEntryId: 10,
       todos: [],
-      activePlan: null,
       tasks: [],
       processes: [],
       recentFiles: [],
@@ -151,7 +150,6 @@ test('renderWorkingStateReminder preserves ADR-0038 priority order, 1,200-token 
       { content: 'Finish migration', status: 'in_progress' },
       { content: 'Run tests', status: 'pending' },
     ],
-    activePlan: '1. Update schema\n2. Verify build',
     tasks: [{ id: 'task-1', status: 'running', kind: 'explore', description: 'Inspect auth module' }],
     processes: [{ id: 'p-12345678', command: 'npm run dev', cwd: '/tmp/app' }],
     recentFiles: ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts'],
@@ -162,7 +160,6 @@ test('renderWorkingStateReminder preserves ADR-0038 priority order, 1,200-token 
   assert.ok(rendered.includes('(not an owner message)'));
   assert.ok(rendered.includes('- [>] Finish migration'));
   assert.ok(rendered.includes('- [ ] Run tests'));
-  assert.ok(rendered.includes('1. Update schema'));
   assert.ok(rendered.includes('task-1 [running] (explore)'));
   assert.ok(rendered.includes('p-12345678: npm run dev'));
   assert.ok(rendered.includes('- e.ts'));
@@ -171,7 +168,6 @@ test('renderWorkingStateReminder preserves ADR-0038 priority order, 1,200-token 
 
   const positions = [
     rendered.indexOf('### Todos'),
-    rendered.indexOf('### Active Plan'),
     rendered.indexOf('### Background Tasks'),
     rendered.indexOf('### Running Processes'),
     rendered.indexOf('### Recent Files'),
@@ -186,7 +182,6 @@ test('renderWorkingStateReminder preserves ADR-0038 priority order, 1,200-token 
   const huge = renderWorkingStateReminder({
     compactionEntryId: 99,
     todos: Array.from({ length: 15 }, (_, i) => ({ content: `Todo item #${i} details`, status: 'pending' })),
-    activePlan: 'Plan line detail. '.repeat(800),
     tasks: Array.from({ length: 30 }, (_, i) => ({
       id: `task-${i}`,
       status: 'running',
@@ -358,11 +353,10 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
     }
 
     const userTexts = body.messages.filter(m => m.role === 'user').map(m => bodyMessageText(m.content));
-    const toolCount = body.messages.filter(m => m.role === 'tool').length;
 
     // Background child subagent: wait until released so it stays running during parent compaction,
     // and check that child's own compaction never leaks parent state.
-    if (userTexts.some(t => t.trim() === 'M9_BG_CHILD_TASK')) {
+    if (userTexts.some(t => t.includes('Message Type: NEW_TASK') && t.includes('M9_BG_CHILD_TASK'))) {
       await childBlocked;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(streamed('Child finished cleanly.'));
@@ -371,26 +365,8 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
 
     capturedBodies.push(body);
 
-    if (userTexts.some(t => t.includes('M9_PLAN_TURN')) && toolCount === 0) {
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.end(
-        toolCalls({
-          id: 'm9-plan-ready',
-          name: 'plan_ready',
-          arguments: {
-            plan: 'M9_ACTIVE_PLAN_TEXT: refactor context policy and verify compaction.',
-            steps: ['Step 1: Read alpha.txt', 'Step 2: Verify compaction'],
-          },
-        }),
-      );
-      return;
-    }
-
     if (userTexts.some(t => t.includes('M9_WORK_TURN'))) {
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      if (toolCount === 1) {
-        // After plan_ready was earlier; wait — toolCount counts all tool results in messages
-      }
       const alreadyCalled = (name: string) =>
         body.messages.some(m => m.role === 'assistant' && JSON.stringify(m).includes(`"${name}"`));
       if (!alreadyCalled('todo_write')) {
@@ -421,7 +397,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
               id: 'm9-bg',
               name: 'spawn_agent',
               arguments: {
-                agent_type: 'explorer',
+                task_name: 'm9_bg_child',
                 message: 'M9_BG_CHILD_TASK',
               },
             },
@@ -459,20 +435,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: projectDir });
 
-    // 1. Create an active plan via plan mode, then turn planning off to begin executing it.
-    await core.plan.set({ conversationId, on: true });
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId,
-        requestId: randomUUID(),
-        message: 'M9_PLAN_TURN',
-      }),
-    );
-    await settled(core, conversationId);
-    await core.plan.set({ conversationId, on: false });
-
-    // 2. Run working turn: updates todos, reads alpha.txt, writes gamma.txt, starts background process & background task.
+    // 1. Run working turn: updates todos, reads alpha.txt, writes gamma.txt, starts background process & background task.
     await core.conversations.submit(
       SubmissionSchema.parse({
         schemaVersion: 1,
@@ -549,8 +512,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
       wsText1.startsWith(`${INTERNAL_CONTEXT_LABEL}\n<working-state compaction-id="${compactionId1}">`),
     );
     assert.ok(wsText1.includes('Step 2: Keep working state across compaction'), 'todos restored');
-    assert.ok(wsText1.includes('M9_ACTIVE_PLAN_TEXT'), 'active plan restored');
-    assert.ok(wsText1.includes(bgTask.id), 'running background task restored');
+    assert.ok(wsText1.includes(bgTask.agentPath), 'running background task restored');
     assert.ok(wsText1.includes('m9_proc_alive'), 'running background process restored');
     assert.ok(wsText1.includes('gamma.txt') && wsText1.includes('alpha.txt'), 'recent file paths restored');
 

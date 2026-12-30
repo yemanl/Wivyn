@@ -329,7 +329,6 @@ extension Session {
         isCurrent(activeCore, token)
       {
         var updated = Conversation(
-          plan: conversation.plan,
           composer: composer,
           skills: conversation.skills,
           loaded: true

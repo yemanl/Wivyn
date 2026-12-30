@@ -99,7 +99,8 @@ extension Notice.Kind {
     case .completed: "这一轮做完了。"
     case .failed: "这一轮出错停下了。"
     case .waitingAsk: "Wivyn 在等你回答。"
-    case .planReady: "计划写好了，等你确认。"
+    case .briefing: "有一份新的简报。"
+    case .proactive: "Wivyn 有一条新动态。"
     }
   }
 }

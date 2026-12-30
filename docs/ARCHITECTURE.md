@@ -36,8 +36,8 @@ SwiftUI and AppKit
   indexes before changing [storage or recovery](architecture/storage.md).
 - Core installs a [fixed table](../apps/core/src/modules/index.ts) in order. Modules communicate through
   typed APIs in the runtime context. Keep module implementations out of the runtime.
-- The agent can act with the owner's privileges. A read-only planning or exploration mode limits tools
-  for that task. There is no general permission broker.
+- The agent can act with the owner's privileges. Mind exploration runs in a read-only mode, and
+  subagents obey ordinary child tool boundaries. There is no general permission broker.
 - [Skills and tool configuration](architecture/extensions.md) extend the built-in modules.
   Core has no plugin manager.
 

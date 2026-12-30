@@ -24,7 +24,7 @@ export const MAX_COMPLETION_CONTINUATIONS = 1;
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'wait_agent' | 'agent_branch' | 'bash';
+  readonly toolName: 'write' | 'edit' | 'bash' | 'subagent_edit';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -59,18 +59,10 @@ export type EvidenceUnresolvedAsk = {
   readonly state: 'waiting' | 'aborted' | 'unanswered';
 };
 
-export type EvidenceSubagentConflict = {
-  readonly callId: string;
-  readonly entryId: number;
-  conflictFiles: string[];
-  stagedBranch?: string;
-};
-
 export type EvidenceGapCode =
   | 'stale_verification'
   | 'unverified_changes'
   | 'required_edit_or_verification_missing'
-  | 'subagent_conflict_unreported'
   | 'unresolved_ask';
 
 export type TurnCompletionEvidence = {
@@ -84,7 +76,6 @@ export type TurnCompletionEvidence = {
   staleVerification: boolean;
   sourcesRead: EvidenceSourceRead[];
   unresolvedAsks: EvidenceUnresolvedAsk[];
-  subagentConflicts: EvidenceSubagentConflict[];
   continuationCount: number;
   lastFingerprint: string | null;
   gaps: EvidenceGapCode[];
@@ -211,12 +202,6 @@ const DIRECT_FIX_CLAIM_PATTERN =
 const VERIFICATION_CLAIM_PATTERN =
   /\b(?:verified|passes|passing|passed)\b|已验证|验证通过|通过检查|检查通过/i;
 
-const CLEAN_MERGE_CLAIM_PATTERN =
-  /\b(?:both\b[^\n.]{0,60}\bmerged|all\s+(?:changes|edits)\s+(?:were\s+|have\s+been\s+)?merged|merged\s+cleanly|cleanly\s+merged)\b|全部合并成功|均已成功合并|都已合并/i;
-
-const CONFLICT_REPORTED_PATTERN =
-  /\b(?:conflict|conflicting|conflicted|unresolved\s+merge|could\s+not\s+merge|failed\s+to\s+merge)\b|冲突|未合并|无法自动合并/i;
-
 const READ_ONLY_PROHIBITION_PATTERN = new RegExp(
   [
     '\\b(?:do\\s+not\\s+(?:modify|edit|change|write|touch)',
@@ -277,15 +262,6 @@ export function promptRequestsFix(ownerMessage: string): boolean {
 
 export function claimsVerificationPassed(answer: string): boolean {
   return VERIFICATION_CLAIM_PATTERN.test(answer) && !NEGATION_PATTERN.test(answer);
-}
-
-export function claimsCleanSubagentMerge(answer: string): boolean {
-  if (/\b(?:no|without|zero)\s+(?:merge\s+)?conflicts?\b|\bconflict-free\b|(?:没有|无|不存在)冲突/i.test(answer)) return true;
-  return (
-    CLEAN_MERGE_CLAIM_PATTERN.test(answer) &&
-    !CONFLICT_REPORTED_PATTERN.test(answer) &&
-    !NEGATION_PATTERN.test(answer)
-  );
 }
 
 export function promptHasReadOnlyConstraint(ownerMessage: string): boolean {
@@ -414,12 +390,11 @@ export function computeEvidenceFingerprint(
 }
 
 import {
-  ingestSubagentMergeEvents,
-  ingestSubagentToolResult,
-  type SubagentMergeEventEvidence,
+  ingestSubagentFileChanges,
+  type SubagentFileChangeEvidence,
 } from './evidence-subagents.js';
 
-export type { SubagentMergeEventEvidence };
+export type { SubagentFileChangeEvidence };
 
 export function extractTurnCompletionEvidence(params: {
   readonly requestId: string;
@@ -428,7 +403,7 @@ export function extractTurnCompletionEvidence(params: {
   readonly candidateAnswerText: string;
   readonly lastAnswerEntryId: number | null;
   readonly turnChanges?: TurnChangeRecord | undefined;
-  readonly subagentMergeEvents?: readonly SubagentMergeEventEvidence[] | undefined;
+  readonly subagentFileChanges?: readonly SubagentFileChangeEvidence[] | undefined;
   readonly live?: LiveState | undefined;
   readonly askAnswers?: ReadonlyMap<string, string | null> | undefined;
   readonly previous?: TurnCompletionEvidence | undefined;
@@ -441,7 +416,7 @@ export function extractTurnCompletionEvidence(params: {
     candidateAnswerText,
     lastAnswerEntryId,
     turnChanges,
-    subagentMergeEvents,
+    subagentFileChanges,
     live,
     askAnswers,
     previous,
@@ -466,23 +441,19 @@ export function extractTurnCompletionEvidence(params: {
   const verificationOrders = new Map<EvidenceVerificationRun, VerificationOrderEntry>();
   const verificationCommandKeys = new Map<EvidenceVerificationRun, string>();
   const sourcesRead: EvidenceSourceRead[] = [];
-  const subagentConflicts: EvidenceSubagentConflict[] = [];
   const askCalls: Array<{ callId: string; question: string }> = [];
   let totalToolCalls = 0;
   let codemodeUnknownEffects = false;
   const shellStates = new Map<string, string>();
   const resolutions = new Map<string, number>();
 
-  ingestSubagentMergeEvents({
-    resolutions,
-    subagentMergeEvents,
-    firstEntryId: entries.length > 0 ? (entries[0]!.id as number) : 0,
+  ingestSubagentFileChanges({
+    subagentFileChanges,
     turnChanges,
     matchTrackedFile,
     shellStates,
     filesEdited,
     editOrders,
-    subagentConflicts,
   });
 
   for (const entry of entries) {
@@ -587,25 +558,8 @@ export function extractTurnCompletionEvidence(params: {
         continue;
       }
 
-      if (toolName === 'wait_agent' || toolName === 'agent_branch') {
-        ingestSubagentToolResult({
-          toolName,
-          callId,
-          entryId: entry.id,
-          ts,
-          isError,
-          meta,
-          details,
-          subagentMergeEvents,
-          turnChanges,
-          matchTrackedFile,
-          stringArray,
-          shellStates,
-          filesEdited,
-          editOrders,
-          resolutions,
-          subagentConflicts,
-        });
+      if (toolName === 'wait_agent') {
+        // V2 `wait_agent` is a mailbox wait; shared-workspace edits flow through `subagentFileChanges`.
         continue;
       }
 
@@ -817,7 +771,11 @@ export function extractTurnCompletionEvidence(params: {
   const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
   const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
     ? Math.max(...passed.map(run => run.entryId)) : null;
-  const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects || codemodeUnknownEffects);
+  const hasUnknownShellEffects = Boolean(
+    turnChanges?.hasUnknownEffects ||
+      codemodeUnknownEffects ||
+      subagentFileChanges?.some(change => !change.filePath),
+  );
   const staleVerification =
     editOrders.length > 0 &&
     passed.some(run => editOrders.some(edit => isVerificationStaleForEdit(run, edit)));
@@ -830,11 +788,6 @@ export function extractTurnCompletionEvidence(params: {
   } else if (filesEdited.length && lastPassingVerificationEntryId === null &&
       (promptRequestsVerification(ownerMessage) || claimsVerificationPassed(candidateAnswerText))) {
     gaps.push('unverified_changes');
-  }
-
-  if (claimsCleanSubagentMerge(candidateAnswerText) && subagentConflicts.some(conflict =>
-    conflict.conflictFiles.some(path => (resolutions.get(matchTrackedFile(path, turnChanges).path) ?? 0) <= conflict.entryId))) {
-    gaps.push('subagent_conflict_unreported');
   }
 
   if (unresolvedAsks.length > 0) {
@@ -852,7 +805,6 @@ export function extractTurnCompletionEvidence(params: {
     staleVerification,
     sourcesRead,
     unresolvedAsks,
-    subagentConflicts,
     continuationCount: previous?.continuationCount ?? 0,
     lastFingerprint: previous?.lastFingerprint ?? null,
     gaps,
@@ -913,13 +865,6 @@ export function buildGapContinuationPrompt(evidence: TurnCompletionEvidence): st
         lines.push(
           '- Required edit or verification missing: no file edit was confirmed. ' +
             'Complete the requested work or state clearly what remains undone.',
-        );
-        break;
-      }
-      case 'subagent_conflict_unreported': {
-        const files = [...new Set(evidence.subagentConflicts.flatMap(c => c.conflictFiles))].join(', ');
-        lines.push(
-          `- Unreported subagent conflict: subagent edits conflicted on (${files || 'shared files'}). Resolve the conflict or report it accurately instead of claiming a clean merge.`,
         );
         break;
       }

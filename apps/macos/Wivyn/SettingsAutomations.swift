@@ -28,7 +28,7 @@ struct AutomationsSettings: View {
   var body: some View {
     SettingsPage(
       title: "常驻托付",
-      note: "把长期准则和定期巡检交给她在后台安静照看，按需采用零 Token 脚本、后台代理或 LayerFS 预演。"
+      note: "把长期准则和定期巡检交给她在后台安静照看，按需采用零 Token 脚本或后台代理。"
     ) {
       HStack(spacing: 8) {
         Button { Task { await reloadAll() } } label: {
@@ -140,7 +140,7 @@ struct AutomationsSettings: View {
             .foregroundStyle(Palette.ink3)
           EmptyNote(
             title: "还没有定时托付",
-            note: "可以安排零 Token 本地脚本检查、后台代理巡检，或在独立 LayerFS 沙盒中自动预演改动。"
+            note: "可以安排零 Token 本地脚本检查或后台代理巡检。"
           ) {
             Button("新建托付") {
               editingAutomation = AutomationDraft(cwd: session.activeProjectCwd ?? "")
@@ -238,31 +238,6 @@ struct AutomationsSettings: View {
       HStack(spacing: 6) {
         Tag(text: pill.label, tone: pill.tone, ground: pill.ground)
         Text(name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1)
-        if let branch = run.stagedBranch, !branch.isEmpty {
-          Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(branch, forType: .string)
-            noticeIsError = false
-            notice = "已复制预演分支名：\(branch)"
-          } label: {
-            HStack(spacing: 3) {
-              WivynIcon(.gitBranch, size: 12, color: Palette.wisteriaInk, background: Palette.wisteriaSoft)
-              Text(branch).font(Typeface.mono(Metrics.meta)).lineLimit(1)
-            }
-            .foregroundStyle(Palette.wisteriaInk)
-            .padding(.horizontal, 6).frame(height: 17)
-            .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 5))
-          }
-          .buttonStyle(Squish(small: true))
-          .help("点击复制分支名")
-
-          Button("审阅") {
-            session.draft = "请帮我审阅常驻托付预演分支 `\(branch)` 的改动，告诉我改了什么以及是否建议合并。"
-            session.place = .conversation
-            session.composerFocusNonce += 1
-          }
-          .buttonStyle(QuietButton())
-        }
         Spacer(minLength: 6)
         Text("\(formatDuration(startedAt: run.startedAt, finishedAt: run.finishedAt)) · \(formatShortTime(run.startedAt))")
           .font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
@@ -413,7 +388,6 @@ struct AutomationsSettings: View {
     switch mode {
     case .scriptOnly: ("零Token脚本", Palette.moss, Palette.well)
     case .agent: ("后台代理", Palette.wisteriaInk, Palette.wisteriaSoft)
-    case .codeDryRun: ("LayerFS预演", Palette.fog, Palette.well)
     }
   }
 

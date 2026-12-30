@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { defineEntry, type EntryId, type EntryRecord, type LiveState } from '@earendil-works/pi-durable';
 import { z } from 'zod';
 import {
-  AgentRoleSchema,
   AttachmentPathSchema,
   ConversationMetadataSchema,
   FILE_ATTACHMENT_LIMITS,
@@ -33,12 +32,20 @@ export const FEEDBACK_ENTRY_KIND = 'wivyn.feedback' as const;
 
 export const FeedbackEntry = defineEntry<FeedbackEntryData>(FEEDBACK_ENTRY_KIND);
 
-export const InternalReportMetaSchema = z.strictObject({
+export const InternalReportContributorSchema = z.strictObject({
   taskId: z.string().min(1).max(128),
   status: z.enum(['finished', 'failed']),
-  kind: AgentRoleSchema,
-  description: z.string().trim().min(1).max(SUBAGENT_LIMITS.description),
 });
+
+export const InternalReportMetaSchema = z
+  .strictObject({
+    taskId: z.string().min(1).max(128),
+    status: z.enum(['finished', 'failed']),
+    kind: z.string().trim().min(1).max(64),
+    description: z.string().trim().min(1).max(SUBAGENT_LIMITS.description),
+    contributors: z.array(InternalReportContributorSchema).max(64).optional(),
+  })
+  .transform(({ contributors, ...rest }): InternalReportMeta => (contributors ? { ...rest, contributors } : rest));
 
 export const RoutineMetaSchema = z.strictObject({
   automationId: z.string().min(1).max(128),

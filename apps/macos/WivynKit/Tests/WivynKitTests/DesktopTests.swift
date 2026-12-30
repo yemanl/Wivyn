@@ -13,7 +13,7 @@ private func notice(_ kind: Notice.Kind, _ id: String = "e1", conversation: Stri
   do { let admitted = gate.admit(notice(.waitingAsk), enabled: true, viewing: nil); #expect(!admitted, "a replay after a core restart does not notify again") }
   do { let admitted = gate.admit(notice(.failed, "e2"), enabled: true, viewing: "c1"); #expect(!admitted, "the owner is looking at it") }
   do { let admitted = gate.admit(notice(.failed, "e2"), enabled: true, viewing: nil); #expect(!admitted, "decided once, even when declined") }
-  do { let admitted = gate.admit(notice(.planReady, "e3"), enabled: true, viewing: "c2"); #expect(admitted) }
+  do { let admitted = gate.admit(notice(.waitingAsk, "e3"), enabled: true, viewing: "c2"); #expect(admitted) }
   do { let admitted = gate.admit(notice(.failed, "e4"), enabled: false, viewing: nil); #expect(!admitted) }
 }
 

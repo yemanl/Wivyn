@@ -1,148 +1,178 @@
-import { isFinalAgentStatus, SUBAGENT_LIMITS, type AgentStatus } from '@wivyn/protocol';
-import {
-  type SubagentRecord,
-  type TasksLedger,
-  toAgentStatus,
-  withoutConsumedStagedBranch,
-} from './ledger.js';
+import type { Conversation } from '@earendil-works/pi-durable';
+import { SUBAGENT_LIMITS } from '@wivyn/protocol';
+import type { TasksLedger } from './ledger.js';
 
-export type WaitAgentsOutcome =
-  | {
-      aborted: false;
-      status: Record<string, AgentStatus>;
-      timedOut: boolean;
-      records: SubagentRecord[];
-    }
-  | { aborted: true };
-
-/** Normalize and clamp `timeout_ms` according to the documented wait_agent contract. */
-export function normalizeWaitTimeoutMs(
-  timeoutMs: number | undefined,
-  minWaitTimeoutMs: number = SUBAGENT_LIMITS.minWaitTimeoutMs,
-): number {
-  const raw = timeoutMs ?? SUBAGENT_LIMITS.defaultWaitTimeoutMs;
-  return Math.min(Math.max(raw, minWaitTimeoutMs), SUBAGENT_LIMITS.maxWaitTimeoutMs);
-}
+export type WaitMailboxOutcome =
+  | { readonly ok: true; readonly timedOut: boolean; readonly message: string }
+  | { readonly ok: false; readonly aborted?: boolean; readonly error: string };
 
 /**
- * Collect final agent statuses into a plain record using `Object.defineProperty` so special keys
- * like `"__proto__"` are always stored as own enumerable data properties rather than mutating the prototype.
+ * Validates and normalizes `timeout_ms` per Codex V2 spec:
+ * - Default: `30_000 ms`
+ * - `> 3_600_000 ms`: error
+ * - `< minWaitTimeoutMs` (default `10_000 ms`): clamp up and note in result message.
  */
-export function collectFinalStatuses(
-  ledger: TasksLedger | undefined,
-  ownerConversationId: string,
-  targets: readonly string[],
-): {
-  status: Record<string, AgentStatus>;
-  records: SubagentRecord[];
-  count: number;
-} {
-  const entries = new Map<string, AgentStatus>();
-  const records: SubagentRecord[] = [];
-  for (const id of targets) {
-    if (entries.has(id)) continue;
-    const row = ledger?.get(id);
-    if (!row || row.ownerConversationId !== ownerConversationId) {
-      entries.set(id, { status: 'not_found' });
-      continue;
-    }
-    const visible = withoutConsumedStagedBranch(ledger, row);
-    const currentStatus = toAgentStatus(visible);
-    if (isFinalAgentStatus(currentStatus)) {
-      entries.set(id, currentStatus);
-      records.push(visible);
-    }
+export function resolveWaitTimeoutMs(
+  timeoutMs: number | undefined,
+  minWaitTimeoutMs: number = SUBAGENT_LIMITS.minWaitTimeoutMs,
+):
+  | { readonly ok: true; readonly effectiveMs: number; readonly clampedUp: boolean }
+  | { readonly ok: false; readonly error: string } {
+  if (timeoutMs === undefined) {
+    return {
+      ok: true,
+      effectiveMs: Math.max(SUBAGENT_LIMITS.defaultWaitTimeoutMs, minWaitTimeoutMs),
+      clampedUp: false,
+    };
   }
-  const status: Record<string, AgentStatus> = {};
-  for (const [key, value] of entries) {
-    Object.defineProperty(status, key, {
-      value,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return { ok: false, error: '`timeout_ms` must be a positive integer.' };
   }
-  return { status, records, count: entries.size };
+  if (timeoutMs > SUBAGENT_LIMITS.maxWaitTimeoutMs) {
+    return {
+      ok: false,
+      error: `\`timeout_ms\` (${timeoutMs}) exceeds maximum allowed wait of ${SUBAGENT_LIMITS.maxWaitTimeoutMs} ms.`,
+    };
+  }
+  if (timeoutMs < minWaitTimeoutMs) {
+    return { ok: true, effectiveMs: minWaitTimeoutMs, clampedUp: true };
+  }
+  return { ok: true, effectiveMs: timeoutMs, clampedUp: false };
 }
 
-export async function waitForSubagents(params: {
-  getLedger: () => TasksLedger | undefined;
-  subscribeStatus: (agentId: string, onChange: () => void) => () => void;
-  stopSignal: AbortSignal;
-  minWaitTimeoutMs: number;
-  ownerConversationId: string;
-  targets: readonly string[];
-  timeoutMs?: number | undefined;
-  abortSignal?: AbortSignal | undefined;
-}): Promise<WaitAgentsOutcome> {
+export async function waitForMailboxUpdates(params: {
+  readonly getLedger: () => TasksLedger | undefined;
+  readonly subscribeMailbox: (
+    treeId: string,
+    recipientAgentId: string,
+    onMessage: () => void,
+  ) => () => void;
+  readonly drainMailbox: (
+    treeId: string,
+    recipientAgentId: string,
+    handle: Conversation,
+  ) => Promise<number>;
+  readonly conversationHandle: Conversation;
+  readonly treeId: string;
+  readonly recipientAgentId: string;
+  readonly stopSignal: AbortSignal;
+  readonly minWaitTimeoutMs: number;
+  readonly timeoutMs?: number | undefined;
+  readonly abortSignal?: AbortSignal | undefined;
+}): Promise<WaitMailboxOutcome> {
   const {
     getLedger,
-    subscribeStatus,
+    subscribeMailbox,
+    drainMailbox,
+    conversationHandle,
+    treeId,
+    recipientAgentId,
     stopSignal,
     minWaitTimeoutMs,
-    ownerConversationId,
-    targets,
     timeoutMs,
     abortSignal,
   } = params;
-  const uniqueTargets = [...new Set(targets)];
-  const clampedTimeoutMs = normalizeWaitTimeoutMs(timeoutMs, minWaitTimeoutMs);
 
-  const initial = collectFinalStatuses(getLedger(), ownerConversationId, uniqueTargets);
-  if (initial.count > 0) {
-    return { aborted: false, status: initial.status, timedOut: false, records: initial.records };
+  const resolvedTimeout = resolveWaitTimeoutMs(timeoutMs, minWaitTimeoutMs);
+  if (!resolvedTimeout.ok) {
+    return { ok: false, error: resolvedTimeout.error };
   }
+
+  const clampNote = resolvedTimeout.clampedUp
+    ? ` (timeout_ms was clamped up to the minimum of ${resolvedTimeout.effectiveMs} ms)`
+    : '';
+
+  const tryDrain = async (): Promise<number> => {
+    const ledger = getLedger();
+    if (!ledger || !ledger.hasUndeliveredMailbox(treeId, recipientAgentId)) return 0;
+    return drainMailbox(treeId, recipientAgentId, conversationHandle);
+  };
+
+  if (await tryDrain()) {
+    return {
+      ok: true,
+      timedOut: false,
+      message: `Agent updates received in your mailbox.${clampNote}`,
+    };
+  }
+
   if (abortSignal?.aborted || stopSignal.aborted) {
-    return { aborted: true };
+    return { ok: false, aborted: true, error: 'Wait interrupted because the caller turn was aborted.' };
   }
 
-  return new Promise(resolve => {
-    let settledWait = false;
+  return new Promise<WaitMailboxOutcome>(resolve => {
+    let settled = false;
+    let draining = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribers: Array<() => void> = [];
+    let unsub: (() => void) | undefined;
 
     const cleanup = () => {
       if (timer !== undefined) {
         clearTimeout(timer);
         timer = undefined;
       }
-      for (const unsub of unsubscribers) unsub();
-      unsubscribers.length = 0;
+      unsub?.();
+      unsub = undefined;
       abortSignal?.removeEventListener('abort', onAbort);
       stopSignal.removeEventListener('abort', onAbort);
     };
 
-    const finish = (result: WaitAgentsOutcome) => {
-      if (settledWait) return;
-      settledWait = true;
+    const finish = (outcome: WaitMailboxOutcome) => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      resolve(result);
+      resolve(outcome);
     };
 
     const checkNow = () => {
-      if (settledWait) return;
-      const found = collectFinalStatuses(getLedger(), ownerConversationId, uniqueTargets);
-      if (found.count > 0) {
-        finish({ aborted: false, status: found.status, timedOut: false, records: found.records });
-      }
+      if (settled || draining) return;
+      const ledger = getLedger();
+      if (!ledger || !ledger.hasUndeliveredMailbox(treeId, recipientAgentId)) return;
+      draining = true;
+      void drainMailbox(treeId, recipientAgentId, conversationHandle)
+        .then(count => {
+          draining = false;
+          if (settled) return;
+          if (count > 0) {
+            finish({
+              ok: true,
+              timedOut: false,
+              message: `Agent updates received in your mailbox.${clampNote}`,
+            });
+          }
+        })
+        .catch(error => {
+          draining = false;
+          if (settled) return;
+          finish({
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
     };
 
     const onAbort = () => {
-      // Respect parent abort WITHOUT aborting or killing running children.
-      finish({ aborted: true });
+      // Respect caller abort WITHOUT aborting or killing running subagents.
+      finish({
+        ok: false,
+        aborted: true,
+        error: 'Wait interrupted because the caller turn was aborted.',
+      });
     };
 
-    for (const target of uniqueTargets) {
-      unsubscribers.push(subscribeStatus(target, checkNow));
-    }
+    unsub = subscribeMailbox(treeId, recipientAgentId, checkNow);
     abortSignal?.addEventListener('abort', onAbort, { once: true });
     stopSignal.addEventListener('abort', onAbort, { once: true });
     timer = setTimeout(() => {
-      finish({ aborted: false, status: {}, timedOut: true, records: [] });
-    }, clampedTimeoutMs);
+      finish({
+        ok: true,
+        timedOut: true,
+        message: `Timed out after ${resolvedTimeout.effectiveMs} ms with no new agent updates.${clampNote}`,
+      });
+    }, resolvedTimeout.effectiveMs);
     timer.unref?.();
 
-    // Re-check immediately after subscribing so no transition between initial check and subscribe is lost.
+    // Re-check immediately after subscribing so no arrival between initial drain and subscribe is lost.
     checkNow();
   });
 }

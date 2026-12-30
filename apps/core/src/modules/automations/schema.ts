@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS automations (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
-  mode TEXT NOT NULL CHECK(mode IN ('script_only', 'agent', 'code_dry_run')),
+  mode TEXT NOT NULL CHECK(mode IN ('script_only', 'agent')),
   schedule_kind TEXT NOT NULL CHECK(schedule_kind IN ('cron', 'interval', 'once')),
   cron_expr TEXT,
   interval_minutes INTEGER,
@@ -140,7 +140,6 @@ CREATE TABLE IF NOT EXISTS automation_runs (
   summary TEXT,
   stdout TEXT,
   conversation_id TEXT,
-  staged_branch TEXT,
   started_at INTEGER NOT NULL,
   finished_at INTEGER,
   error TEXT,
@@ -149,8 +148,7 @@ CREATE TABLE IF NOT EXISTS automation_runs (
   event_type TEXT,
   event_id TEXT,
   request_id TEXT,
-  silent_reason TEXT,
-  mode TEXT
+  silent_reason TEXT
 );
 
 CREATE INDEX IF NOT EXISTS automation_runs_by_automation
@@ -179,6 +177,14 @@ CREATE INDEX IF NOT EXISTS automation_event_decisions_decided
 CREATE UNIQUE INDEX IF NOT EXISTS automation_event_decisions_dedup
   ON automation_event_decisions(automation_id, source, event_id)
   WHERE decision = 'allowed';
+
+CREATE TABLE IF NOT EXISTS automation_retired_cleanup (
+  run_id TEXT PRIMARY KEY,
+  automation_id TEXT NOT NULL,
+  conversation_id TEXT,
+  request_id TEXT,
+  created_at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS event_source_cursors (
   source_id TEXT PRIMARY KEY,

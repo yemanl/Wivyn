@@ -411,16 +411,12 @@ test('schedule module integrates via protocol contract, ModuleApis, prompt secti
     const guideText = await guideSection.render({} as never, BACKGROUND_CONTEXT);
     assert.ok(typeof guideText === 'string' && guideText.includes('tool_search') && guideText.includes('schedule_capture'));
 
-    // Tool metadata check: effect: 'none', mutatesState on mutating tools only.
+    // Tool metadata check: effect: 'none', zero waitsOnOwner.
     const tools = new Map(ctx.tools().map(t => [t.name, t]));
     assert.equal(tools.get('schedule_capture')?.effect, 'none');
-    assert.equal(tools.get('schedule_capture')?.mutatesState, true);
     assert.equal(tools.get('schedule_overview')?.effect, 'none');
-    assert.equal(tools.get('schedule_overview')?.mutatesState, undefined);
     assert.equal(tools.get('schedule_plan_day')?.effect, 'none');
-    assert.equal(tools.get('schedule_plan_day')?.mutatesState, true);
     assert.equal(tools.get('schedule_update')?.effect, 'none');
-    assert.equal(tools.get('schedule_update')?.mutatesState, true);
 
     // Batch capture via API: 1 fixed event + 1 urgent deadline within 48h + 1 task.
     const captured = api.captureItems([

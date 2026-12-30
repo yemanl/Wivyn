@@ -57,7 +57,6 @@ extension Session {
         draftProject = nil
         draftModel = nil
         draftThinking = nil
-        draftPlanMode = false
         selection = destinationId
       }
       if targetId != nil {
@@ -170,7 +169,6 @@ extension Session {
     let targetCwd = draftProject?.cwd
     let targetModel = draftModel
     let targetThinking = draftThinking
-    let targetPlan = draftPlanMode
     let connectionGen = fence.connection
     creatingConversation = true
     Task { [weak self] in
@@ -194,9 +192,6 @@ extension Session {
             .init(conversationId: newId, thinking: targetThinking)
           )
         }
-        if targetPlan {
-          _ = try? await activeCore.call(Modules.Plan.Set.self, .init(conversationId: newId, on: true))
-        }
         guard self.isCurrentConnection(activeCore, connectionGen) else { return }
         self.submissions[newId, default: .init()].setDraftText(pendingDraftText)
         self.attachmentDrafts[newId] = pendingAttachments
@@ -205,7 +200,6 @@ extension Session {
         self.draftProject = nil
         self.draftModel = nil
         self.draftThinking = nil
-        self.draftPlanMode = false
         if !self.conversations.contains(where: { $0.conversationId == newId }) {
           self.conversations.append(created)
         }
@@ -311,9 +305,6 @@ extension Session {
       _ = try await activeCore.call(Modules.Conversations.Submit.self, attempt.submission)
       let cleared = submissions[conversationId, default: .init()].confirmAdmission(attempt)
       clearAttachments(cleared, for: conversationId)
-      if let planCallId = attempt.sourcePlanCallId {
-        interactions[conversationId, default: .init()].confirmPlanExecution(callId: planCallId)
-      }
       if isCurrentConnection(activeCore, connectionGen) {
         working.insert(conversationId)
         let currentToken = fence.token()
@@ -331,9 +322,6 @@ extension Session {
         {
           let cleared = submissions[conversationId, default: .init()].confirmAdmission(attempt)
           clearAttachments(cleared, for: conversationId)
-          if let planCallId = attempt.sourcePlanCallId {
-            interactions[conversationId, default: .init()].confirmPlanExecution(callId: planCallId)
-          }
           if isCurrent(activeCore, tokenWhenSent) {
             transcriptState.apply(snapshot: snapshot)
             conversation.queued = snapshot.queued

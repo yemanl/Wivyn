@@ -1,18 +1,11 @@
 import { execFile } from 'node:child_process';
 import { access, constants, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
-import {
-  AGENT_BRANCH_TOOL,
-  AgentBranchDetailsSchema,
-  ModuleError,
-  WAIT_AGENT_TOOL,
-  WaitAgentDetailsSchema,
-} from '@wivyn/protocol';
+import { ModuleError } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext, ROUTINE_TRIGGER_MAX_MESSAGE_CHARS } from '../../runtime/module.js';
 import type { RequestResult, RequestToolResult } from '../conversations/types.js';
 import { formatPayloadPreview } from './filter.js';
 import {
-  type AutomationMode,
   type AutomationRun,
   ROUTINE_SILENT_TOOL,
   RoutineSilentDetailsSchema,
@@ -32,12 +25,6 @@ export const DEFER_RETRY_MS = 60_000;
 export const ROUTINE_SILENT_INSTRUCTION = [
   '[Routine silence]',
   `If nothing new or actionable needs to be reported to the owner, call \`${ROUTINE_SILENT_TOOL}({ reason })\` instead of writing a prose reply so this run stays silent across all notification channels.`,
-].join('\n');
-
-export const CODE_DRY_RUN_INSTRUCTION = [
-  '[Automation mode: code_dry_run]',
-  'Run all code edits and file modifications inside an isolated LayerFS `dry_run` subagent (`spawn_agent({ agent_type: "worker", mode: "dry_run", ... })` followed by `wait_agent`) so background code changes stay staged on a LayerFS branch without mutating the host working tree.',
-  'Include the staged branch ID and a concise summary of proposed changes in your reply so the owner can review and apply or discard them via `agent_branch`.',
 ].join('\n');
 
 const SECRET_ENV_PATTERNS = [/_API_KEY$/i, /_TOKEN$/i, /^WIVYN_/i];
@@ -93,51 +80,6 @@ export function summarizeOutput(text: string): string {
     .find(Boolean);
   const chosen = firstLine ?? text.trim();
   return chosen.slice(0, MAX_SUMMARY_CHARS);
-}
-
-/** Reads the active staged LayerFS branch from structured `wait_agent` / `agent_branch` tool results for a single run. */
-export function extractStagedBranchFromTools(
-  toolResults: readonly RequestToolResult[],
-): string | null {
-  const active: string[] = [];
-  const pushBranch = (branch: string | undefined) => {
-    const trimmed = branch?.trim();
-    if (!trimmed) return;
-    const idx = active.indexOf(trimmed);
-    if (idx >= 0) active.splice(idx, 1);
-    active.push(trimmed);
-  };
-  const dropBranch = (branch: string | undefined) => {
-    const trimmed = branch?.trim();
-    if (!trimmed) return;
-    const idx = active.indexOf(trimmed);
-    if (idx >= 0) active.splice(idx, 1);
-  };
-
-  for (const tool of toolResults) {
-    if (tool.isError) continue;
-    if (tool.name === AGENT_BRANCH_TOOL) {
-      const parsed = AgentBranchDetailsSchema.safeParse(tool.details);
-      if (parsed.success) {
-        dropBranch(parsed.data.branch);
-      }
-      continue;
-    }
-    if (tool.name === WAIT_AGENT_TOOL) {
-      const parsed = WaitAgentDetailsSchema.safeParse(tool.details);
-      if (!parsed.success) continue;
-      for (const branch of parsed.data.stagedBranches ?? []) {
-        pushBranch(branch);
-      }
-      for (const entry of Object.values(parsed.data.status)) {
-        if (entry.status === 'completed' && entry.stagedBranch) {
-          pushBranch(entry.stagedBranch);
-        }
-      }
-    }
-  }
-  const branch = active.at(-1);
-  return branch ? branch.slice(0, 200) : null;
 }
 
 /** Reads a structured `routine_report_silent` tool result from the terminating answer round. */
@@ -350,11 +292,7 @@ export function buildEventPromptBlock(event: RoutineEvent, maxBlockBytes = MAX_E
 export function buildAgentPrompt(automation: AutomationRecord, event?: RoutineEvent): string {
   const base = (automation.prompt ?? '').trim();
   if (!base) return '';
-  const tail: string[] = [ROUTINE_SILENT_INSTRUCTION];
-  if (automation.mode === 'code_dry_run') {
-    tail.push(CODE_DRY_RUN_INSTRUCTION);
-  }
-  const tailText = tail.join('\n\n');
+  const tailText = ROUTINE_SILENT_INSTRUCTION;
   const maxTotalChars = ROUTINE_TRIGGER_MAX_MESSAGE_CHARS;
 
   if (!event) {
@@ -461,7 +399,6 @@ export type ReconcilerDeps = {
     update: Parameters<AutomationsStore['finalizeRun']>[1],
   ) => AutomationRun;
   settleFromAgentRequestResult: (
-    mode: AutomationMode,
     runId: string,
     reason: string | null,
     conversationId: string,
@@ -472,7 +409,7 @@ export type ReconcilerDeps = {
 };
 
 /**
- * Reconciles in-flight `agent` / `code_dry_run` `running` rows (`request_id IS NOT NULL`) left
+ * Reconciles in-flight `agent` `running` rows (`request_id IS NOT NULL`) left
  * over from before restart, skipping any live runs owned by the current process (`activeRunIds`).
  * Errors are isolated per row so uncertain runs stay `running` for retry without blocking
  * unrelated reconciliation, event sources, or scheduled execution.
@@ -525,8 +462,6 @@ export function createRunReconciler(deps: ReconcilerDeps) {
           continue;
         }
 
-        const mode: AutomationMode =
-          row.executionMode ?? deps.store().getRecord(row.automationId)?.mode ?? 'agent';
         const subStatus = await submission.status(BACKGROUND_CONTEXT);
         if (deps.isStopped()) return;
 
@@ -539,7 +474,6 @@ export function createRunReconciler(deps: ReconcilerDeps) {
               : false;
           if (deps.isStopped()) return;
           deps.settleFromAgentRequestResult(
-            mode,
             row.id,
             row.reason,
             row.conversationId,
@@ -589,7 +523,6 @@ export function createRunReconciler(deps: ReconcilerDeps) {
                 : false;
             if (deps.isStopped()) return;
             deps.settleFromAgentRequestResult(
-              mode,
               row.id,
               row.reason,
               targetConvId,
@@ -695,7 +628,6 @@ export function buildDeletedRunFallback(
     summary?: string | null;
     stdout?: string | null;
     conversationId?: string | null;
-    stagedBranch?: string | null;
     finishedAtMs?: number;
     error?: string | null;
     silentReason?: string | null;
@@ -711,7 +643,6 @@ export function buildDeletedRunFallback(
     summary: update.summary ?? null,
     stdout: update.stdout ?? null,
     conversationId: (update.conversationId ?? null) as AutomationRun['conversationId'],
-    stagedBranch: update.stagedBranch ?? null,
     startedAt: finishedIso,
     finishedAt: finishedIso,
     error: update.error ?? null,

@@ -14,7 +14,6 @@ See [wire semantics and regeneration](../../packages/protocol/README.md).
 | [codemode](../../apps/core/src/modules/codemode/index.ts) | — | — | — |
 | [hooks](../../apps/core/src/modules/hooks/index.ts) | [schema](../../packages/protocol/src/modules/hooks.ts) | `list`, `recentRuns`, `setEnabled`, `test`, `reload` | `changed`, `ran` |
 | [todo](../../apps/core/src/modules/todo/index.ts) | [schema](../../packages/protocol/src/modules/todo.ts) | `read` | `changed` |
-| [plan](../../apps/core/src/modules/plan/index.ts) | [schema](../../packages/protocol/src/modules/plan.ts) | `read`, `set` | `changed` |
 | [ask](../../apps/core/src/modules/ask/index.ts) | [schema](../../packages/protocol/src/modules/ask.ts) | `answer` | — |
 | [task](../../apps/core/src/modules/task/index.ts) | — | — | — |
 | [changes](../../apps/core/src/modules/changes/index.ts) | [schema](../../packages/protocol/src/modules/changes.ts) | `list` | `changed` |

@@ -36,7 +36,6 @@ export type AutomationToolActions = {
 const modeSchema = Type.Union([
   Type.Literal('script_only'),
   Type.Literal('agent'),
-  Type.Literal('code_dry_run'),
 ]);
 
 const scheduleKindSchema = Type.Union([Type.Literal('cron'), Type.Literal('interval'), Type.Literal('once')]);
@@ -152,14 +151,13 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const createTool: ModuleTool = {
     ...defineTool({
       name: 'automation_create',
       description:
-        'Create a scheduled or event-triggered routine (`script_only` zero-token watchdog under `<home>/scripts/`, `agent` background prompt, or `code_dry_run` LayerFS staged branch run), with optional filters and bounds (`expiresAt`, `maxRuns`, `until`).',
+        'Create a scheduled or event-triggered routine (`script_only` zero-token watchdog under `<home>/scripts/`, or `agent` background prompt), with optional filters and bounds (`expiresAt`, `maxRuns`, `until`).',
       replay: 'safe',
       parameters: Type.Object({
         name: Type.String({ minLength: 1, maxLength: 200 }),
@@ -189,7 +187,7 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         prompt: Type.Optional(
           Type.String({
             maxLength: 8000,
-            description: 'Prompt text when mode is agent or code_dry_run.',
+            description: 'Prompt text when mode is agent.',
           }),
         ),
         cwd: Type.Optional(Type.String({ maxLength: 1000 })),
@@ -221,7 +219,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const listTool: ModuleTool = {
@@ -297,7 +294,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const runNowTool: ModuleTool = {
@@ -327,7 +323,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const runsTool: ModuleTool = {

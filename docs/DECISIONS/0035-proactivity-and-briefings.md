@@ -1,6 +1,8 @@
 # ADR-0035: Unify proactive outreach, quiet hours, routine delivery routing, and structured briefings in a `proactivity` module
 
 > **Accepted** Introduce a Core `proactivity` module backed by `proactivity.sqlite` as the single source of truth for IANA-timezone quiet hours, hourly/daily proactive frequency budgets, per-topic/per-routine overrides, digest batching, change-detected cross-module briefings, and a unified outreach gate + ledger—directly replacing `pulse` `quiet_hours`, cross-database SQLite reads in `automations`, and uncoordinated notification/Telegram forwarding paths without compatibility bridges.
+>
+> **Note (ADR-0041)**: Plan mode (`plan_ready` notice kind) and the `mutatesState` tool flag referenced below were removed under [ADR-0041](0041-subagents-v2.md); interactive `completed`, `failed`, and `waiting_ask` notices and the unified proactivity gate remain unchanged.
 
 ## Context
 

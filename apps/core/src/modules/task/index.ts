@@ -1,93 +1,105 @@
-import { randomUUID } from 'node:crypto';
-import { ToolTask, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
+import { resolve } from 'node:path';
+import type { Message, UserMessage } from '@earendil-works/pi-ai';
 import {
-  AGENT_BRANCH_TOOL,
-  AgentBranchDetailsSchema,
-  CLOSE_AGENT_TOOL,
-  CloseAgentResultSchema,
-  parseWaitAgentDetails,
-  parseWaitAgentResult,
-  RESUME_AGENT_TOOL,
-  ResumeAgentResultSchema,
-  SEND_INPUT_TOOL,
-  SendInputResultSchema,
+  GenerationTask,
+  ToolTask,
+  type Conversation,
+  type ToolRegistration,
+} from '@earendil-works/pi-durable';
+import {
+  FOLLOWUP_TASK_TOOL,
+  INTERRUPT_AGENT_TOOL,
+  LIST_AGENTS_TOOL,
+  SEND_MESSAGE_TOOL,
   SPAWN_AGENT_TOOL,
-  SpawnAgentDetailsSchema,
-  SpawnAgentResultSchema,
-  SUBAGENT_LIMITS,
-  SUBAGENT_TOOLS,
   WAIT_AGENT_TOOL,
-  type AgentMode,
-  type AgentRole,
 } from '@wivyn/protocol';
 import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
+  BACKGROUND_CONTEXT,
   defineDoc,
   defineModule,
-  defineTool,
-  effectOf,
   hook,
-  isExploreSafe,
   type ModuleFactory,
   type ModuleTool,
   section,
 } from '../../runtime/module.js';
-import { migrateSubagentStorage, recoverApplications, recoverFinalizations } from './storage-recovery.js';
 import { createSubagentManager, type SubagentState } from './background.js';
-import { applyEditsDirectly, remapSubagentToolArgs } from './helpers.js';
 import {
   openTasksLedger,
-  type SubagentMergeEventRecord,
+  type SubagentFileChangeRecord,
   type SubagentRecord,
   type TaskBriefingOptions,
-  type TaskOrigin,
   type TasksLedger,
 } from './ledger.js';
-import { SUBAGENT_GUIDE } from './roles.js';
-import {
-  agentBranchParameters,
-  closeParameters,
-  formatBranchRejection,
-  resolveSubagentModelAndThinking,
-  resumeParameters,
-  sendInputParameters,
-  spawnParameters,
-  waitParameters,
-} from './schemas.js';
-import { TurnWorkspaceManager, type WorkspaceFileEdit } from './workspace.js';
+import { CHILD_SUBAGENT_GUIDE, childInstructions, ROOT_SUBAGENT_GUIDE } from './prompts.js';
+import { migrateSubagentStorage } from './storage-recovery.js';
+import { createV2SubagentTools, ROOT_ONLY_V2_ERROR } from './v2-tools.js';
 
 export type TaskModuleOptions = {
   /** Test-only override for `wait_agent` minimum timeout clamp (production default: 10_000 ms). */
   minWaitTimeoutMs?: number | undefined;
+  /** Test-only override for idle-parent wake-up coalescing window (production default: 40 ms). */
+  coalesceMs?: number | undefined;
 };
 
+export type ChildDelegationIdentity = {
+  readonly agentId: string;
+  readonly agentPath: string;
+  readonly delegatedTask: string;
+  readonly delegatedRequestId: string;
+};
+
+export type TaskContributor = { agentId: string; turnNumber: number };
+
 export type TaskApi = {
+  taskContributorsForReport(conversationId: string, requestId: string): TaskContributor[];
+  taskRouteKeys(turn: TaskContributor): string[] | undefined;
   onDispatch(listener: (task: SubagentRecord) => void): () => void;
-  /** Whether `cwd` points inside an active LayerFS subagent workspace managed by this core instance. */
-  isIsolatedWorkspace(cwd: string | null | undefined): boolean;
   /** List subagents owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): SubagentRecord[];
-  /** List active and unreported completed/errored subagents owned by `ownerConversationId`, filtered in SQL before LIMIT. */
+  /** List active and unreported completed/errored subagents owned by `ownerConversationId`. */
   listActiveOrUnreportedTasks(
     ownerConversationId: string,
     options?: { limit?: number },
   ): { readonly tasks: SubagentRecord[]; readonly total: number };
-  /** H16: List all open (non-shutdown or cleanup-pending) subagents owned by `ownerConversationId`. */
+  /** List all open (non-shutdown or cleanup-pending) subagents owned by `ownerConversationId`. */
   listOpenTasks(
     ownerConversationId: string,
     options?: { limit?: number },
   ): { readonly tasks: SubagentRecord[]; readonly total: number };
-  /** H15: Durable merge events recorded for subagent turns attributed to `parentRequestId`. */
-  listMergeEventsByRequest(
+  /** Durable shared-workspace subagent file-change and shell-effect events attributed to `parentRequestId`. */
+  listSharedFileChangesByRequest(
     ownerConversationId: string,
     parentRequestId: string,
-  ): SubagentMergeEventRecord[];
+  ): SubagentFileChangeRecord[];
+  /** Persisted delegated task identity for a child conversation (Risk 3: survives full fork & compaction). */
+  getChildDelegation(nativeId: Conversation['id']): Promise<ChildDelegationIdentity | undefined>;
   taskIdForReport(conversationId: string, requestId: string): string | undefined;
+  /** All contributing subagent IDs for a report/wake request ID (M3: preserves coalesced provenance). */
+  taskIdsForReport(conversationId: string, requestId: string): string[];
+  /** Drains queued `/root` mailbox updates passively before an admitted owner turn (M1). */
+  drainRootMailboxBeforeTurn(treeId: string, parentHandle: Conversation): Promise<number>;
+  beginSharedShellObservation(nativeId: Conversation['id'], toolName: string): (() => Promise<void>) | undefined;
+  /** Records shell-observed file mutations made by a shared-workspace subagent (including failed shell commands, H5). */
+  recordSharedShellObservation(
+    childNativeId: Conversation['id'],
+    observedChanges: readonly string[],
+    toolName?: string,
+  ): Promise<void>;
+  /** Returns owner conversation & origin request ID for an active shared-workspace child (H5). */
+  sharedChildOrigin(
+    childNativeId: Conversation['id'],
+  ): Promise<{ readonly rootConversationId: string; readonly rootRequestId: string } | undefined>;
   /** Read-only cross-conversation subagent query with an exclusive (timestamp, ID) cursor in either time order. */
   listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[];
+  /** Whether a registered tool name is permitted under ordinary subagent restrictions. */
+  isPermittedForSubagent(toolName: string): boolean;
+  /** Regenerates ordinary shared-workspace built-in instructions for a subagent. */
+  buildChildInstructions(params: { readonly taskName: string; readonly agentPath: string }): string;
   /** Get one subagent record if owned by `ownerConversationId`. */
   getTask(ownerConversationId: string, taskId: string): SubagentRecord | undefined;
-  /** Shut down a subagent if owned by `ownerConversationId` (idempotent on shutdown agents). */
+  /** Shut down a subagent if owned by `ownerConversationId`. */
   stopTask(ownerConversationId: string, taskId: string): Promise<SubagentRecord | undefined>;
 };
 
@@ -97,27 +109,22 @@ declare module '../../runtime/module.js' {
   }
 }
 
-const DEPTH_LIMIT_ERROR = 'Agent depth limit reached. Solve the task yourself.';
-const SUBAGENT_BLOCKED = 'This tool is not permitted for this subagent role.';
-const WORKSPACE_UNAVAILABLE =
-  'Isolated LayerFS workspace is unavailable; refusing project-bound file execution to prevent direct host access.';
+const SUBAGENT_BLOCKED = 'This tool is not permitted for this subagent.';
 
-const SUBAGENT_TOOL_SET = new Set<string>(SUBAGENT_TOOLS);
-
-const WORKSPACE_BOUND_FILE_TOOLS = new Set([
-  'read',
-  'write',
-  'edit',
-  'bash',
-  'grep',
-  'find',
-  'lsp',
-  'process_start',
+const CHILD_ALLOWED_SUBAGENT_TOOLS = new Set<string>([
+  SEND_MESSAGE_TOOL,
+  WAIT_AGENT_TOOL,
+  LIST_AGENTS_TOOL,
 ]);
 
-function isWorkspaceBoundFileTool(tool: ModuleTool | undefined): boolean {
-  if (!tool) return false;
-  return effectOf(tool) === 'files' || WORKSPACE_BOUND_FILE_TOOLS.has(tool.name);
+const CHILD_BLOCKED_SUBAGENT_TOOLS = new Set<string>([
+  SPAWN_AGENT_TOOL,
+  FOLLOWUP_TASK_TOOL,
+  INTERRUPT_AGENT_TOOL,
+]);
+
+function isSubagentDoc(sub: SubagentState | undefined): sub is SubagentState {
+  return Boolean(sub?.isSubagent);
 }
 
 export const SubagentDoc = defineDoc<SubagentState>({
@@ -126,661 +133,235 @@ export const SubagentDoc = defineDoc<SubagentState>({
   scope: 'conversation',
   history: 'latest',
   fork: 'initial',
-  initial: () => ({ role: null, parentConversationId: null, parentPlanning: false }),
+  initial: () => ({
+    isSubagent: false,
+    agentId: null,
+    agentPath: null,
+    treeId: null,
+    parentConversationId: null,
+    parentNativeId: null,
+    delegatedTask: null,
+    delegatedRequestId: null,
+    projectCwd: null,
+  }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
 export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
   return defineModule(ctx => {
     const conversations = () => ctx.use('conversations');
-    const localLockQueues = new Map<string, Promise<void>>();
-    const withProjectPathLocks = async <T>(
-      projectCwd: string,
-      relPaths: readonly string[],
-      operation: () => Promise<T>,
-    ): Promise<T> => {
-      if (ctx.has('changes')) {
-        return ctx.use('changes').withProjectPathLocks(projectCwd, relPaths, operation);
-      }
-      const ordered = [...new Set(relPaths.map(rel => `${projectCwd}\0${rel}`))].sort();
-      if (ordered.length === 0) return operation();
-      const releases: Array<() => void> = [];
-      for (const key of ordered) {
-        const prev = localLockQueues.get(key) ?? Promise.resolve();
-        let release!: () => void;
-        const gate = new Promise<void>(resolve => {
-          release = resolve;
-        });
-        const current = prev.then(() => gate);
-        localLockQueues.set(key, current);
-        await prev;
-        releases.push(() => {
-          release();
-          if (localLockQueues.get(key) === current) localLockQueues.delete(key);
-        });
-      }
-      try {
-        return await operation();
-      } finally {
-        for (const release of releases.reverse()) release();
-      }
-    };
-    const workspaces = new TurnWorkspaceManager(() => ctx.directory, ctx.now, withProjectPathLocks);
-    const childMounts = new Map<Conversation['id'], { projectCwd: string; mountPath: string }>();
     let ledger: TasksLedger | undefined;
 
-    const applyHostEdits = async (
-      parent: string,
-      rootRequestId: string | null,
-      projectCwd: string,
-      edits: readonly WorkspaceFileEdit[],
-      applyOptions?: { alreadyLocked?: boolean },
-    ): Promise<void> => {
-      if (ctx.has('changes') && rootRequestId) {
-        await ctx.use('changes').applySubagentChanges({
-          rootConversationId: parent,
-          rootRequestId,
-          projectCwd,
-          edits,
-          alreadyLocked: applyOptions?.alreadyLocked,
-        });
-      } else {
-        await applyEditsDirectly(projectCwd, edits);
-      }
-    };
-
-    const isPermittedForSubagent = (
-      role: AgentRole,
-      parentPlanning: boolean,
-      tool: ModuleTool | undefined,
-    ): boolean => {
-      if (!tool || SUBAGENT_TOOL_SET.has(tool.name) || tool.waitsOnOwner) return false;
+    const isPermittedForSubagent = (tool: ModuleTool | undefined): boolean => {
+      if (!tool || CHILD_BLOCKED_SUBAGENT_TOOLS.has(tool.name) || tool.waitsOnOwner) return false;
+      if (CHILD_ALLOWED_SUBAGENT_TOOLS.has(tool.name)) return true;
       const owner = ctx.toolModule(tool.name);
-      if (owner?.rootOnly || (owner?.name === 'memory' && tool.name !== 'memory_recall')) return false;
+      if (owner?.rootOnly || (owner?.name === 'memory' && tool.name !== 'memory_recall')) {
+        return false;
+      }
       if (tool.name === CODEMODE_TOOL_NAME) return true;
-      if (role === 'explorer' || parentPlanning) return isExploreSafe(tool);
       return true;
     };
 
-    const resolveChildWorkspaceMount = (
-      conversationId: Conversation['id'],
-      sub: SubagentState,
-    ): {
-      readonly required: boolean;
-      readonly mount: { projectCwd: string; mountPath: string } | undefined;
-    } => {
-      if (!sub.workspaceProjectCwd) {
-        return { required: false, mount: childMounts.get(conversationId) };
-      }
-      const live = childMounts.get(conversationId);
-      if (live && workspaces.isManagedMountPath(live.mountPath)) {
-        return { required: true, mount: live };
-      }
-      if (sub.workspaceMountPath && workspaces.isManagedMountPath(sub.workspaceMountPath)) {
-        const restored = { projectCwd: sub.workspaceProjectCwd, mountPath: sub.workspaceMountPath };
-        childMounts.set(conversationId, restored);
-        return { required: true, mount: restored };
-      }
-      return { required: true, mount: undefined };
-    };
-
-    const toolsFor = (
-      role: AgentRole,
-      parentPlanning: boolean,
-      offered: readonly ToolRegistration[],
-    ) => offered.filter(item => isPermittedForSubagent(role, parentPlanning, ctx.tool(item.name)));
+    const toolsFor = (offered: readonly ToolRegistration[]) =>
+      offered.filter(item => isPermittedForSubagent(ctx.tool(item.name)));
 
     const manager = createSubagentManager({
       ctx,
       getLedger: () => ledger,
       subagentDoc: SubagentDoc,
-      workspaces,
-      childMounts,
-      applyHostEdits,
       toolsFor,
       minWaitTimeoutMs: options.minWaitTimeoutMs,
+      coalesceMs: options.coalesceMs,
     });
 
-    const spawnTool: ModuleTool = {
-      ...defineTool({
-        name: SPAWN_AGENT_TOOL,
-        description:
-          'Spawn a new asynchronous subagent (`default`, `explorer`, or `worker`) and immediately receive `{ agent_id, nickname }`. ' +
-          'Completed agents remain open and count toward the 6-agent concurrency limit until `close_agent` is called.',
-        parameters: spawnParameters,
-        callers: ['model'],
-        replay: 'safe',
-        executionMode: 'parallel',
-        async execute(rawArgs, api, callCtx) {
-          type DetailsValue = Parameters<typeof api.details>[0];
-          const selfSubagent = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-          if (selfSubagent?.role !== null && selfSubagent?.role !== undefined) {
-            return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
+    const tools = createV2SubagentTools({
+      ctx,
+      getLedger: () => ledger,
+      subagentDoc: SubagentDoc,
+      manager,
+    });
+
+    async function recordSharedWorkspaceEdits(
+      sub: SubagentState,
+      toolName: string,
+      args: unknown,
+      result: { isError?: boolean; details?: unknown },
+      cwd: string | undefined,
+    ): Promise<void> {
+      if (!ledger) return;
+      const agentId = sub.agentId;
+      const ownerId = sub.parentConversationId;
+      if (!agentId || !ownerId) return;
+
+      const filePaths: string[] = [];
+      if ((toolName === 'write' || toolName === 'edit') && !result.isError) {
+        const rawPath = (args as { path?: unknown } | undefined)?.path;
+        if (typeof rawPath === 'string' && rawPath.trim()) {
+          const base = cwd ?? sub.projectCwd ?? undefined;
+          filePaths.push(base ? resolve(base, rawPath.trim()) : rawPath.trim());
+        }
+      } else if (toolName === 'bash') {
+        const details = result.details as { observedChanges?: unknown } | undefined;
+        if (Array.isArray(details?.observedChanges)) {
+          for (const item of details.observedChanges) {
+            if (typeof item === 'string' && item.trim()) filePaths.push(item.trim());
           }
+        }
+      }
+      if (filePaths.length === 0) return;
 
-          const message = rawArgs.message?.trim() ?? '';
-          if (!message || message.length > SUBAGENT_LIMITS.message) {
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text: `\`message\` must be a non-empty string (1-${SUBAGENT_LIMITS.message} characters).`,
-                },
-              ],
-            };
-          }
+      await recordSharedFilePaths(sub, filePaths, toolName);
+    }
 
-          const role: AgentRole = rawArgs.agent_type ?? 'default';
-          const mode: AgentMode = rawArgs.mode ?? 'apply';
-          const forkContext = Boolean(rawArgs.fork_context);
+    async function recordSharedFilePaths(
+      sub: SubagentState,
+      filePaths: readonly string[],
+      toolName: string,
+    ): Promise<void> {
+      if (!ledger || filePaths.length === 0) return;
+      const agentId = sub.agentId;
+      const ownerId = sub.parentConversationId;
+      if (!agentId || !ownerId) return;
 
-          const parent = await conversations().idOf(api.conversationId);
-          if (!parent) throw new Error('This conversation is not registered.');
+      const row = ledger.get(agentId);
+      const parentEntryId = await manager.latestParentEntryId(ownerId);
+      const treeId = sub.treeId ?? ownerId;
+      const agentPath = sub.agentPath ?? row?.agentPath ?? `/root/${agentId}`;
+      const turnNumber = row?.turnCount ?? 1;
+      const originRequestId = ledger.turnOrigins(agentId, turnNumber).at(-1) ?? row?.parentRequestId ?? null;
 
-          const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
-          if (parentPlanning && role !== 'explorer') {
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text: 'Not while planning: `spawn_agent` may only spawn `agent_type: "explorer"` until the owner starts your plan.',
-                },
-              ],
-            };
-          }
-
-          const activeTurn = await conversations().activeTurnOf(api.conversationId);
-          const rootRequestId = activeTurn?.rootRequestId ?? null;
-          const parentInfo = (await conversations().workspaces()).find(c => c.conversationId === parent);
-          const projectCwd = parentInfo?.project?.cwd ?? null;
-
-          if (mode === 'dry_run' && (role === 'explorer' || !projectCwd)) {
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text: 'dry_run requires a default or worker agent with an attached project.',
-                },
-              ],
-            };
-          }
-
-          const parentAgent = await api.agent(callCtx);
-          const resolved = resolveSubagentModelAndThinking(ctx, {
-            role,
-            requestedModel: rawArgs.model,
-            requestedEffort: rawArgs.reasoning_effort,
-            parentModel: parentAgent.model,
-            parentThinking: parentAgent.thinkingLevel,
-          });
-          if (!resolved.ok) {
-            return { isError: true, output: [{ type: 'text', text: resolved.error }] };
-          }
-
-          const identity = await api.memo(
-            'spawnIdentity',
-            { agentId: randomUUID(), childRequestId: randomUUID() },
-            callCtx,
-          );
-
-          const origin = await conversations().provenanceOf(api.conversationId, api.taskId);
-          const outreachOrigin: TaskOrigin = origin?.routine
-            ? `routine:${origin.routine.automationId}`
-            : origin?.report
-              ? manager.getTask(parent, origin.report.taskId)?.outreachOrigin ?? 'unknown'
-              : origin?.provenance === 'owner'
-                ? 'owner'
-                : 'unknown';
-
-          if (ctx.has('proactivity')) {
-            ctx.use('proactivity').captureTasks([identity.agentId], {
-              owner: origin?.provenance === 'owner',
-              runId: origin?.routine?.runId,
-              taskId: origin?.report?.taskId,
-            });
-          }
-
-          try {
-            const spawned = await manager.spawn({
-              agentId: identity.agentId,
-              childRequestId: identity.childRequestId,
-              ownerConversationId: parent,
-              parentNativeId: api.conversationId,
-              parentRequestId: rootRequestId,
-              outreachOrigin,
-              parentPlanning,
-              parentAgent,
-              projectCwd,
-              role,
-              message,
-              forkContext,
-              mode,
-              resolvedModel: resolved.model,
-              resolvedThinking: resolved.thinking,
-            });
-
-            const payload = SpawnAgentResultSchema.parse({
-              agent_id: spawned.record.id,
-              nickname: spawned.nickname,
-            });
-            const details = SpawnAgentDetailsSchema.parse({
-              agent_id: spawned.record.id,
-              conversationId: spawned.conversationId,
-              role,
-              nickname: spawned.nickname,
-              mode,
-            }) as DetailsValue;
-            await api.details(details, callCtx);
-            return {
-              output: [{ type: 'text', text: JSON.stringify(payload) }],
-              details,
-            };
-          } catch (error) {
-            const text = error instanceof Error ? error.message : String(error);
-            return { isError: true, output: [{ type: 'text', text }] };
-          }
-        },
-      }),
-      effect: 'unknown',
-      allowInPlan: args => args.agent_type === 'explorer',
-    };
-
-    const sendInputTool: ModuleTool = {
-      ...defineTool({
-        name: SEND_INPUT_TOOL,
-        description:
-          'Send a follow-up message to an existing open subagent, preserving its full conversation history and workspace. ' +
-          'Set `interrupt: true` to abort a running turn and redirect immediately; omit or set `false` to queue behind a running turn.',
-        parameters: sendInputParameters,
-        callers: ['model'],
-        replay: 'safe',
-        executionMode: 'parallel',
-        async execute(rawArgs, api, callCtx) {
-          const selfSubagent = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-          if (selfSubagent?.role !== null && selfSubagent?.role !== undefined) {
-            return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
-          }
-
-          const parent = await conversations().idOf(api.conversationId);
-          if (!parent) throw new Error('This conversation is not registered.');
-
-          const target = rawArgs.target.trim();
-          const message = rawArgs.message.trim();
-          if (!target || !message) {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: '`target` and non-empty `message` are required.' }],
-            };
-          }
-
-          const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
-          const activeTurn = await conversations().activeTurnOf(api.conversationId);
-          const rootRequestId = activeTurn?.rootRequestId ?? null;
-          const submissionId = await api.memo('sendInputSubmissionId', randomUUID(), callCtx);
-          const result = await manager.sendInput({
-            ownerConversationId: parent,
-            target,
-            message,
-            interrupt: Boolean(rawArgs.interrupt),
-            parentPlanning,
-            parentRequestId: rootRequestId,
-            submissionId,
-          });
-          if (!result.ok) {
-            return { isError: true, output: [{ type: 'text', text: result.error }] };
-          }
-          const payload = SendInputResultSchema.parse({ submission_id: result.submissionId });
-          return { output: [{ type: 'text', text: JSON.stringify(payload) }] };
-        },
-      }),
-      effect: 'unknown',
-      allowInPlan: () => true,
-    };
-
-    const waitTool: ModuleTool = {
-      ...defineTool({
-        name: WAIT_AGENT_TOOL,
-        description:
-          'Wait until any targeted subagent reaches a final status (`completed`, `errored`, `shutdown`, `not_found`), ' +
-          'or until `timeout_ms` expires. Returns immediately if any target is already final.',
-        parameters: waitParameters,
-        callers: ['model'],
-        replay: 'safe',
-        executionMode: 'parallel',
-        async execute(rawArgs, api, callCtx) {
-          type DetailsValue = Parameters<typeof api.details>[0];
-          const selfSubagent = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-          if (selfSubagent?.role !== null && selfSubagent?.role !== undefined) {
-            return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
-          }
-
-          const parent = await conversations().idOf(api.conversationId);
-          if (!parent) throw new Error('This conversation is not registered.');
-
-          const targets = rawArgs.targets.map(item => item.trim()).filter(Boolean);
-          if (targets.length === 0) {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: '`targets` must contain at least one agent ID.' }],
-            };
-          }
-          if (rawArgs.timeout_ms !== undefined && rawArgs.timeout_ms <= 0) {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: 'timeout_ms must be greater than zero' }],
-            };
-          }
-
-          const waited = await manager.waitAgents({
-            ownerConversationId: parent,
-            targets,
-            timeoutMs: rawArgs.timeout_ms,
-            abortSignal: callCtx.abortSignal,
-          });
-          if (waited.aborted) {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: 'Wait interrupted because the parent turn was aborted.' }],
-            };
-          }
-
-          const payload = parseWaitAgentResult({
-            status: waited.status,
-            timed_out: waited.timedOut,
-          });
-
-          const conversationIds = [
-            ...new Set(
-              waited.records
-                .map(r => r.childConversationId)
-                .filter((id): id is string => Boolean(id)),
-            ),
-          ];
-          const changedFiles = [
-            ...new Set(
-              waited.records
-                .filter(r => !r.workspaceReport?.stagedBranch)
-                .flatMap(r => r.workspaceReport?.changedFiles ?? []),
-            ),
-          ];
-          const mergedFiles = [
-            ...new Set(
-              waited.records
-                .filter(r => !r.workspaceReport?.stagedBranch)
-                .flatMap(r => r.workspaceReport?.mergedFiles ?? []),
-            ),
-          ];
-          const conflictFiles = [
-            ...new Set(waited.records.flatMap(r => r.workspaceReport?.conflictFiles ?? [])),
-          ];
-          const stagedBranches = [
-            ...new Set(
-              waited.records
-                .map(r => r.workspaceReport?.stagedBranch)
-                .filter((branch): branch is string => Boolean(branch)),
-            ),
-          ];
-
-          const details = parseWaitAgentDetails({
-            status: payload.status,
-            timed_out: payload.timed_out,
-            ...(conversationIds.length ? { conversationIds } : {}),
-            ...(changedFiles.length ? { changedFiles } : {}),
-            ...(mergedFiles.length ? { mergedFiles } : {}),
-            ...(conflictFiles.length ? { conflictFiles } : {}),
-            ...(stagedBranches.length ? { stagedBranches } : {}),
-          }) as DetailsValue;
-          await api.details(details, callCtx);
-
-          return {
-            output: [{ type: 'text', text: JSON.stringify(payload) }],
-            details,
-          };
-        },
-      }),
-      effect: 'none',
-      allowInPlan: () => true,
-    };
-
-    const closeTool: ModuleTool = {
-      ...defineTool({
-        name: CLOSE_AGENT_TOOL,
-        description:
-          'Close a subagent (`shutdown`), aborting any running turn, releasing its concurrency slot, and cleaning up any open LayerFS mount. ' +
-          'Returns `{ previous_status }`.',
-        parameters: closeParameters,
-        callers: ['model'],
-        replay: 'safe',
-        executionMode: 'parallel',
-        async execute(rawArgs, api, callCtx) {
-          const selfSubagent = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-          if (selfSubagent?.role !== null && selfSubagent?.role !== undefined) {
-            return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
-          }
-
-          const parent = await conversations().idOf(api.conversationId);
-          if (!parent) throw new Error('This conversation is not registered.');
-
-          const target = rawArgs.target.trim();
-          const closed = await manager.closeAgent(parent, target);
-          if (!closed.ok) {
-            return { isError: true, output: [{ type: 'text', text: closed.error }] };
-          }
-          const payload = CloseAgentResultSchema.parse({ previous_status: closed.previousStatus });
-          return { output: [{ type: 'text', text: JSON.stringify(payload) }] };
-        },
-      }),
-      effect: 'unknown',
-      allowInPlan: () => true,
-    };
-
-    const resumeTool: ModuleTool = {
-      ...defineTool({
-        name: RESUME_AGENT_TOOL,
-        description:
-          'Reopen a previously closed (`shutdown`) subagent so `send_input` can continue it, subject to depth and concurrency limits.',
-        parameters: resumeParameters,
-        callers: ['model'],
-        replay: 'safe',
-        executionMode: 'parallel',
-        async execute(rawArgs, api, callCtx) {
-          const selfSubagent = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-          if (selfSubagent?.role !== null && selfSubagent?.role !== undefined) {
-            return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
-          }
-
-          const parent = await conversations().idOf(api.conversationId);
-          if (!parent) throw new Error('This conversation is not registered.');
-
-          const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
-          const resumed = await manager.resumeAgent({
-            ownerConversationId: parent,
-            id: rawArgs.id.trim(),
-            parentPlanning,
-          });
-          if (!resumed.ok) {
-            return { isError: true, output: [{ type: 'text', text: resumed.error }] };
-          }
-          const payload = ResumeAgentResultSchema.parse({ status: resumed.status });
-          return { output: [{ type: 'text', text: JSON.stringify(payload) }] };
-        },
-      }),
-      effect: 'unknown',
-      allowInPlan: () => true,
-    };
-
-    const agentBranchTool: ModuleTool = {
-      ...defineTool({
-        name: AGENT_BRANCH_TOOL,
-        description:
-          'Apply or discard a staged `dry_run` LayerFS branch produced by a project-bound subagent.',
-        parameters: agentBranchParameters,
-        callers: ['model'],
-        replay: 'safe',
-        executionMode: 'parallel',
-        async execute(rawArgs, api, callCtx) {
-          type DetailsValue = Parameters<typeof api.details>[0];
-          const selfSubagent = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-          if (selfSubagent?.role !== null && selfSubagent?.role !== undefined) {
-            return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
-          }
-
-          const parent = await conversations().idOf(api.conversationId);
-          if (!parent) throw new Error('This conversation is not registered.');
-
-          const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
-          const activeTurn = await conversations().activeTurnOf(api.conversationId);
-          const rootRequestId = activeTurn?.rootRequestId ?? null;
-          const branch = rawArgs.branch.trim();
-
-          if (rawArgs.action === 'apply' && parentPlanning) {
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text: 'Not while planning: cannot apply staged LayerFS branches until the owner starts your plan.',
-                },
-              ],
-            };
-          }
-
-          if (!ledger) {
-            return { isError: true, output: [{ type: 'text', text: 'Subagent ledger is not open.' }] };
-          }
-
-          try {
-            if (rawArgs.action === 'discard') {
-              const dropped = ledger.discardStagedBranch(branch, parent);
-              if (!dropped.ok) {
-                return {
-                  isError: true,
-                  output: [{ type: 'text', text: formatBranchRejection(branch, dropped.reason) }],
-                };
-              }
-              const details = AgentBranchDetailsSchema.parse({ action: 'discard', branch }) as DetailsValue;
-              await api.details(details, callCtx);
-              return {
-                output: [
-                  {
-                    type: 'text',
-                    text: `Discarded staged LayerFS branch \`${branch}\` (${dropped.record.description}, ${dropped.record.edits.length} staged file(s)). Host project was not modified.`,
-                  },
-                ],
-                details,
-              };
-            }
-
-            const publishApplication = async (
-              description: string, applied: { changedFiles: string[]; mergedFiles: string[] },
-            ) => {
-              const details = AgentBranchDetailsSchema.parse({
-                action: 'apply',
-                branch,
-                ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
-                ...(applied.mergedFiles.length ? { mergedFiles: applied.mergedFiles } : {}),
-              }) as DetailsValue;
-              await api.details(details, callCtx);
-              const mergedNote = applied.mergedFiles.length
-                ? ` (auto-merged: ${applied.mergedFiles.join(', ')})`
-                : '';
-              const summary = applied.changedFiles.length
-                ? `Applied staged LayerFS branch \`${branch}\` (${description}) to host: ${applied.changedFiles.join(', ')}${mergedNote}.`
-                : `Applied staged LayerFS branch \`${branch}\` (${description}): no file changes.`;
-              return { output: [{ type: 'text' as const, text: summary }], details };
-            };
-            const applicationId = JSON.stringify([parent, api.taskId, api.callId]);
-            const prior = ledger.application(branch, parent);
-            if (prior?.applied && prior.applicationId === applicationId) {
-              return await publishApplication(ledger.getStagedBranch(branch)!.description, prior.outcome);
-            }
-            const owner = await conversations().resolve(parent);
-            const afterEntry = (await owner.entries({ order: 'descending' }, 1, undefined, callCtx)).items[0]?.id ?? null;
-            // H11 & H12: Atomically claim branch (enforcing owner conversation + serializing concurrent applies).
-            const claimed = ledger.claimStagedBranchForApply(branch, parent);
-            if (!claimed.ok) {
-              return {
-                isError: true,
-                output: [{ type: 'text', text: formatBranchRejection(branch, claimed.reason) }],
-              };
-            }
-
-            let applied: Awaited<ReturnType<typeof workspaces.applyStagedEdits>>;
-            try {
-              applied = await workspaces.applyStagedEdits({
-                projectCwd: claimed.record.projectCwd,
-                branchLabel: claimed.record.description,
-                edits: claimed.record.edits,
-                beforeApply: (outcome, edits) => ledger!.prepareApplication(branch, parent, applicationId, rootRequestId, afterEntry, outcome, edits),
-                baselines: claimed.record.baselines,
-                applyCleanEdits: (edits, applyOpts) =>
-                  applyHostEdits(parent, rootRequestId, claimed.record.projectCwd, edits, applyOpts),
-              });
-            } catch (applyErr) {
-              if (ledger.application(branch, parent)) {
-                await recoverApplications(ledger, branch);
-              } else {
-                ledger.releaseStagedBranchClaim(branch);
-              }
-              throw applyErr;
-            }
-
-            if (applied.conflictFiles.length > 0) {
-              ledger.releaseStagedBranchClaim(branch);
-              const details = AgentBranchDetailsSchema.parse({
-                action: 'apply',
-                branch,
-                conflictFiles: applied.conflictFiles,
-              }) as DetailsValue;
-              await api.details(details, callCtx);
-              return {
-                isError: true,
-                output: [
-                  {
-                    type: 'text',
-                    text:
-                      `Could not apply staged LayerFS branch \`${branch}\` (${claimed.record.description}) because host files diverged with conflicts (${applied.conflictFiles.join(', ')}). Host project was not modified.\n\n` +
-                      applied.conflictDetails.join('\n'),
-                  },
-                ],
-                details,
-              };
-            }
-
-            ledger.completeStagedBranchApply(branch, parent, applicationId);
-            return await publishApplication(claimed.record.description, applied);
-          } catch (error) {
-            const text = error instanceof Error ? error.message : String(error);
-            return { isError: true, output: [{ type: 'text', text }] };
-          }
-        },
-      }),
-      effect: 'unknown',
-      allowInPlan: args => args.action === 'discard',
-    };
+      for (const filePath of new Set(filePaths)) {
+        const trimmed = filePath.trim();
+        if (!trimmed) continue;
+        ledger.recordSubagentFileChange({
+          treeId,
+          ownerConversationId: ownerId,
+          agentId,
+          agentPath,
+          turnNumber,
+          originRequestId,
+          filePath: trimmed,
+          toolName,
+          parentEntryId,
+        });
+      }
+    }
 
     return {
       name: 'task',
       description:
-        'Multi-agent subagent system (Codex V1 parity: spawn_agent, send_input, wait_agent, close_agent, resume_agent) with LayerFS workspace isolation and agent_branch.',
+        'Codex Multi-Agent V2 subagent system (spawn_agent, send_message, followup_task, wait_agent, interrupt_agent, list_agents) running in the shared project workspace with a durable tree mailbox.',
       api: {
-        isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
         onDispatch: manager.onDispatch,
         listTasks: (ownerConversationId, opts) => manager.listTasks(ownerConversationId, opts),
         listActiveOrUnreportedTasks: (ownerConversationId, opts) =>
-          ledger ? ledger.listActiveOrUnreportedByOwner(ownerConversationId, opts) : { tasks: [], total: 0 },
+          ledger
+            ? ledger.listActiveOrUnreportedByOwner(ownerConversationId, opts)
+            : { tasks: [], total: 0 },
         listOpenTasks: (ownerConversationId, opts) =>
           ledger ? ledger.listOpenByOwner(ownerConversationId, opts) : { tasks: [], total: 0 },
-        listMergeEventsByRequest: (ownerConversationId, parentRequestId) =>
-          ledger ? ledger.listMergeEventsByRequest(ownerConversationId, parentRequestId) : [],
+        listSharedFileChangesByRequest: (ownerConversationId, parentRequestId) =>
+          ledger ? ledger.listSharedFileChangesByRequest(ownerConversationId, parentRequestId) : [],
+        async getChildDelegation(nativeId) {
+          const snap = await ctx
+            .harness()
+            .snapshot(SubagentDoc, nativeId, BACKGROUND_CONTEXT)
+            .catch(() => undefined);
+          if (snap?.isSubagent && snap.delegatedTask && snap.delegatedRequestId && snap.agentId) {
+            return {
+              agentId: snap.agentId,
+              agentPath: snap.agentPath ?? `/root/${snap.agentId}`,
+              delegatedTask: snap.delegatedTask,
+              delegatedRequestId: snap.delegatedRequestId,
+            };
+          }
+          const row = ledger?.getByChildNativeId(nativeId as number);
+          if (row) {
+            return {
+              agentId: row.id,
+              agentPath: row.agentPath,
+              delegatedTask: row.delegatedTask,
+              delegatedRequestId: row.delegatedRequestId,
+            };
+          }
+          return undefined;
+        },
         taskIdForReport(conversationId, requestId) {
-          const task = ledger?.getByReportRequestId(requestId);
-          return task?.ownerConversationId === conversationId ? task.id : undefined;
+          const ids = ledger ? ledger.getTaskIdsByReportRequestId(requestId) : [];
+          for (const id of ids) {
+            const task = ledger?.get(id);
+            if (task?.ownerConversationId === conversationId) return task.id;
+          }
+          return undefined;
+        },
+        taskContributorsForReport(conversationId, requestId) {
+          const turns = ledger?.taskContributorsForReport(requestId) ?? [];
+          return turns.every(c => ledger?.get(c.agentId)?.ownerConversationId === conversationId)
+            ? turns : [];
+        },
+        taskRouteKeys({ agentId, turnNumber }) {
+          return ledger?.taskRouteKeys(agentId, turnNumber);
+        },
+        taskIdsForReport(conversationId, requestId) {
+          if (!ledger) return [];
+          const ids = ledger.getTaskIdsByReportRequestId(requestId);
+          return ids.filter(id => ledger?.get(id)?.ownerConversationId === conversationId);
+        },
+        async drainRootMailboxBeforeTurn(treeId, parentHandle) {
+          if (!ledger) return 0;
+          return manager.drainMailboxToActiveConversation(treeId, treeId, parentHandle, {
+            kinds: ['MESSAGE'],
+          });
+        },
+        beginSharedShellObservation(nativeId, toolName) {
+          const row = ledger?.getByChildNativeId(nativeId as number);
+          if (!ledger || !row) return;
+          // Empty path means possible effects, never a claim that a file was edited.
+          const event = ledger.recordSubagentFileChange({
+            treeId: row.treeId,
+            ownerConversationId: row.ownerConversationId,
+            agentId: row.id,
+            agentPath: row.agentPath,
+            turnNumber: row.turnCount,
+            originRequestId: row.parentRequestId,
+            filePath: '',
+            toolName,
+            parentEntryId: null,
+          });
+          return async () => {
+            const end = await manager.latestParentEntryId(row.ownerConversationId);
+            if (end !== null) ledger?.finishShellObservation(event.id, end);
+          };
+        },
+        async recordSharedShellObservation(childNativeId, observedChanges, toolName = 'bash') {
+          if (!ledger || observedChanges.length === 0) return;
+          const snap = await ctx
+            .harness()
+            .snapshot(SubagentDoc, childNativeId, BACKGROUND_CONTEXT)
+            .catch(() => undefined);
+          if (!isSubagentDoc(snap)) return;
+          await recordSharedFilePaths(snap, observedChanges, toolName);
+        },
+        async sharedChildOrigin(childNativeId) {
+          if (!ledger) return undefined;
+          const snap = await ctx
+            .harness()
+            .snapshot(SubagentDoc, childNativeId, BACKGROUND_CONTEXT)
+            .catch(() => undefined);
+          if (!isSubagentDoc(snap) || !snap.agentId || !snap.parentConversationId) {
+            return undefined;
+          }
+          const row = ledger.get(snap.agentId);
+          if (!row?.parentRequestId) return undefined;
+          return {
+            rootConversationId: snap.parentConversationId,
+            rootRequestId: row.parentRequestId,
+          };
         },
         listTasksForBriefing: opts => manager.listTasksForBriefing(opts),
+        isPermittedForSubagent: toolName => isPermittedForSubagent(ctx.tool(toolName)),
+        buildChildInstructions: params => childInstructions(params),
         getTask: (ownerConversationId, taskId) => manager.getTask(ownerConversationId, taskId),
         stopTask: (ownerConversationId, taskId) => manager.stopTask(ownerConversationId, taskId),
       } satisfies TaskApi,
@@ -789,11 +370,21 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         manager.start();
       },
       ready() {
+        if (ctx.has('proactivity')) {
+          ledger?.recoverMessageRoutes((key, owner, sender, request, senderTurn) => {
+            const runId = sender === owner && request && ctx.has('automations')
+              ? ctx.use('automations').runIdForRequest(owner, request)
+              : undefined;
+            // An empty origin captures a muted route when historical provenance is missing.
+            ctx.use('proactivity').captureTasks([key], senderTurn
+              ? { taskTurn: { ownerConversationId: owner, agentId: sender, turnNumber: senderTurn } }
+              : { runId });
+          });
+        }
         manager.ready();
       },
       async stop() {
         await manager.stop();
-        await workspaces.cleanupAll();
         ledger?.close();
         ledger = undefined;
       },
@@ -801,34 +392,131 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         'conversations.preResume': async () => {
           if (!ledger) throw new Error('Subagent storage unavailable');
           await migrateSubagentStorage(ctx, ledger, SubagentDoc);
-          await recoverFinalizations(ledger);
-          await recoverApplications(ledger);
           await manager.prepareRecovery();
         },
       },
-      tools: [spawnTool, sendInputTool, waitTool, closeTool, resumeTool, agentBranchTool],
+      tools,
       sections: [
-        section('task', input =>
-          input.agent.tools.some(t => t.name === SPAWN_AGENT_TOOL) ? SUBAGENT_GUIDE : undefined,
-        ),
+        section('task', async (input, renderCtx) => {
+          const sub = await input.read.snapshot(SubagentDoc, input.conversationId, renderCtx);
+          if (isSubagentDoc(sub)) {
+            return input.agent.tools.some(t => t.name === SEND_MESSAGE_TOOL)
+              ? CHILD_SUBAGENT_GUIDE
+              : undefined;
+          }
+          return input.agent.tools.some(t => t.name === SPAWN_AGENT_TOOL)
+            ? ROOT_SUBAGENT_GUIDE
+            : undefined;
+        }),
       ],
       hooks: [
+        hook(GenerationTask, {
+          beforeRequest: async (request, api, hookCtx) => {
+            try {
+              const handle = await ctx.harness().conversation(api.conversationId, hookCtx);
+              if (!handle) return undefined;
+              const view = await handle.context(hookCtx);
+              if (!view.entries.some(e => e.kind === 'wivyn.task-report')) return undefined;
+              const taskReportIndices = new Set<number>();
+              let msgIdx = 0;
+              for (let i = 0; i < view.entries.length; i++) {
+                const contrib = view.contributions[i] ?? view.entries[i]!.model ?? [];
+                if (view.entries[i]!.kind === 'wivyn.task-report') {
+                  for (let k = 0; k < contrib.length; k++) taskReportIndices.add(msgIdx + k);
+                }
+                msgIdx += contrib.length;
+              }
+              const toBlocks = (content: UserMessage['content']) =>
+                typeof content === 'string'
+                  ? [{ type: 'text' as const, text: content }]
+                  : [...content];
+              const merged: Message[] = [];
+              let changed = false;
+              let prevWasTaskReport = false;
+              for (let i = 0; i < request.messages.length; i++) {
+                const msg = request.messages[i]!;
+                const isReport = taskReportIndices.has(i);
+                const prev = merged.at(-1);
+                if (
+                  prev &&
+                  prev.role === 'user' &&
+                  msg.role === 'user' &&
+                  (prevWasTaskReport || isReport)
+                ) {
+                  merged[merged.length - 1] = {
+                    ...msg,
+                    content: [...toBlocks(prev.content), ...toBlocks(msg.content)],
+                  };
+                  prevWasTaskReport = prevWasTaskReport || isReport;
+                  changed = true;
+                  continue;
+                }
+                merged.push(msg);
+                prevWasTaskReport = isReport;
+              }
+              return changed ? { messages: merged } : undefined;
+            } catch {
+              return undefined;
+            }
+          },
+          afterTools: async (_assistant, _results, api, hookCtx) => {
+            try {
+              if (!ledger) return undefined;
+              const sub = await api.snapshot(SubagentDoc, api.conversationId, hookCtx);
+              const handle = await ctx.harness().conversation(api.conversationId, hookCtx);
+              if (!handle) return undefined;
+              if (isSubagentDoc(sub) && sub.agentId) {
+                const treeId = sub.treeId ?? sub.parentConversationId;
+                if (treeId && ledger.listUndeliveredMailbox(treeId, sub.agentId, { kinds: ['MESSAGE'] }).length > 0) {
+                  await manager.drainMailboxToActiveConversation(treeId, sub.agentId, handle, {
+                    kinds: ['MESSAGE'],
+                  });
+                }
+              } else {
+                const [publicId, rootId] = await Promise.all([
+                  conversations().idOf(api.conversationId),
+                  conversations().rootOf(api.conversationId),
+                ]);
+                if (
+                  publicId &&
+                  rootId &&
+                  publicId === rootId &&
+                  ledger.listUndeliveredMailbox(publicId, publicId, { kinds: ['MESSAGE'] }).length > 0
+                ) {
+                  await manager.drainMailboxToActiveConversation(publicId, publicId, handle, {
+                    kinds: ['MESSAGE'],
+                  });
+                }
+              }
+            } catch {
+              // Never interfere with tool round completion.
+            }
+            return undefined;
+          },
+          onRunEnd: async (_end, api) => {
+            try {
+              const [publicId, rootId] = await Promise.all([
+                conversations().idOf(api.conversationId),
+                conversations().rootOf(api.conversationId),
+              ]);
+              if (publicId && rootId && publicId === rootId) {
+                manager.onParentRunEnd(publicId);
+              }
+            } catch {
+              // Never interfere with run end observation.
+            }
+          },
+        }),
         hook(ToolTask, {
           beforeTool: async (call, api, callCtx) => {
             const sub = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
-            if (!sub?.role) return undefined;
-            if (SUBAGENT_TOOL_SET.has(call.name)) {
-              return { block: DEPTH_LIMIT_ERROR };
+            if (!isSubagentDoc(sub)) return undefined;
+            if (CHILD_BLOCKED_SUBAGENT_TOOLS.has(call.name)) {
+              return { block: ROOT_ONLY_V2_ERROR };
             }
             const targetTool = ctx.tool(call.name);
-            if (!isPermittedForSubagent(sub.role, sub.parentPlanning, targetTool)) {
+            if (!isPermittedForSubagent(targetTool)) {
               return { block: SUBAGENT_BLOCKED };
-            }
-            if (isWorkspaceBoundFileTool(targetTool)) {
-              const ws = resolveChildWorkspaceMount(api.conversationId, sub);
-              if (ws.required && !ws.mount) {
-                return { block: WORKSPACE_UNAVAILABLE };
-              }
             }
             return undefined;
           },
@@ -841,25 +529,25 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             ...tool,
             async execute(args, call, callCtx) {
               const sub = await call.snapshot(SubagentDoc, call.conversationId, callCtx);
-              if (!sub?.role) return tool.execute(args, call, callCtx);
-              if (SUBAGENT_TOOL_SET.has(tool.name)) {
-                return { isError: true, output: [{ type: 'text', text: DEPTH_LIMIT_ERROR }] };
+              if (!isSubagentDoc(sub)) return tool.execute(args, call, callCtx);
+              if (CHILD_BLOCKED_SUBAGENT_TOOLS.has(tool.name)) {
+                return { isError: true, output: [{ type: 'text', text: ROOT_ONLY_V2_ERROR }] };
               }
               const targetTool = ctx.tool(tool.name);
-              if (!isPermittedForSubagent(sub.role, sub.parentPlanning, targetTool)) {
+              if (!isPermittedForSubagent(targetTool)) {
                 return { isError: true, output: [{ type: 'text', text: SUBAGENT_BLOCKED }] };
               }
-              const ws = resolveChildWorkspaceMount(call.conversationId, sub);
-              if (ws.required && !ws.mount && isWorkspaceBoundFileTool(targetTool)) {
-                return { isError: true, output: [{ type: 'text', text: WORKSPACE_UNAVAILABLE }] };
+              const result = await tool.execute(args, call, callCtx);
+              if (!('kind' in result)) {
+                await recordSharedWorkspaceEdits(sub, tool.name, args, result, call.env?.cwd);
+                if (result.control?.addTools?.length) {
+                  const safeAdded = result.control.addTools.filter((name: string) =>
+                    isPermittedForSubagent(ctx.tool(name)),
+                  );
+                  return { ...result, control: { ...result.control, addTools: safeAdded } };
+                }
               }
-              const effectiveArgs = remapSubagentToolArgs(args, ws.mount);
-              const result = await tool.execute(effectiveArgs, call, callCtx);
-              if (!result.control?.addTools?.length) return result;
-              const safeAdded = result.control.addTools.filter((name: string) =>
-                isPermittedForSubagent(sub.role!, sub.parentPlanning, ctx.tool(name)),
-              );
-              return { ...result, control: { ...result.control, addTools: safeAdded } };
+              return result;
             },
           }),
         },

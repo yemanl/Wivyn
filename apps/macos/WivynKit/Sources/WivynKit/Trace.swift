@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of step a tool call is in the trace. A name the app does not know (a tool added later) is `.other`.
 public enum StepKind: Equatable, Sendable {
-  case read, write, edit, command, process, grep, find, lsp, webSearch, webFetch, memory, todo, ask, plan, task, mcp, other
+  case read, write, edit, command, process, grep, find, lsp, webSearch, webFetch, memory, todo, ask, task, mcp, other
 
   public init(tool name: String) {
     switch name {
@@ -19,15 +19,14 @@ public enum StepKind: Equatable, Sendable {
     case "memory_recall", "memory_remember", "memory_revise", "session_search": self = .memory
     case "todo_write": self = .todo
     case "ask_owner": self = .ask
-    case "plan_ready": self = .plan
-    case "spawn_agent", "send_input", "wait_agent", "close_agent", "resume_agent", "agent_branch": self = .task
+    case "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents": self = .task
     case "tool_search", "connector_status", "connector_discover", "connector_call": self = .mcp
     default: self = .other
     }
   }
 
-  /// A question and a plan wait on the owner, so they stand as cards of their own instead of steps of a trace.
-  public var isCard: Bool { self == .ask || self == .plan }
+  /// A question waits on the owner, so it stands as a card of its own instead of a step of a trace.
+  public var isCard: Bool { self == .ask }
 }
 
 /// How a step stands, as far as the transcript shows.
@@ -154,29 +153,20 @@ public struct Step: Sendable {
     case .memory: tool.name == "session_search" ? ("Recall chats", "Recalling chats") : ("Recall", "Recalling")
     case .todo: ("Update tasks", "Updating tasks")
     case .ask: ("Ask", "Waiting for you")
-    case .plan: ("Plan", "Planning")
     case .task:
       switch tool.name {
       case "spawn_agent":
-        (tool.arguments["agent_type"]?.string == "explorer" || tool.details?["role"]?.string == "explorer")
-          ? ("Explore", "Exploring")
-          : ("Delegate", "Delegating")
-      case "send_input":
-        tool.arguments["interrupt"]?.bool == true
-          ? ("Redirect agent", "Redirecting agent")
-          : ("Message agent", "Messaging agent")
+        ("Delegate", "Delegating")
+      case "send_message":
+        ("Message agent", "Messaging agent")
+      case "followup_task":
+        ("Follow up", "Following up")
       case "wait_agent":
-        (tool.arguments["targets"]?.array?.count ?? 0) > 1
-          ? ("Wait for agents", "Waiting for agents")
-          : ("Wait for agent", "Waiting for agent")
-      case "close_agent":
-        ("Close agent", "Closing agent")
-      case "resume_agent":
-        ("Resume agent", "Resuming agent")
-      case "agent_branch":
-        tool.arguments["action"]?.string == "apply"
-          ? ("Apply branch", "Applying branch")
-          : ("Discard branch", "Discarding branch")
+        ("Wait for agents", "Waiting for agents")
+      case "interrupt_agent":
+        ("Interrupt agent", "Interrupting agent")
+      case "list_agents":
+        ("List agents", "Listing agents")
       default:
         ("Delegate", "Delegating")
       }
@@ -220,26 +210,25 @@ public struct Step: Sendable {
       }
       return arguments["query"]?.string ?? ""
     case .task:
-      if tool.name == "agent_branch", let branch = arguments["branch"]?.string, !branch.isEmpty {
-        return branch
+      if tool.name == "spawn_agent" {
+        if let path = tool.details?["agent_path"]?.string, !path.isEmpty {
+          return path
+        }
+        if let taskName = arguments["task_name"]?.string, !taskName.isEmpty {
+          return taskName
+        }
       }
-      if tool.name == "wait_agent", let targets = arguments["targets"]?.array {
-        let ids = targets.compactMap(\.string).filter { !$0.isEmpty }
-        if ids.count == 1 { return ids[0] }
-        if ids.count == 2 { return "\(ids[0]) · \(ids[1])" }
-        if ids.count > 2 { return "\(ids[0]) · \(ids[1]) +\(ids.count - 2)" }
+      if tool.name == "list_agents" {
+        return arguments["path_prefix"]?.string ?? ""
       }
-      if let nickname = tool.details?["nickname"]?.string, !nickname.isEmpty {
-        return nickname
-      }
-      if let target = arguments["target"]?.string ?? arguments["id"]?.string, !target.isEmpty {
+      if let target = arguments["target"]?.string, !target.isEmpty {
         return target
       }
       if let message = arguments["message"]?.string, !message.isEmpty {
         return Step.firstLine(message)
       }
       return ""
-    case .todo, .ask, .plan: return ""
+    case .todo, .ask: return ""
     case .other:
       guard case .object(let object) = arguments else { return "" }
       return object.keys.sorted().lazy.compactMap { object[$0]?.string }.first.map(Step.firstLine) ?? ""
@@ -297,25 +286,11 @@ public struct Step: Sendable {
       return todos.isEmpty ? [] : [StepMeta("\(todos.count { $0.status == .completed })/\(todos.count)")]
     case .task:
       var items: [StepMeta] = []
-      if tool.name == "wait_agent", let targets = tool.arguments["targets"]?.array, targets.count > 1 {
-        items.append(StepMeta(Step.counted(targets.count, "agent")))
-      }
-      if let role = tool.details?["role"]?.string ?? tool.arguments["agent_type"]?.string {
-        items.append(StepMeta(role))
-      }
-      if let staged = tool.details?["stagedBranches"]?.array, !staged.isEmpty {
-        items.append(StepMeta("dry run"))
-      } else if tool.details?["mode"]?.string == "dry_run" || tool.arguments["mode"]?.string == "dry_run" {
-        items.append(StepMeta("dry run"))
+      if tool.name == "wait_agent", tool.details?["timed_out"]?.bool == true {
+        items.append(StepMeta("timed out"))
       }
       if let changed = tool.details?["changedFiles"]?.array, !changed.isEmpty {
         items.append(StepMeta(Step.counted(changed.count, "file")))
-      }
-      if let merged = tool.details?["mergedFiles"]?.array, !merged.isEmpty {
-        items.append(StepMeta("\(merged.count) merged", .added))
-      }
-      if let conflicts = tool.details?["conflictFiles"]?.array, !conflicts.isEmpty {
-        items.append(StepMeta(Step.counted(conflicts.count, "conflict"), .failed))
       }
       return items
     default:
@@ -377,11 +352,6 @@ public struct Step: Sendable {
     )
   }
 
-  /// The plan `plan_ready` handed in, in Markdown, and its steps.
-  public var plan: (text: String, steps: [String]) {
-    (tool.arguments["plan"]?.string ?? "", (tool.arguments["steps"]?.array ?? []).compactMap(\.string))
-  }
-
   // MARK: A run of steps
 
   /// What a settled run did, in one line, by what was done in order of first appearance:
@@ -409,14 +379,8 @@ public struct Step: Sendable {
       case .webFetch: count("opened", "page", step.target)
       case .todo: count("updated tasks", "", "")
       case .task:
-        if tool.name == "spawn_agent"
-          && (tool.arguments["agent_type"]?.string == "explorer" || tool.details?["role"]?.string == "explorer")
-        {
-          count("explored", "time", key)
-        } else if tool.name == "spawn_agent" {
+        if tool.name == "spawn_agent" {
           count("delegated", "agent", key)
-        } else if tool.name == "agent_branch" {
-          count(tool.arguments["action"]?.string == "apply" ? "applied" : "discarded", "branch", key)
         } else {
           count("managed", "agent", key)
         }
@@ -427,7 +391,7 @@ public struct Step: Sendable {
         default: count("used", "tool", key)
         }
       case .other: count("used", "tool", key)
-      case .ask, .plan: break
+      case .ask: break
       }
     }
     guard !order.isEmpty else {
@@ -559,7 +523,7 @@ public struct SearchHits: Equatable, Sendable {
 }
 
 /// What stands in the reading column. Consecutive reasoning and tool items read as one trace between two messages; a
-/// question and a plan wait on the owner, so each is a card of its own; a failed or stopped turn says so where it
+/// question waits on the owner, so it is a card of its own; a failed or stopped turn says so where it
 /// ends. While a turn is pending (not paused on `ask_owner`, not already streaming visible reply prose), its active
 /// trace stays live across pre-first-token waits, non-streamed reasoning, and inter-tool thinking gaps, keeping one
 /// stable `"t<seq>"` identity so `AgentWorkClock` never resets mid-run.
@@ -569,7 +533,6 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
   case wivyn(TranscriptItem.Message)
   case trace(id: String, steps: [TranscriptItem], turnThinking: Bool)
   case ask(TranscriptItem.Tool)
-  case plan(TranscriptItem.Tool)
   case failed(Int, String?)
   case stopped(Int)
 
@@ -577,7 +540,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     switch self {
     case .owner(let message), .report(let message), .wivyn(let message): "m\(message.seq)"
     case .trace(let id, _, _): id
-    case .ask(let tool), .plan(let tool): "c\(tool.callId)"
+    case .ask(let tool): "c\(tool.callId)"
     case .failed(let seq, _): "f\(seq)"
     case .stopped(let seq): "s\(seq)"
     }
@@ -609,7 +572,6 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
           blocks.append(.wivyn(m))
         }
       case .tool(let t) where StepKind(tool: t.name) == .ask: flushTrace(); blocks.append(.ask(t))
-      case .tool(let t) where StepKind(tool: t.name) == .plan: flushTrace(); blocks.append(.plan(t))
       case .reasoning, .tool:
         if traceId == nil { traceId = "t\(item.seq)" }
         traceSteps.append(item)

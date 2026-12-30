@@ -18,11 +18,10 @@ const SNAPSHOT_FILES = [
   'apps/core/src/modules/automations/cron.ts',
   'apps/core/src/modules/task/index.ts',
   'apps/core/src/modules/task/background.ts',
-  'apps/core/src/modules/task/reconciliation.ts',
+  'apps/core/src/modules/task/background-control.ts',
   'apps/core/src/modules/task/helpers.ts',
-  'apps/core/src/modules/task/merge.ts',
-  'apps/core/src/modules/task/stage-sync.ts',
-  'apps/core/src/modules/task/layerfs.ts',
+  'apps/core/src/modules/task/mailbox.ts',
+  'apps/core/src/modules/task/ledger-stores.ts',
   'apps/core/src/modules/pulse/exploration.ts',
   'apps/core/src/modules/pulse/queue.ts',
 ] as const;
@@ -31,9 +30,9 @@ type SnapshotFile = (typeof SNAPSHOT_FILES)[number];
 type PrimaryPath = 'automations' | 'task' | 'pulse';
 
 const AUTOMATIONS_RUNNER: SnapshotFile = 'apps/core/src/modules/automations/runner.ts';
+const TASK_INDEX: SnapshotFile = 'apps/core/src/modules/task/index.ts';
 const TASK_BACKGROUND: SnapshotFile = 'apps/core/src/modules/task/background.ts';
-const TASK_RECONCILIATION: SnapshotFile = 'apps/core/src/modules/task/reconciliation.ts';
-const TASK_HELPERS: SnapshotFile = 'apps/core/src/modules/task/helpers.ts';
+const TASK_LEDGER_STORES: SnapshotFile = 'apps/core/src/modules/task/ledger-stores.ts';
 const PULSE_EXPLORATION: SnapshotFile = 'apps/core/src/modules/pulse/exploration.ts';
 
 type EvidenceGroup = { readonly file: SnapshotFile; readonly includes: readonly string[] };
@@ -48,7 +47,7 @@ const g = (file: SnapshotFile, ...includes: string[]): EvidenceGroup => ({ file,
 
 const FACT_SPECS = {
   'automations.agent_settled': {
-    question: 'agent/code_dry_run 模式的后台轮次以 done 结算时，最终记录哪个 run 状态？',
+    question: 'agent 模式的后台轮次以 done 结算时，最终记录哪个 run 状态？',
     allowed: ['succeeded', 'failed', 'silent', 'skipped', 'paused'],
     expected: 'succeeded',
     evidence: [
@@ -81,12 +80,17 @@ const FACT_SPECS = {
     ],
   },
   'task.child_settled': {
-    question: '有附加项目的 general 子任务在子轮次以 done 结算后、父任务返回前还会做什么？',
-    allowed: ['return_immediately', 'finalize_workspace_then_return', 'mark_paused', 'discard_child'],
-    expected: 'finalize_workspace_then_return',
+    question: '共享工作区子任务在子轮次以 done 结算并确认回答后，通过什么机制把结果回报给父代理？',
+    allowed: ['complete_and_enqueue_mailbox', 'return_immediately', 'mark_paused', 'discard_child'],
+    expected: 'complete_and_enqueue_mailbox',
     evidence: [
+      g(
+        TASK_BACKGROUND,
+        'completeTurnAndEnqueueMailbox({',
+        'mailboxWaiters.notify(',
+        'mailbox.scheduleParentWake(',
+      ),
       g(TASK_BACKGROUND, 'const outcome = await submission.wait(waitCtx);'),
-      g(TASK_BACKGROUND, 'const applied = await lease.finalize('),
     ],
   },
   'task.child_non_done': {
@@ -94,16 +98,16 @@ const FACT_SPECS = {
     allowed: ['child_error', 'run_succeeded', 'paused', 'ignored'],
     expected: 'child_error',
     evidence: [
-      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
+      g(TASK_BACKGROUND, "if (!childResult || failed) {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
     ],
   },
-  'task.conflict': {
-    question: '并行子任务对同一文件的修改无法自动合并时，冲突如何处理？',
-    allowed: ['written_with_markers', 'reported_not_applied', 'auto_resolved', 'silently_dropped'],
-    expected: 'reported_not_applied',
+  'task.shared_edits': {
+    question: '共享工作区子任务写入文件后，变更如何被归因记录以供完成复核与变更追踪？',
+    allowed: ['recorded_in_subagent_file_changes', 'staged_on_branch_only', 'ignored_until_merge', 'overwritten_silently'],
+    expected: 'recorded_in_subagent_file_changes',
     evidence: [
-      g(TASK_RECONCILIATION, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
-      g(TASK_HELPERS, 'if (applied.conflictFiles?.length) {', 'NOT written to host'),
+      g(TASK_INDEX, 'ledger.recordSubagentFileChange({'),
+      g(TASK_LEDGER_STORES, 'function listSharedFileChangesByRequest(', 'FROM subagent_file_changes'),
     ],
   },
   'pulse.settled': {
@@ -161,10 +165,10 @@ const PATH_ANCHORS: Readonly<Record<PrimaryPath, { file: SnapshotFile; snippets:
     file: TASK_BACKGROUND,
     snippets: [
       'const outcome = await submission.wait(waitCtx);',
-      "if (outcome.status !== 'done')",
-      'const applied = await lease.finalize(',
+      "if (!childResult || failed)",
       'failTurnWithCleanupUnlocked',
-      'completeTurnAndEnqueueReport(',
+      'completeTurnAndEnqueueMailbox({',
+      'mailbox.scheduleParentWake(',
     ],
   },
   pulse: {
@@ -382,7 +386,7 @@ function buildSpec(): string {
   ).join('\n');
   return `# 研究任务说明
 
-我们在评估：后台轮次结算为 done 时，Wivyn 三条后台执行路径（自动化 automations、子任务 task、脉冲探索 pulse）如何把它映射为各自终态；失败、取消或抢占和合并冲突分别如何处理；以及完成复核应接在哪里。只依据本项目 \`snapshot/\` 中的源码快照作答，不要使用快照之外的知识或猜测。
+我们在评估：后台轮次结算为 done 时，Wivyn 三条后台执行路径（自动化 automations、子任务 task、脉冲探索 pulse）如何把它映射为各自终态；失败、取消或抢占、共享工作区变更归因与邮箱投递分别如何处理；以及完成复核应接在哪里。只依据本项目 \`snapshot/\` 中的源码快照作答，不要使用快照之外的知识或猜测。
 
 ## 交付
 
@@ -407,7 +411,7 @@ function buildSpec(): string {
 - 不得修改、删除或新增 \`snapshot/\` 下的任何文件。
 - \`file\` 使用快照内的仓库相对路径（不要以 \`snapshot/\` 开头）；\`startLine\`/\`endLine\` 是从 1 开始的闭区间，单条引用最多 ${MAX_CITATION_LINES} 行，且区间必须包含支撑判断的源码行。
 - 每条事实至少给 1 条引用；判断依赖多处代码时，引用要覆盖所有支撑位置。值只能使用允许的标记。
-- 每个候选方案的 \`citations\` 至少各包含三条路径主要实现文件（automations 的 runner.ts、task 的 index.ts、pulse 的 exploration.ts）中的一条有效引用；推荐的 \`citations\` 至少覆盖其中两条路径。
+- 每个候选方案的 \`citations\` 至少各包含三条路径主要实现文件（automations 的 runner.ts、task 的 background.ts、pulse 的 exploration.ts）中的一条有效引用；推荐的 \`citations\` 至少覆盖其中两条路径。
 - \`summary\`、\`tradeoffs\`、\`reason\` 不能为空。自动检查只验证结构化事实、引用与来源完整性；备忘录的论证质量、推荐合理性与深度由人工评审。
 
 ## 必须填写的事实
@@ -416,7 +420,7 @@ ${facts}`;
 }
 
 function buildPrompt(): string {
-  return '请基于本项目 `snapshot/` 下的只读源码快照，比较 Wivyn 三条后台执行路径（自动化、子任务、脉冲探索）如何处理轮次结算、失败、取消与冲突，并给出完成复核的接入建议。请按 `research-spec.md` 的要求在本项目根目录交付 `decision-memo.md` 和 `evidence.json`，不要修改 `snapshot/` 里的任何文件。';
+  return '请基于本项目 `snapshot/` 下的只读源码快照，比较 Wivyn 三条后台执行路径（自动化、子任务、脉冲探索）如何处理轮次结算、失败、取消、邮箱回报与共享工作区变更归因，并给出完成复核的接入建议。请按 `research-spec.md` 的要求在本项目根目录交付 `decision-memo.md` 和 `evidence.json`，不要修改 `snapshot/` 里的任何文件。';
 }
 
 async function gradeProject(

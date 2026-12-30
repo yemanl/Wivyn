@@ -471,20 +471,27 @@ test('H2 M3 M4 M8 L1 active paging, routine tasks and late task announcements us
   const db = f.database('task');
   t.after(() => db.close());
   const insert = db.prepare(`INSERT INTO subagents
-    (id,owner_conversation_id,outreach_origin,child_request_id,role,description,prompt,status,report_request_id,created_at,ended_at)
-    VALUES (?,?,?,?,'explorer',?,'p',?,?,?,?)`);
-  const add = (id: string, origin = 'owner', status = 'completed') =>
-    insert.run(
+    (id,tree_id,owner_conversation_id,agent_path,parent_agent_path,task_name,delegated_task,delegated_request_id,outreach_origin,child_request_id,description,prompt,status,report_request_id,created_at,ended_at)
+    VALUES (?,?,?,?,'/root',?,'p',?,?,?,?,'p',?,?,?,?)`);
+  const add = (id: string, origin = 'owner', status = 'completed') => {
+    const taskName = id.replace(/[^a-z0-9_]/gi, '_').toLowerCase();
+    const childReq = randomUUID();
+    return insert.run(
       id,
       conv,
+      conv,
+      `/root/${taskName}`,
+      taskName,
+      childReq,
       origin,
-      randomUUID(),
+      childReq,
       id,
       status,
       randomUUID(),
       now,
       status === 'completed' ? now : null,
     );
+  };
   for (let i = 0; i < 201; i++) add('active' + String(i).padStart(3, '0'), 'owner', 'pending_init');
   add('z-owner');
   f.api.captureRoutine('run:fixture', auto);
@@ -640,7 +647,7 @@ test('H2 H4 a real routine child retains its parent route through the reporting 
           id: 'launch',
           name: 'spawn_agent',
           arguments: {
-            agent_type: 'explorer',
+            task_name: 'routine_probe',
             message: 'CHILD_PROBE',
           },
         }),
@@ -649,9 +656,15 @@ test('H2 H4 a real routine child retains its parent route through the reporting 
       retarget();
       retarget = undefined;
       res.end(streamed('done'));
-    } else if (body.messages.at(-1)?.role === 'user' && (user?.includes('Subagent finished') || user?.includes('Background task finished'))) {
+    } else if (
+      body.messages.at(-1)?.role === 'user' &&
+      (user?.includes('Message Type: FINAL_ANSWER') || user?.includes('Subagent finished') || user?.includes('Background task finished'))
+    ) {
       res.end(toolCalls({ id: 'search', name: 'tool_search', arguments: { query: 'telegram' } }));
-    } else if (!toolUsed && (user?.includes('Subagent finished') || user?.includes('Background task finished'))) {
+    } else if (
+      !toolUsed &&
+      (user?.includes('Message Type: FINAL_ANSWER') || user?.includes('Subagent finished') || user?.includes('Background task finished'))
+    ) {
       toolUsed = true;
       res.end(
         toolCalls({ id: 'child-telegram', name: 'telegram_send', arguments: { text: 'child message' } }),
@@ -763,18 +776,23 @@ test('R3 H2 L1 descendants keep dispatch constraints across policy edits and mix
   const db = f.database('task');
   t.after(() => db.close());
   const add = db.prepare(`INSERT INTO subagents
-    (id,owner_conversation_id,outreach_origin,child_request_id,role,description,prompt,status,report_request_id,created_at)
-    VALUES (?,'owner',?,?,'explorer',?,'p',?,?,?)`);
-  for (const [i, id] of ['p', 'q', 'r', 's'].entries())
+    (id,tree_id,owner_conversation_id,agent_path,parent_agent_path,task_name,delegated_task,delegated_request_id,outreach_origin,child_request_id,description,prompt,status,report_request_id,created_at)
+    VALUES (?,'owner','owner',?,'/root',?,'p',?,?,?,?,'p',?,?,?)`);
+  for (const [i, id] of ['p', 'q', 'r', 's'].entries()) {
+    const childReq = randomUUID();
     add.run(
       id,
+      `/root/${id}`,
+      id,
+      childReq,
       'routine:' + a.id,
-      randomUUID(),
+      childReq,
       id,
       i % 2 ? 'pending_init' : 'running',
       randomUUID(),
       now + Math.floor(i / 2),
     );
+  }
   for (const order of ['asc', 'desc'] as const) {
     const ids: string[] = [];
     let cursor = {};
@@ -1164,7 +1182,6 @@ function completion(automationId: string, sequence: number, summary: string) {
       error: null,
       stdout: null,
       conversationId: null,
-      stagedBranch: null,
     },
   };
 }

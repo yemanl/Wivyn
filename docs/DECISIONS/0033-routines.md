@@ -1,6 +1,8 @@
 # ADR-0033: Upgrade automations into event-driven, silent-capable, bounded routines
 
 > **Accepted** Extend the `automations` module with a pluggable `EventSource` interface, pre-run event filtering and audit logging, structured agent `silent` outcomes, bounded lifecycle stop conditions, and M2/M3-aligned durability, provenance, and final-answer delivery.
+>
+> **Note (ADR-0041)**: The `code_dry_run` mode, `stagedBranch` run metadata, `mutatesState` tool flag, and plan-mode (`plan_ready`) references below were removed under [ADR-0041](0041-subagents-v2.md); routines retain `script_only` and `agent` modes and `routine_report_silent` termination.
 
 ## Context
 
@@ -315,8 +317,8 @@ any LLM token is spent:
 
 `agent` and `code_dry_run` routines must **not** rely on text heuristics or magic prose strings to
 decide whether to stay silent. Instead, M4 uses Pi Durable's native structured tool-result and
-turn-termination contract—the exact same primitives used by
-[`plan_ready`](../../apps/core/src/modules/plan/index.ts) (`control: { terminate: true }`) and
+turn-termination contract—the exact same primitives used by the historical
+`plan_ready` tool (removed under [ADR-0041](0041-subagents-v2.md), `control: { terminate: true }`) and
 [`extractStagedBranchFromTools`](../../apps/core/src/modules/automations/runner.ts)
 (`result.toolResults[].details`):
 

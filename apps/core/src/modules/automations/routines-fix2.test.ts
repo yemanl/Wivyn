@@ -307,8 +307,8 @@ test('H2: events arriving while an unwatched recovered run awaits reconciliation
 
   const db = new DatabaseSync(join(root, 'data', 'modules', 'automations', 'automations.sqlite'));
   db.prepare(
-    `INSERT INTO automation_runs (id, automation_id, status, conversation_id, started_at, request_id, mode)
-     VALUES ('run-unwatched', ?, 'running', 'conv-unwatched', ?, 'req-unwatched', 'agent')`,
+    `INSERT INTO automation_runs (id, automation_id, status, conversation_id, started_at, request_id)
+     VALUES ('run-unwatched', ?, 'running', 'conv-unwatched', ?, 'req-unwatched')`,
   ).run(routine.id, now - 5_000);
   db.close();
 

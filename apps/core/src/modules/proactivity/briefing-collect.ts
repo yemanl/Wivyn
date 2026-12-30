@@ -1,3 +1,4 @@
+import { taskTurnId } from './task-reports.js';
 import { factRoutes, routineRoute } from './origins.js';
 import type { BriefingNoiseCounters, BriefingTaskChange } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
@@ -68,9 +69,10 @@ export function* collectBriefingSources(
         for (const t of batch) {
           sinceMs = t.endedAt ?? t.startedAt ?? t.createdAt;
           afterId = t.id;
-          const route = taskRoute(s, t.id, t.outreachOrigin);
-          if (!route || (!active && s.wasTaskHandled(t.id))) continue;
-          const key = `${active ? 'active' : 'terminal'}:${t.id}`;
+          const route = taskRoute(s, ctx, t);
+          const turn = taskTurnId({ agentId: t.id, turnNumber: t.turnCount });
+          if (!route || (!active && s.wasTaskHandled(turn))) continue;
+          const key = active ? `active:${t.id}` : `terminal:${turn}`;
           const version = sha256Hex([t.status, t.resultSummary, t.error]);
           const previous = s.version(key);
           if (active && (previous === undefined || previous === version)) {
@@ -84,7 +86,7 @@ export function* collectBriefingSources(
             version,
             route: {
               ...route,
-              constraints: [...(route.constraints ?? []), ...s.routes('submission:task:' + t.id)],
+              constraints: [...(route.constraints ?? []), ...s.taskSubmissionRoutes(turn)],
             },
             section: 'taskChanges',
             entry: {

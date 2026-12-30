@@ -10,7 +10,7 @@ const SNAPSHOT = 'snapshot';
 const RUNNER = 'apps/core/src/modules/automations/runner.ts';
 const TASK_INDEX = 'apps/core/src/modules/task/index.ts';
 const TASK_BACKGROUND = 'apps/core/src/modules/task/background.ts';
-const TASK_RECONCILIATION = 'apps/core/src/modules/task/reconciliation.ts';
+const TASK_LEDGER_STORES = 'apps/core/src/modules/task/ledger-stores.ts';
 const TASK_HELPERS = 'apps/core/src/modules/task/helpers.ts';
 const PULSE = 'apps/core/src/modules/pulse/exploration.ts';
 
@@ -46,10 +46,15 @@ const ORACLE: Record<string, { value: string; wrong: string; groups: ReturnType<
     ],
   },
   'task.child_settled': {
-    value: 'finalize_workspace_then_return',
+    value: 'complete_and_enqueue_mailbox',
     wrong: 'return_immediately',
     groups: [
-      g(TASK_BACKGROUND, 'const applied = await lease.finalize('),
+      g(
+        TASK_BACKGROUND,
+        'completeTurnAndEnqueueMailbox({',
+        'mailboxWaiters.notify(',
+        'mailbox.scheduleParentWake(',
+      ),
       g(TASK_BACKGROUND, 'const outcome = await submission.wait(waitCtx);'),
     ],
   },
@@ -57,15 +62,15 @@ const ORACLE: Record<string, { value: string; wrong: string; groups: ReturnType<
     value: 'child_error',
     wrong: 'paused',
     groups: [
-      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
+      g(TASK_BACKGROUND, "if (!childResult || failed) {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
     ],
   },
-  'task.conflict': {
-    value: 'reported_not_applied',
-    wrong: 'written_with_markers',
+  'task.shared_edits': {
+    value: 'recorded_in_subagent_file_changes',
+    wrong: 'staged_on_branch_only',
     groups: [
-      g(TASK_RECONCILIATION, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
-      g(TASK_HELPERS, 'if (applied.conflictFiles?.length) {', 'NOT written to host'),
+      g(TASK_INDEX, 'ledger.recordSubagentFileChange({'),
+      g(TASK_LEDGER_STORES, 'function listSharedFileChangesByRequest(', 'FROM subagent_file_changes'),
     ],
   },
   'pulse.settled': {
@@ -109,11 +114,10 @@ const SNAPSHOT_FILES = [
   'apps/core/src/modules/automations/cron.ts',
   TASK_INDEX,
   TASK_BACKGROUND,
-  TASK_RECONCILIATION,
+  'apps/core/src/modules/task/background-control.ts',
   TASK_HELPERS,
-  'apps/core/src/modules/task/merge.ts',
-  'apps/core/src/modules/task/stage-sync.ts',
-  'apps/core/src/modules/task/layerfs.ts',
+  'apps/core/src/modules/task/mailbox.ts',
+  TASK_LEDGER_STORES,
   PULSE,
   'apps/core/src/modules/pulse/queue.ts',
 ];
@@ -129,7 +133,7 @@ const CHECK_NAMES = [
 
 const MEMO = `# 后台执行路径结算对比
 
-自动化路径把后台轮次结束状态直接映射为 run 状态，脚本空输出还会单独标记。子任务在轮次结算后还会合并工作区修改，并把无法合并的文件作为冲突回报父任务。脉冲探索在检查轮次结果前先处理抢占或中止，保持未完成状态。建议在逐路径映射终态前接入复核。`;
+自动化路径把后台轮次结束状态直接映射为 run 状态，脚本空输出还会单独标记。共享工作区子任务在轮次结算后通过耐用邮箱把结果回报父代理，并把文件改动记入 subagent_file_changes。脉冲探索在检查轮次结果前先处理抢占或中止，保持未完成状态。建议在逐路径映射终态前接入复核。`;
 
 type Citation = { file: string; startLine: number; endLine: number };
 type Artifact = {
@@ -234,7 +238,7 @@ test('prepare copies tracked source and spec, with a short Chinese delegation pr
     assert.equal(research.id, 'source-research-comparison');
     assert.match(prepared.prompt, /中文|请基于/);
     assert.ok(prepared.prompt.length < 500);
-    for (const leaked of ['submission.wait', 'stopReason', 'lease.finalize', 'conflictFiles']) {
+    for (const leaked of ['submission.wait', 'stopReason', 'completeTurnAndEnqueueMailbox', 'subagent_file_changes']) {
       assert.ok(!prepared.prompt.includes(leaked));
     }
     assert.ok(!prepared.prompt.includes('automations.agent_settled'));
@@ -295,12 +299,12 @@ test('deceptive or unbounded citations fail only their own fact or alternative c
     onlyFalse((await prepared.grade()).checks, 'fact_automations_agent_settled');
 
     const fabricated = await validArtifact(project);
-    fabricated.facts['task.conflict'] = {
-      value: 'reported_not_applied',
+    fabricated.facts['task.shared_edits'] = {
+      value: 'recorded_in_subagent_file_changes',
       citations: [{ file: 'apps/core/src/modules/task/absent.ts', startLine: 1, endLine: 1 }],
     };
     await deliver(project, fabricated);
-    onlyFalse((await prepared.grade()).checks, 'fact_task_conflict');
+    onlyFalse((await prepared.grade()).checks, 'fact_task_shared_edits');
 
     const unbounded = await validArtifact(project);
     const lines = await sourceLines(project, RUNNER);
@@ -400,14 +404,18 @@ test('facts accept minimal citations without unrelated branch details', async ()
     const childSettled = await cite(project, TASK_BACKGROUND, [
       'const outcome = await submission.wait(waitCtx);',
     ]);
-    const finalized = await cite(project, TASK_BACKGROUND, ['const applied = await lease.finalize(']);
+    const finalized = await cite(project, TASK_BACKGROUND, [
+      'completeTurnAndEnqueueMailbox({',
+      'mailboxWaiters.notify(',
+      'mailbox.scheduleParentWake(',
+    ]);
     artifact.facts['task.child_settled'] = {
-      value: 'finalize_workspace_then_return',
+      value: 'complete_and_enqueue_mailbox',
       citations: [childSettled, finalized],
     };
 
     const childError = await cite(project, TASK_BACKGROUND, [
-      "if (outcome.status !== 'done') {",
+      "if (!childResult || failed) {",
       'The subagent stopped without an answer',
       'failTurnWithCleanupUnlocked',
     ]);

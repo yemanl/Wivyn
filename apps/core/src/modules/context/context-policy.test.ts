@@ -92,7 +92,6 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
     workingState: {
       compactionEntryId: 42,
       todos: [{ content: 'Real todo', status: 'in_progress' }],
-      activePlan: null,
       tasks: [],
       processes: [],
       recentFiles: [],
@@ -122,7 +121,6 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
     workingState: {
       compactionEntryId: 42,
       todos: [{ content: 'Real todo', status: 'in_progress' }],
-      activePlan: null,
       tasks: [],
       processes: [],
       recentFiles: [],
@@ -150,7 +148,6 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
     workingState: {
       compactionEntryId: 55,
       todos: [{ content: 'Parallel todo', status: 'pending' }],
-      activePlan: null,
       tasks: [],
       processes: [],
       recentFiles: [],
@@ -175,7 +172,7 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
   }
 });
 
-test('H2, M7 & M8: queued followUp never leaks into active turn delegation, completed plans retire cleanly, and SQL task filter keeps old active tasks past 100 settled rows', async () => {
+test('H2, M7 & M8: queued followUp never leaks into active turn delegation, completed todos stay durable across compaction, and SQL task filter keeps old active tasks past 100 settled rows', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m9-h2-m7-m8-'));
   const projectDir = join(root, 'project');
   await mkdir(projectDir, { recursive: true });
@@ -206,24 +203,7 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
     const toolCount = req.messages.filter(m => m.role === 'tool').length;
 
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (latestOwner.includes('MAKE_PLAN_M7') && !bodyText.includes('"plan_ready"')) {
-      response.end(
-        toolCalls({
-          id: 'plan-m7',
-          name: 'plan_ready',
-          arguments: {
-            plan: 'RETIRE_ME_PLAN_M7_UNIQUE: finish step one.',
-            steps: ['Finish step one'],
-          },
-        }),
-      );
-      return;
-    }
-    if (latestOwner.includes('COMPLETE_PLAN_M7') && !bodyText.includes('Finish step one')) {
-      response.end(streamed('Done.'));
-      return;
-    }
-    if (latestOwner.includes('COMPLETE_PLAN_M7') && !bodyText.includes('"todo_write"')) {
+    if (latestOwner.includes('COMPLETE_TODOS_M7') && !bodyText.includes('"todo_write"')) {
       response.end(
         toolCalls({
           id: 'todo-m7-done',
@@ -273,32 +253,20 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: projectDir });
 
-    // M7: Hand in a plan, start executing it, complete all todos, then compact -> plan MUST be retired!
-    await core.plan.set({ conversationId, on: true });
+    // M7: Complete todos via todo_write, then compact -> completed todo remains durably persisted.
     await core.conversations.submit(
       SubmissionSchema.parse({
         schemaVersion: 1,
         conversationId,
         requestId: randomUUID(),
-        message: 'MAKE_PLAN_M7',
-      }),
-    );
-    await settled(core, conversationId);
-    await core.plan.set({ conversationId, on: false });
-
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId,
-        requestId: randomUUID(),
-        message: 'COMPLETE_PLAN_M7',
+        message: 'COMPLETE_TODOS_M7',
       }),
     );
     await settled(core, conversationId);
 
     const native = await ctx.use('conversations').resolve(conversationId);
-    const planAfterComplete = await ctx.use('plan').activePlan(native.id);
-    assert.equal(planAfterComplete.text, null, 'M7: completing all todos durably retires the handed-in plan');
+    const todosAfterComplete = await ctx.use('todo').read(native.id);
+    assert.deepEqual(todosAfterComplete, [{ content: 'Finish step one', status: 'completed' }]);
 
     // Push filler so conversation compacts cleanly.
     for (let i = 0; i < 5; i++) {
@@ -359,8 +327,8 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
       'H2: unplaced queued followUp must NEVER appear in turn A',
     );
     assert.ok(
-      !wsDuringA.includes('RETIRE_ME_PLAN_M7_UNIQUE'),
-      'M7: retired plan must NOT appear after compaction',
+      wsDuringA.includes('Finish step one'),
+      'M7: durable todo list survives compaction',
     );
     assert.equal(hasAdjacentUserMessages(aSecondCall.messages), false, 'H6: no adjacent user -> user');
 
@@ -371,37 +339,43 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
     let tick = 1_000;
     const ledger = await openTasksLedger(ledgerDir, () => ++tick);
     try {
-      ledger.insertPending({
-        id: 'old-running-task',
-        ownerConversationId: 'conv-m8',
-        childRequestId: 'cr-0',
-        role: 'explorer',
-        description: 'Old still-running task',
-        prompt: 'keep running',
-      });
-      ledger.markRunning('old-running-task');
-
-      ledger.insertPending({
-        id: 'old-unreported-task',
-        ownerConversationId: 'conv-m8',
-        childRequestId: 'cr-1',
-        role: 'explorer',
-        description: 'Old unreported finished task',
-        prompt: 'done but unreported',
-      });
-      ledger.complete('old-unreported-task', 'summary');
-
-      for (let i = 0; i < 120; i++) {
-        const id = `settled-${i}`;
+      const mkPending = (id: string, taskName: string, reqId: string, description: string, prompt: string) =>
         ledger.insertPending({
           id,
           ownerConversationId: 'conv-m8',
-          childRequestId: `cr-s-${i}`,
-          role: 'explorer',
-          description: `Settled task ${i}`,
-          prompt: 'done',
+          agentPath: `/root/${taskName}`,
+          taskName,
+          delegatedTask: prompt,
+          delegatedRequestId: reqId,
+          childRequestId: reqId,
+          description,
+          prompt,
         });
-        ledger.complete(id, 'ok');
+      const markDone = (id: string, summary: string) => {
+        const row = ledger.get(id)!;
+        ledger.completeTurnAndEnqueueMailbox({
+          agentId: id,
+          submissionId: row.childRequestId,
+          turnNumber: row.turnCount,
+          lastAgentMessage: summary,
+          resultSummary: summary,
+          mailboxMessageId: `msg-${id}`,
+          mailboxBody: summary,
+          provenanceJson: '{}',
+          originRequestId: null,
+        });
+      };
+
+      mkPending('old-running-task', 'old_running', 'cr-0', 'Old still-running task', 'keep running');
+      ledger.markRunning('old-running-task');
+
+      mkPending('old-unreported-task', 'old_unreported', 'cr-1', 'Old unreported finished task', 'done but unreported');
+      markDone('old-unreported-task', 'summary');
+
+      for (let i = 0; i < 120; i++) {
+        const id = `settled-${i}`;
+        mkPending(id, `settled_${i}`, `cr-s-${i}`, `Settled task ${i}`, 'done');
+        markDone(id, 'ok');
         ledger.markReported(id);
       }
 

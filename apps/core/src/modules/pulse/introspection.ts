@@ -438,9 +438,10 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
               const {conversationId, requestId} = evidence.turn;
               const runId = evidence.provenanceOrigin === 'routine' && ctx.has('automations')
                 ? ctx.use('automations').runIdForRequest(conversationId, requestId) : undefined;
-              const taskId = evidence.provenanceOrigin === 'backgroundTask' && ctx.has('task')
-                ? ctx.use('task').taskIdForReport(conversationId, requestId) : undefined;
-              ctx.use('proactivity').captureMemory(keys, {runId, taskId});
+              ctx.use('proactivity').captureMemory(keys, {
+                runId,
+                ...(evidence.provenanceOrigin === 'backgroundTask' ? { turn: evidence.turn } : {}),
+              });
             }
           }
           typedBatchOps.push(

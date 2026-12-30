@@ -41,8 +41,7 @@ export type ProactivityModuleOptions = {
 function formatRoutineTelegramText(run: AutomationRun, automationName: string): string {
   if (run.status === 'succeeded') {
     const body = run.summary?.trim() || 'Completed.';
-    const branchLine = run.stagedBranch ? `\nStaged branch: ${run.stagedBranch}` : '';
-    return `[Automation succeeded] ${automationName}\n${body}${branchLine}`;
+    return `[Automation succeeded] ${automationName}\n${body}`;
   }
   const detail = run.error?.trim() || run.reason?.trim() || 'Execution failed.';
   return `[Automation failed] ${automationName}\n${detail}`;
@@ -280,6 +279,7 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
       ready() {
         if (stopped) return;
         const s = requireStore();
+        if (ctx.has('task')) s.inTransaction(() => s.migrateTaskReports(ctx.use('task')));
         if (!s.version('baseline'))
           s.inTransaction(() => {
             for (const change of collectBriefingSources(s, ctx, () => {}, true))

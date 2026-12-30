@@ -122,13 +122,18 @@ export default defineModule(ctx => {
       async execute({ command, cwd }, call) {
         const turn = await conversations().activeTurnOf(call.conversationId);
         if (!turn) throw new Error('This conversation is not registered.');
-        const folder = resolve(call.env?.cwd ?? homedir(), cwd ?? '.');
+        const baseCwd = call.env?.cwd ?? homedir();
+        const folder = resolve(baseCwd, cwd ?? '.');
         if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`No folder at ${folder}.`);
+        const finish = ctx.has('task')
+          ? ctx.use('task').beginSharedShellObservation(call.conversationId, PROCESS_TOOLS.start)
+          : undefined;
         const job = table.start(turn.rootConversationId, command, folder, {
           childConversationId: turn.childConversationId,
           rootRequestId: turn.rootRequestId,
           taskCallId: call.callId,
         });
+        if (finish) void job.ended.then(finish).catch(() => {}); // Missing end keeps evidence conservative.
         await within(job.ended, GLANCE_MS);
         return result(job);
       },
@@ -154,7 +159,6 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
-    mutatesState: true,
     content: 'terminal',
   };
 
@@ -171,7 +175,6 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
-    mutatesState: true,
     content: 'terminal',
   };
 

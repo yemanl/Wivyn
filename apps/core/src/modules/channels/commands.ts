@@ -152,6 +152,7 @@ export function createTelegramSendTool(opts: {
           const gated = opts.ctx.use('proactivity').submit({
             dedupKey: `telegram_send:${callId}`,
             sourceKind,
+            contributorTaskIds: prov?.report?.contributors?.map(c => c.taskId),
             sourceId: taskId ?? prov?.routine?.runId ?? callId,
             automationId: routineId,
             unresolvedOrigin: !prov?.rootRequestId || (!routineId && !taskId && !pulse),
@@ -228,6 +229,5 @@ export function createTelegramSendTool(opts: {
     }),
     deferred: true as const,
     effect: 'none',
-    mutatesState: true,
   };
 }

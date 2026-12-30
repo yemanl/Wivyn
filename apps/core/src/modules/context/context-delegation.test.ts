@@ -93,12 +93,14 @@ test('M9 R2 M2, M3 & L3: compaction preserves cross-category file recency, rejec
   const weirdCompact = makeEntry(id++, 'pi.compaction', [userMsg(weirdSummary)]);
   assert.deepEqual(extractFileOps([weirdCompact]).modifiedFiles, [weirdPath]);
 
-  // L3: Oversized activePlan still reserves recovery budget for lower-priority tasks and recent files,
+  // L3: Oversized todos still reserve recovery budget for lower-priority tasks and recent files,
   // and recent-file overflow guidance never recommends bare `read` without a path.
   const reservedReminder = renderWorkingStateReminder({
     compactionEntryId: 120,
-    todos: [{ content: 'Finish step 1', status: 'in_progress' }],
-    activePlan: 'Detailed architecture plan paragraph with extensive specs. '.repeat(350),
+    todos: Array.from({ length: 60 }, (_, i) => ({
+      content: `Detailed architecture step ${i}: inspect subsystem invariants and verify outputs.`,
+      status: i === 0 ? ('in_progress' as const) : ('pending' as const),
+    })),
     tasks: Array.from({ length: 12 }, (_, i) => ({
       id: `bg-${i}`,
       status: 'running',
@@ -115,11 +117,11 @@ test('M9 R2 M2, M3 & L3: compaction preserves cross-category file recency, rejec
     reservedReminder.includes('### Background Tasks'),
     'L3: reserved budget keeps tasks section visible',
   );
-  assert.ok(reservedReminder.includes('use wait_agent or close_agent'), 'L3: task recovery hint preserved');
+  assert.ok(reservedReminder.includes('use list_agents or wait_agent'), 'L3: task recovery hint preserved');
   assert.ok(!reservedReminder.includes('use read to inspect'), 'L3: never recommends bare read without path');
 });
 
-test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context hook avoids full-history entry scans, unrelated todos atomically retire abandoned plans, and task list surfaces old active/unreported tasks', async () => {
+test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context hook avoids full-history entry scans, todo_write replaces task list durably, and task list surfaces old active/unreported tasks', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m9-r2-m1-m4-m5-'));
   const projectDir = join(root, 'project');
   await mkdir(projectDir, { recursive: true });
@@ -137,7 +139,7 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
   });
   const captured: ModelRequest[] = [];
   let compactionRan = false;
-  let phase: 'm5_plan' | 'm5_abandon' | 'm1_delegation' = 'm5_plan';
+  let phase: 'm5_todos' | 'm1_delegation' = 'm5_todos';
   let m1TurnStep = 0;
 
   const server = await gateway(async (body, response) => {
@@ -152,29 +154,11 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
     captured.push(req);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
 
-    if (phase === 'm5_plan') {
-      if (!text.includes('The plan is with the owner')) {
-        response.end(
-          toolCalls({
-            id: 'plan-r2-1',
-            name: 'plan_ready',
-            arguments: {
-              plan: 'ABANDONED_PLAN_MARKER: Rewrite auth layer',
-              steps: ['Audit auth middleware', 'Replace token store'],
-            },
-          }),
-        );
-        return;
-      }
-      response.end(streamed('Plan handed in.'));
-      return;
-    }
-
-    if (phase === 'm5_abandon') {
+    if (phase === 'm5_todos') {
       if (!text.includes('Task list updated:')) {
         response.end(
           toolCalls({
-            id: 'todo-abandon-1',
+            id: 'todo-replace-1',
             name: 'todo_write',
             arguments: {
               todos: [
@@ -267,21 +251,7 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
     await core.conversations.update({ action: 'project', conversationId, cwd: projectDir });
     const native = await ctx.use('conversations').resolve(conversationId);
 
-    // M5: Hand in plan, start execution, then replace todos with unrelated pending items -> plan atomically retires.
-    await core.plan.set({ conversationId, on: true });
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId,
-        requestId: randomUUID(),
-        message: 'Plan auth rewrite.',
-      }),
-    );
-    await settled(core, conversationId);
-    await core.plan.set({ conversationId, on: false });
-    assert.ok((await ctx.use('plan').activePlan(native.id)).text?.includes('ABANDONED_PLAN_MARKER'));
-
-    phase = 'm5_abandon';
+    // M5: Replace todos durably via todo_write.
     await core.conversations.submit(
       SubmissionSchema.parse({
         schemaVersion: 1,
@@ -291,11 +261,11 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
       }),
     );
     await settled(core, conversationId);
-    assert.equal(
-      (await ctx.use('plan').activePlan(native.id)).text,
-      null,
-      'M5: unrelated todo replacement atomically retires abandoned plan',
-    );
+    assert.deepEqual(await ctx.use('todo').read(native.id), [
+      { content: 'Audit auth middleware', status: 'completed' },
+      { content: 'Unrelated billing export fix', status: 'in_progress' },
+      { content: 'Add CSV unit test', status: 'pending' },
+    ]);
 
     // L3: Insert 1 old running task + 1 old unreported finished task + 105 newer settled tasks,
     // and verify `listByOwner` (backing `task({ action: "list" })`) surfaces BOTH old active/unreported tasks!
@@ -305,56 +275,56 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
     let l3Tick = 1_000;
     const ledger = await openTasksLedger(l3LedgerDir, () => ++l3Tick);
     try {
-      ledger.insertPending({
-        id: 'l3-old-running',
-        ownerConversationId: conversationId,
-        childRequestId: randomUUID(),
-        role: 'explorer',
-        description: 'Old still-running background task',
-        prompt: 'keep exploring',
-      });
+      const mkPending = (id: string, taskName: string, description: string, prompt: string) => {
+        const reqId = randomUUID();
+        return ledger.insertPending({
+          id,
+          ownerConversationId: conversationId,
+          agentPath: `/root/${taskName}`,
+          taskName,
+          delegatedTask: prompt,
+          delegatedRequestId: reqId,
+          childRequestId: reqId,
+          description,
+          prompt,
+        });
+      };
+      const markDone = (id: string, summary: string) => {
+        const row = ledger.get(id)!;
+        ledger.completeTurnAndEnqueueMailbox({
+          agentId: id,
+          submissionId: row.childRequestId,
+          turnNumber: row.turnCount,
+          lastAgentMessage: summary,
+          resultSummary: summary,
+          mailboxMessageId: randomUUID(),
+          mailboxBody: summary,
+          provenanceJson: '{}',
+          originRequestId: null,
+        });
+      };
+      mkPending('l3-old-running', 'old_running', 'Old still-running background task', 'keep exploring');
       ledger.markRunning('l3-old-running');
-      ledger.insertPending({
-        id: 'l3-old-unreported',
-        ownerConversationId: conversationId,
-        childRequestId: randomUUID(),
-        role: 'explorer',
-        description: 'Old finished unreported background task',
-        prompt: 'done but unreported',
-      });
-      ledger.complete('l3-old-unreported', 'finished summary');
+      mkPending('l3-old-unreported', 'old_unreported', 'Old finished unreported background task', 'done but unreported');
+      markDone('l3-old-unreported', 'finished summary');
       for (let i = 0; i < 105; i++) {
         const tid = `l3-settled-${i}`;
-        ledger.insertPending({
-          id: tid,
-          ownerConversationId: conversationId,
-          childRequestId: randomUUID(),
-          role: 'explorer',
-          description: `Settled task ${i}`,
-          prompt: 'done',
-        });
-        ledger.complete(tid, 'ok');
+        mkPending(tid, `settled_${i}`, `Settled task ${i}`, 'done');
+        markDone(tid, 'ok');
         ledger.markReported(tid);
       }
       for (let i = 0; i < 105; i++) {
-        ledger.insertPending({
-          id: `queued-${i}`,
-          ownerConversationId: conversationId,
-          childRequestId: randomUUID(),
-          role: 'explorer',
-          description: 'Still pending',
-          prompt: 'Investigate',
-        });
+        mkPending(`queued-${i}`, `queued_${i}`, 'Still pending', 'Investigate');
       }
-      const listed = ledger.listActiveFirstByOwner(conversationId);
-      assert.equal(listed.length, 107);
+      const listed = ledger.listActiveOrUnreportedByOwner(conversationId, { limit: 200 }).tasks;
+      assert.ok(listed.length >= 107);
       assert.ok(
         listed.some(t => t.id === 'l3-old-running'),
-        'L3: listActiveFirstByOwner must surface old running task past 105 settled rows',
+        'L3: listActiveOrUnreportedByOwner must surface old running task past 105 settled rows',
       );
       assert.ok(
         listed.some(t => t.id === 'l3-old-unreported'),
-        'L3: listActiveFirstByOwner must surface old unreported task past 105 settled rows',
+        'L3: listActiveOrUnreportedByOwner must surface old unreported task past 105 settled rows',
       );
     } finally {
       ledger.close();

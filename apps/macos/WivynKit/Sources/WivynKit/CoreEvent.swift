@@ -14,7 +14,6 @@ public enum CoreEvent: Sendable {
   case processOutput(conversationId: ConversationId, processId: String)
   case lspChanged(LspOverview)
   case changesChanged(ConversationId)
-  case planChanged(ConversationId)
 
   public enum MindArea: String, Sendable {
     case memory
@@ -61,9 +60,6 @@ public enum CoreEvent: Sendable {
     }
     if let payload = raw.decode(Modules.Changes.ChangedEvent.self) {
       return .changesChanged(payload.conversationId)
-    }
-    if let payload = raw.decode(Modules.Plan.ChangedEvent.self) {
-      return .planChanged(payload.conversationId)
     }
     return nil
   }

@@ -32,7 +32,6 @@
     "nightly:seed": "pnpm exec tsx --conditions=development scripts/seed-nightly.ts",
     "app:stable": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel stable",
     "app:nightly": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel nightly",
-    "layerfs:build": "pnpm exec tsx --conditions=development scripts/build-layerfs.ts",
     "build": "pnpm -r build",
     "docs": "pnpm exec tsx --conditions=development scripts/docs/check.ts",
     "docs:generate": "pnpm exec tsx --conditions=development scripts/docs/check.ts --write"

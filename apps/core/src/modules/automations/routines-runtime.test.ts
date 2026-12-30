@@ -11,8 +11,6 @@ import { setTimeout as pause } from 'node:timers/promises';
 import {
   NoticeSchema,
   SubmissionSchema,
-  WAIT_AGENT_TOOL,
-  WaitAgentDetailsSchema,
   type Notice,
 } from '@wivyn/protocol';
 import { defineModule, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
@@ -83,12 +81,12 @@ async function startMockTelegram(token: string) {
   };
 }
 
-test('structured silent for agent & code_dry_run suppresses all channels, while owner turn rejects routine_report_silent', async () => {
+test('structured silent for agent suppresses all channels, while owner turn rejects routine_report_silent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m4-silent-'));
   const tgToken = '123456:TEST_TOKEN_M4';
   const telegram = await startMockTelegram(tgToken);
 
-  let mode: 'agent_silent' | 'agent_alert' | 'dry_silent' | 'dry_fail' | 'owner_misuse' = 'agent_silent';
+  let mode: 'agent_silent' | 'agent_alert' | 'owner_misuse' = 'agent_silent';
   const model = await gateway((body: GatewayBody, response) => {
     const lastRole = body.messages.at(-1)?.role;
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -105,20 +103,6 @@ test('structured silent for agent & code_dry_run suppresses all channels, while 
     }
     if (mode === 'agent_alert') {
       response.end(streamed('ALERT: Disk usage above 90%'));
-      return;
-    }
-    if (mode === 'dry_silent') {
-      response.end(
-        toolCalls({
-          id: 'call_dry_silent_1',
-          name: ROUTINE_SILENT_TOOL,
-          arguments: { reason: 'codebase already clean' },
-        }),
-      );
-      return;
-    }
-    if (mode === 'dry_fail') {
-      response.end(streamed('Looked at code, no branch staged.'));
       return;
     }
     // owner_misuse: first turn calls routine_report_silent, must get isError and continue to answer!
@@ -168,42 +152,7 @@ test('structured silent for agent & code_dry_run suppresses all channels, while 
     assert.equal(noticesOf(core).length, 0);
     assert.equal(telegram.sentMessages.length, 0);
 
-    // 2. code_dry_run calling routine_report_silent with no staged branch -> silent, zero notifications
-    mode = 'dry_silent';
-    const dryAuto = await core.automations.create({
-      name: 'Dry Run Check',
-      mode: 'code_dry_run',
-      scheduleKind: 'interval',
-      intervalMinutes: 60,
-      prompt: 'Check codebase for lint issues',
-      respectQuietHours: false,
-    });
-    const drySilentRun = await core.automations.runNow({ id: dryAuto.id });
-    assert.equal(drySilentRun.status, 'silent');
-    assert.equal(drySilentRun.silentReason, 'codebase already clean');
-    await pause(150);
-    assert.equal(runCompletedEventsOf(core).length, 0);
-    assert.equal(noticesOf(core).length, 0);
-    assert.equal(telegram.sentMessages.length, 0);
-
-    // 3. code_dry_run WITHOUT routine_report_silent and no staged branch -> failed: dry_run_no_staged_branch,
-    //    and notifications.posted emits kind: 'failed' (NOT 'completed')
-    mode = 'dry_fail';
-    const dryFailRun = await core.automations.runNow({ id: dryAuto.id });
-    assert.equal(dryFailRun.status, 'failed');
-    assert.equal(dryFailRun.error, 'dry_run_no_staged_branch');
-    assert.ok(dryFailRun.requestId);
-    await until(
-      () => noticesOf(core).some(n => n.eventId === `failed:${dryFailRun.requestId}`),
-      'dry_run_no_staged_branch did not emit failed notice',
-    );
-    assert.ok(
-      !noticesOf(core).some(n => n.eventId === `completed:${dryFailRun.requestId}`),
-      'dry_run_no_staged_branch must NOT emit completed notice',
-    );
-    await until(() => telegram.sentMessages.length >= 1, 'dry_run failure was not forwarded to Telegram');
-
-    // 4. Non-silent agent routine -> succeeded, emits runCompleted, Telegram forward, notifications.posted completed
+    // 2. Non-silent agent routine -> succeeded, emits runCompleted, Telegram forward, notifications.posted completed
     mode = 'agent_alert';
     const alertRun = await core.automations.runNow({ id: agentAuto.id });
     assert.equal(alertRun.status, 'succeeded');
@@ -213,11 +162,11 @@ test('structured silent for agent & code_dry_run suppresses all channels, while 
       () => noticesOf(core).some(n => n.eventId === `completed:${alertRun.requestId}`),
       'succeeded routine did not emit completed notice',
     );
-    assert.equal(runCompletedEventsOf(core).length, 2); // dryFailRun + alertRun
-    await until(() => telegram.sentMessages.length >= 2, 'alert routine was not forwarded to Telegram');
-    assert.match(telegram.sentMessages[1]!.text, /ALERT: Disk usage above 90%/);
+    assert.equal(runCompletedEventsOf(core).length, 1);
+    await until(() => telegram.sentMessages.length >= 1, 'alert routine was not forwarded to Telegram');
+    assert.match(telegram.sentMessages[0]!.text, /ALERT: Disk usage above 90%/);
 
-    // 5. routine_report_silent called during an owner turn -> isError: true, does NOT terminate owner turn
+    // 3. routine_report_silent called during an owner turn -> isError: true, does NOT terminate owner turn
     mode = 'owner_misuse';
     const rootId = await core.root();
     const ownerReqId = randomUUID();
@@ -696,7 +645,7 @@ test('pre-M4 automations.sqlite migrates cleanly in place and crash recovery rec
   }
 });
 
-test('large event payloads and near-limit prompts admit cleanly in both agent and code_dry_run modes without wasting budget', async () => {
+test('large event payloads and near-limit prompts admit cleanly in agent mode without wasting budget', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m4-large-prompt-'));
   const observedPrompts: string[] = [];
 
@@ -705,50 +654,10 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
     const hasToolResult = body.messages.some(m => m.role === 'tool');
     if (!hasToolResult) observedPrompts.push(prompt);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (prompt.includes('[Automation mode: code_dry_run]') && !hasToolResult) {
-      response.end(
-        toolCalls({
-          id: 'call_stage_large',
-          name: WAIT_AGENT_TOOL,
-          arguments: { targets: ['11111111-1111-4111-8111-111111111111'] },
-        }),
-      );
-      return;
-    }
     response.end(streamed('LARGE_PROMPT_HANDLED_OK'));
   });
 
-  type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
-  const stubTask = defineModule(() => ({
-    name: 'stub-task-large-prompt',
-    wraps: [
-      {
-        kind: 'tool' as const,
-        tool: WAIT_AGENT_TOOL,
-        wrap: (tool: ModuleTool): ModuleTool => ({
-          ...tool,
-          async execute() {
-            const agentId = '11111111-1111-4111-8111-111111111111';
-            const details = WaitAgentDetailsSchema.parse({
-              status: {
-                [agentId]: {
-                  status: 'completed',
-                  last_agent_message: 'Staged t-large-dry-1',
-                  changedFiles: ['src/a.ts'],
-                  stagedBranch: 't-large-dry-1',
-                },
-              },
-              timed_out: false,
-              stagedBranches: ['t-large-dry-1'],
-            }) as ToolDetails;
-            return { output: [{ type: 'text', text: 'Staged t-large-dry-1' }], details };
-          },
-        }),
-      },
-    ],
-  }));
-
-  const core = await openCore(root, { env: model.env(), extra: [stubTask] });
+  const core = await openCore(root, { env: model.env() });
   try {
     const nearLimitPrompt = `Inspect payload carefully: ${'P'.repeat(7_900)}`;
     const largePayload = { blob: '你好🚀'.repeat(6_000), count: 42 };
@@ -760,14 +669,6 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
       maxRuns: 1,
       respectQuietHours: false,
       trigger: { kind: 'event', source: 'webhook', eventTypes: ['big.agent'] },
-    });
-    const dryRoutine = await core.automations.create({
-      name: 'Large DryRun Routine',
-      mode: 'code_dry_run',
-      prompt: nearLimitPrompt,
-      maxRuns: 1,
-      respectQuietHours: false,
-      trigger: { kind: 'event', source: 'webhook', eventTypes: ['big.dry'] },
     });
 
     const agentRes = await core.automations.ingestEvent({
@@ -781,19 +682,8 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
     assert.equal(agentRes.runs[0]!.status, 'succeeded');
     assert.equal(agentRes.runs[0]!.summary, 'LARGE_PROMPT_HANDLED_OK');
 
-    const dryRes = await core.automations.ingestEvent({
-      source: 'webhook',
-      type: 'big.dry',
-      eventId: 'evt-big-dry-1',
-      payload: largePayload,
-      wait: true,
-    });
-    assert.equal(dryRes.runs.length, 1);
-    assert.equal(dryRes.runs[0]!.status, 'succeeded');
-    assert.equal(dryRes.runs[0]!.stagedBranch, 't-large-dry-1');
-
-    // Verify embedded JSON in each prompt block parses cleanly
-    assert.equal(observedPrompts.length, 2);
+    // Verify embedded JSON in the prompt block parses cleanly
+    assert.equal(observedPrompts.length, 1);
     for (const prompt of observedPrompts) {
       const match = /```json\n([\s\S]*?)\n```/.exec(prompt);
       assert.ok(match, 'event prompt block missing json fence');
@@ -801,7 +691,7 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
       assert.equal(parsed.payloadTruncated, true);
     }
 
-    // Also verify near-limit prompt without event works in both modes
+    // Also verify near-limit prompt without event works in agent mode
     const schedAgent = await core.automations.create({
       name: 'Near-Limit Scheduled Agent',
       mode: 'agent',
@@ -815,7 +705,6 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
 
     const autos = (await core.automations.list({ includeDisabled: true })).automations;
     assert.equal(autos.find(a => a.id === agentRoutine.id)!.runCount, 1);
-    assert.equal(autos.find(a => a.id === dryRoutine.id)!.runCount, 1);
   } finally {
     await core.close();
     await model.close();
@@ -969,96 +858,6 @@ test('non-terminal routine_report_silent mixed with ordinary tool does not suppr
       'completed notification must fire for genuine alert after mixed tool round',
     );
   } finally {
-    await core.close();
-    await model.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('crash reconciliation classifies runs using persisted execution mode even if automation mode changes before restart', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m4-mode-snap-'));
-  let holdGateway = true;
-  let hits = 0;
-  const heldResponses = new Set<ServerResponse>();
-
-  const model = await gateway((_body: GatewayBody, response) => {
-    hits += 1;
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (holdGateway) {
-      heldResponses.add(response);
-      response.on('close', () => heldResponses.delete(response));
-      response.flushHeaders();
-      return;
-    }
-    response.end(streamed('PLAIN_TEXT_NO_STAGED_BRANCH'));
-  });
-
-  let core = await openCore(root, { env: model.env() });
-  try {
-    // 1. Start as code_dry_run (will produce no staged branch), then change to agent before restart
-    const dryToAgent = await core.automations.create({
-      name: 'DryToAgent',
-      mode: 'code_dry_run',
-      prompt: 'Run dry check',
-      respectQuietHours: false,
-      trigger: { kind: 'event', source: 'webhook', eventTypes: ['mode.a'] },
-    });
-    // 2. Start as agent (plain text succeeds), then change to code_dry_run before restart
-    const agentToDry = await core.automations.create({
-      name: 'AgentToDry',
-      mode: 'agent',
-      prompt: 'Run agent check',
-      respectQuietHours: false,
-      trigger: { kind: 'event', source: 'webhook', eventTypes: ['mode.b'] },
-    });
-
-    const d1 = await core.automations.ingestEvent({
-      source: 'webhook',
-      type: 'mode.a',
-      eventId: 'mode-evt-1',
-      payload: {},
-      wait: false,
-    });
-    const d2 = await core.automations.ingestEvent({
-      source: 'webhook',
-      type: 'mode.b',
-      eventId: 'mode-evt-2',
-      payload: {},
-      wait: false,
-    });
-    assert.equal(d1.runs.length, 1);
-    assert.equal(d2.runs.length, 1);
-
-    await until(() => hits >= 2, 'both runs did not hit model gateway');
-
-    // Flip modes BEFORE restart!
-    await core.automations.update({ id: dryToAgent.id, mode: 'agent' });
-    await core.automations.update({ id: agentToDry.id, mode: 'code_dry_run' });
-
-    holdGateway = false;
-    const closing = core.close();
-    for (const res of heldResponses) res.destroy();
-    heldResponses.clear();
-    await closing;
-
-    core = await openCore(root, { env: model.env() });
-    await until(async () => {
-      const r1 = (await core.automations.runs({ automationId: dryToAgent.id })).runs[0];
-      const r2 = (await core.automations.runs({ automationId: agentToDry.id })).runs[0];
-      return r1?.status !== 'running' && r2?.status !== 'running';
-    }, 'runs did not settle after restart');
-
-    const r1 = (await core.automations.runs({ automationId: dryToAgent.id })).runs[0]!;
-    const r2 = (await core.automations.runs({ automationId: agentToDry.id })).runs[0]!;
-
-    // DryToAgent started as code_dry_run -> MUST fail dry_run_no_staged_branch despite now being agent
-    assert.equal(r1.status, 'failed');
-    assert.equal(r1.error, 'dry_run_no_staged_branch');
-    // AgentToDry started as agent -> MUST succeed despite now being code_dry_run
-    assert.equal(r2.status, 'succeeded');
-    assert.equal(r2.summary, 'PLAIN_TEXT_NO_STAGED_BRANCH');
-  } finally {
-    for (const res of heldResponses) res.destroy();
     await core.close();
     await model.close();
     await rm(root, { recursive: true, force: true });

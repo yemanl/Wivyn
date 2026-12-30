@@ -53,6 +53,7 @@ import {
   configureConversation,
   recoverPendingAdmissions,
 } from './recovery.js';
+import { sanitizeRetiredPlanInTx } from './retired-plan-migration.js';
 import {
   Admissions,
   classifyEntries,
@@ -805,6 +806,7 @@ export default defineModule(ctx => {
           parent,
           ...(backgroundTaskId ? { backgroundTaskId } : {}),
         });
+        await sanitizeRetiredPlanInTx(ctx, tx, native, { isChild: true, isPulse: false });
         return conversationId;
       },
       appendChildRequest: (conversationId, input) =>

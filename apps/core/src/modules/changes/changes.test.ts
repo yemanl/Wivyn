@@ -1,65 +1,22 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmod, link, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
-import { collectFilesRecursively, type WorkspaceFileEdit } from '../task/stage-sync.js';
-import { TurnWorkspaceManager } from '../task/workspace.js';
 import { openBlobStore } from './blobs.js';
 import { inspectFileState } from './observe.js';
 
 type Body = { messages: { role: string; content: unknown }[] };
 
-test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths, subagent attribution and bash-first tainting', async t => {
+test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths, subagent attribution and bash-first tainting', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-changes-'));
   const project = join(root, 'project');
-  const mockMount = join(root, 'mock-mount');
   await mkdir(join(project, '.git'), { recursive: true });
-  await mkdir(mockMount, { recursive: true });
   await writeFile(join(project, 'run.sh'), '#!/bin/sh\necho v0\n', { mode: 0o755 });
   await chmod(join(project, 'run.sh'), 0o755);
-
-  // H17: Deterministic mock workspace lease so change-attribution coverage never depends on host LayerFS binaries.
-  t.mock.method(TurnWorkspaceManager.prototype, 'acquire', async ({ branch, projectCwd }: { branch: string; projectCwd: string }) => ({
-    branch,
-    workspaceHandle: `mock-${branch}`,
-    mountPath: mockMount,
-    projectCwd,
-    warmStart: false,
-    syncedFiles: 0,
-    async finalize(applyCleanEdits: (edits: readonly WorkspaceFileEdit[]) => Promise<void>) {
-      const files: string[] = [];
-      await collectFilesRecursively(mockMount, mockMount, files);
-      const edits: WorkspaceFileEdit[] = [];
-      for (const relPath of files) {
-        const abs = join(mockMount, relPath);
-        const info = await lstat(abs);
-        if (!info.isFile()) continue;
-        edits.push({
-          relPath,
-          action: 'write',
-          content: await readFile(abs),
-          mode: info.mode & 0o777,
-        });
-      }
-      if (edits.length > 0) await applyCleanEdits(edits);
-      return {
-        changedFiles: edits.map(e => e.relPath),
-        mergedFiles: [],
-        conflictFiles: [],
-        conflictDetails: [],
-      };
-    },
-    async release() {},
-  }));
-  t.mock.method(
-    TurnWorkspaceManager.prototype,
-    'isManagedMountPath',
-    (cwd: string | null | undefined) => Boolean(cwd && (cwd === mockMount || cwd.startsWith(`${mockMount}/`))),
-  );
 
   let spawnedAgentId = '';
   let waitStatusJson = '';
@@ -99,26 +56,34 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
       }
       return;
     }
+    if (lastUser.includes('Message Type: FINAL_ANSWER')) {
+      const waitTool = [...body.messages].reverse().find(m => m.role === 'tool');
+      if (waitTool && !waitStatusJson) {
+        waitStatusJson = typeof waitTool.content === 'string' ? waitTool.content : JSON.stringify(waitTool.content);
+      }
+      res.end(streamed('Turn 2 done.'));
+      return;
+    }
     if (lastUser.includes('TURN_2_SUBAGENT')) {
       if (!toolMsgs.length) {
         res.end(toolCalls({
           id: 't_sub',
           name: 'spawn_agent',
-          arguments: { agent_type: 'worker', message: 'SUBAGENT_WRITE_TASK' },
+          arguments: { task_name: 'gitignore_writer', message: 'SUBAGENT_WRITE_TASK' },
         }));
       } else if (toolMsgs.length === 1) {
-        let agentId: string | undefined;
+        let agentPath: string | undefined;
         try {
-          agentId = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_id?: string }).agent_id;
+          agentPath = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_path?: string }).agent_path;
         } catch {
-          agentId = undefined;
+          agentPath = undefined;
         }
-        if (agentId) {
-          spawnedAgentId = agentId;
+        if (agentPath) {
+          spawnedAgentId = agentPath;
           res.end(toolCalls({
             id: 't_wait',
             name: 'wait_agent',
-            arguments: { targets: [agentId] },
+            arguments: {},
           }));
         } else {
           res.end(streamed('Subagent failed to start.'));
@@ -163,10 +128,10 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
     await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r3, message: 'TURN_3_BASH_FIRST' }));
     await settled(core, convId);
 
-    // Assert worker spawn, wait completion, and host `.gitignore` creation explicitly before checking aggregates.
-    assert.ok(spawnedAgentId, 'worker subagent must spawn successfully');
-    const waitParsed = JSON.parse(waitStatusJson) as { status?: Record<string, { status?: string }> };
-    assert.equal(waitParsed.status?.[spawnedAgentId]?.status, 'completed', 'worker subagent must complete cleanly');
+    // Assert subagent spawn, wait completion, and host `.gitignore` creation explicitly before checking aggregates.
+    assert.equal(spawnedAgentId, '/root/gitignore_writer', 'shared subagent must spawn successfully');
+    const waitParsed = JSON.parse(waitStatusJson) as { timed_out?: boolean };
+    assert.equal(waitParsed.timed_out, false, 'subagent wait must complete cleanly');
     assert.equal(await readFile(join(project, '.gitignore'), 'utf8'), 'node_modules/\n');
 
     // Blobs live strictly in <dataDirectory>/modules/changes/blobs, never in home!

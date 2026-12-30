@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
-import { join, relative } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { normalizeCodemodeSourceTimeout } from '../../runtime/codemode-evidence.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
-import { resolveLayerFSBinaries } from '../task/layerfs.js';
-import { remapSubagentToolArgs } from '../task/helpers.js';
 
 import { type Body, submit, lastUserText, toolMsgsAfterLastUser, systemTextOf } from './test-support.js';
 
@@ -84,7 +81,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
                 'if (load(key) !== undefined || load("[REDACTED]") !== "distinct") throw Error("key collision");',
                 'store(key, undefined);',
                 'store("saved_key", undefined);',
-                'const forbidden = ["ask_owner", "plan_ready", "spawn_agent", "send_input", "wait_agent", "close_agent", "resume_agent", "agent_branch", "codemode"];',
+                'const forbidden = ["ask_owner", "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents", "codemode"];',
                 'const results = {};',
                 'for (const name of forbidden) {',
                 '  const inAll = ALL_TOOLS.some(t => t.name === name);',
@@ -178,7 +175,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
     const loadBody = capturedBodies.at(-1)!;
     const loadRes = toolMsgsAfterLastUser(loadBody)[0]!.content;
     assert.match(loadRes, /"loaded":\{"sum":42\}/);
-    for (const forbidden of ['ask_owner', 'plan_ready', 'spawn_agent', 'send_input', 'wait_agent', 'close_agent', 'resume_agent', 'agent_branch', 'codemode']) {
+    for (const forbidden of ['ask_owner', 'spawn_agent', 'send_message', 'followup_task', 'wait_agent', 'interrupt_agent', 'list_agents', 'codemode']) {
       assert.match(
         loadRes,
         new RegExp(`"${forbidden}":\\{"inAll":false,"callErr":".+?"\\}`),
@@ -209,189 +206,79 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
   }
 });
 
-test('(c) plan mode offers codemode, allows nested reads, and blocks nested write/edit/bash', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-codemode-plan-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'readme.txt'), 'PLAN_READ_OK\n', 'utf8');
-
-  const bodies: Body[] = [];
-  const server = await gateway((body: Body, response) => {
-    bodies.push(body);
-    const tools = toolMsgsAfterLastUser(body);
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (tools.length === 0) {
-      response.end(
-        toolCalls({
-          id: 'cm-plan-1',
-          name: 'codemode',
-          arguments: {
-            code: [
-              'const readOut = await tools.read({ path: "readme.txt" });',
-              'const attempts = {};',
-              'for (const [name, args] of [',
-              '  ["write", { path: "blocked.txt", content: "nope" }],',
-              '  ["edit", { path: "readme.txt", oldText: "PLAN_READ_OK", newText: "HACKED" }],',
-              '  ["bash", { command: "echo nope > bash-blocked.txt" }],',
-              ']) {',
-              '  try {',
-              '    await tools[name](args);',
-              '    attempts[name] = "ALLOWED";',
-              '  } catch (e) {',
-              '    attempts[name] = "BLOCKED:" + String(e.message || e);',
-              '  }',
-              '}',
-              'return { readOk: readOut.includes("PLAN_READ_OK"), hidden: !ALL_TOOLS.some(t => ["write","edit","bash"].includes(t.name)), attempts };',
-            ].join('\n'),
-          },
-        }),
-      );
-      return;
-    }
-    response.end(streamed('Plan inspection complete.'));
-  });
-
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const conversationId = await core.root();
-    await core.conversations.update({ action: 'project', conversationId, cwd: project });
-    await core.plan.set({ conversationId, on: true });
-
-    await submit(core, conversationId, 'Inspect readme in plan mode.');
-    await settled(core, conversationId);
-
-    const offered = (bodies[0]!.tools ?? []).map(t => t.function.name);
-    assert.ok(offered.includes('codemode'), 'codemode must be offered during plan mode');
-    assert.ok(!offered.includes('write'));
-    assert.ok(!offered.includes('edit'));
-    assert.ok(!offered.includes('bash'));
-
-    const resText = toolMsgsAfterLastUser(bodies[1]!)[0]!.content;
-    assert.match(resText, /"readOk":true/);
-    assert.match(resText, /"hidden":true/);
-    assert.match(resText, /"write":"BLOCKED:/);
-    assert.match(resText, /"edit":"BLOCKED:/);
-    assert.match(resText, /"bash":"BLOCKED:/);
-
-    await assert.rejects(stat(join(project, 'blocked.txt')), { code: 'ENOENT' });
-    await assert.rejects(stat(join(project, 'bash-blocked.txt')), { code: 'ENOENT' });
-    assert.equal(await readFile(join(project, 'readme.txt'), 'utf8'), 'PLAN_READ_OK\n');
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('(d) explore subagent allows read-only codemode and blocks mutations; general subagent runs codemode and remaps LayerFS paths', async () => {
+test('(c) subagent runs codemode in shared workspace while enforcing child tool boundaries', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-codemode-subagent-'));
   const workDir = join(root, 'work');
   await mkdir(workDir, { recursive: true });
   const infoPath = join(workDir, 'info.txt');
   await writeFile(infoPath, 'SUBAGENT_SOURCE_DATA\n', 'utf8');
-  const generalWritePath = join(workDir, 'general-cm-created.txt');
+  const childWritePath = join(workDir, 'general-cm-created.txt');
 
-  let exploreOffered: string[] = [];
-  let exploreScriptResult = '';
-  let generalOffered: string[] = [];
+  let childOffered: string[] = [];
+  let childScriptResult = '';
 
   const server = await gateway((body: Body, response) => {
     const prompt = lastUserText(body);
     const tools = toolMsgsAfterLastUser(body);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
 
-    if (prompt.startsWith('[Subagent ')) {
-      response.end(streamed('Ack.'));
-      return;
-    }
-    if (prompt.includes('CHILD_EXPLORE_CM')) {
-      if (tools.length === 0) {
-        exploreOffered = (body.tools ?? []).map(t => t.function.name);
-        response.end(
-          toolCalls({
-            id: 'cm-explore-1',
-            name: 'codemode',
-            arguments: {
-              code: [
-                `const data = await tools.read({ path: ${JSON.stringify(infoPath)} });`,
-                'const blocked = {};',
-                'for (const name of ["write", "edit", "bash", "memory_write", "spawn_agent"]) {',
-                '  try {',
-                `    await tools[name]({ path: ${JSON.stringify(join(workDir, 'bad.txt'))}, content: "x", command: "echo x" });`,
-                '    blocked[name] = false;',
-                '  } catch (e) {',
-                '    blocked[name] = true;',
-                '  }',
-                '}',
-                'return { readOk: data.includes("SUBAGENT_SOURCE_DATA"), blocked };',
-              ].join('\n'),
-            },
-          }),
-        );
-        return;
-      }
-      exploreScriptResult = tools[0]!.content;
-      response.end(streamed('Explore child done.'));
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Subagent finished.'));
       return;
     }
 
-    if (prompt.includes('CHILD_GENERAL_CM')) {
+    if (prompt.includes('CHILD_SHARED_CM')) {
       if (tools.length === 0) {
-        generalOffered = (body.tools ?? []).map(t => t.function.name);
+        childOffered = (body.tools ?? []).map(t => t.function.name);
         response.end(
           toolCalls({
             id: 'cm-general-1',
             name: 'codemode',
             arguments: {
               code: [
-                `await tools.write({ path: ${JSON.stringify(generalWritePath)}, content: "WRITTEN_BY_GENERAL_CM\\n" });`,
-                `const check = await tools.read({ path: ${JSON.stringify(generalWritePath)} });`,
-                'return { check: check.trim() };',
+                `const data = await tools.read({ path: ${JSON.stringify(infoPath)} });`,
+                `await tools.write({ path: ${JSON.stringify(childWritePath)}, content: "WRITTEN_BY_GENERAL_CM\\n" });`,
+                `const check = await tools.read({ path: ${JSON.stringify(childWritePath)} });`,
+                'const blocked = {};',
+                'for (const name of ["memory_write", "ask_owner", "spawn_agent", "followup_task", "interrupt_agent"]) {',
+                '  try {',
+                '    await tools[name]({});',
+                '    blocked[name] = false;',
+                '  } catch (e) {',
+                '    blocked[name] = true;',
+                '  }',
+                '}',
+                'return { readOk: data.includes("SUBAGENT_SOURCE_DATA"), check: check.trim(), blocked };',
               ].join('\n'),
             },
           }),
         );
         return;
       }
-      response.end(streamed('General child done: ' + tools[0]!.content));
+      childScriptResult = tools[0]!.content;
+      response.end(streamed('Shared child done: ' + tools[0]!.content));
       return;
     }
 
-    if (prompt.includes('PARENT_RUN_SUBAGENTS')) {
+    if (prompt.includes('PARENT_RUN_SHARED_SUBAGENT')) {
       if (tools.length === 0) {
         response.end(
-          toolCalls(
-            {
-              id: 'task-explore',
-              name: 'spawn_agent',
-              arguments: {
-                agent_type: 'explorer',
-                message: 'CHILD_EXPLORE_CM',
-              },
+          toolCalls({
+            id: 'task-general',
+            name: 'spawn_agent',
+            arguments: {
+              task_name: 'shared_cm',
+              message: 'CHILD_SHARED_CM',
             },
-            {
-              id: 'task-general',
-              name: 'spawn_agent',
-              arguments: {
-                agent_type: 'worker',
-                message: 'CHILD_GENERAL_CM',
-              },
-            },
-          ),
+          }),
         );
         return;
       }
-      if (tools.length === 2) {
-        const ids = tools.map(t => (JSON.parse(t.content) as { agent_id: string }).agent_id);
-        response.end(
-          toolCalls(
-            { id: 'wait-explore', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
-            { id: 'wait-general', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
-          ),
-        );
+      if (tools.length === 1) {
+        response.end(toolCalls({ id: 'wait-general', name: 'wait_agent', arguments: {} }));
         return;
       }
-      response.end(streamed('Both subagents finished.'));
+      response.end(streamed('Shared subagent finished.'));
       return;
     }
 
@@ -402,169 +289,23 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
   try {
     const conversationId = await core.root();
 
-    await submit(core, conversationId, 'PARENT_RUN_SUBAGENTS');
+    await submit(core, conversationId, 'PARENT_RUN_SHARED_SUBAGENT');
     await settled(core, conversationId);
 
-    assert.ok(exploreOffered.includes('codemode'), 'explore subagent must be offered codemode');
-    assert.ok(!exploreOffered.includes('write'));
-    assert.ok(!exploreOffered.includes('bash'));
-    assert.match(exploreScriptResult, /"readOk":true/);
+    assert.ok(childOffered.includes('codemode'), 'subagent must be offered codemode');
+    assert.ok(!childOffered.includes('ask_owner'), 'subagent must not be offered ask_owner');
+    assert.ok(!childOffered.includes('spawn_agent'), 'subagent must not be offered spawn_agent');
+    assert.ok(!childOffered.includes('memory_write'), 'subagent must not be offered memory_write');
+    assert.match(childScriptResult, /"readOk":true/);
     assert.match(
-      exploreScriptResult,
-      /"blocked":\{"write":true,"edit":true,"bash":true,"memory_write":true,"spawn_agent":true\}/,
+      childScriptResult,
+      /"blocked":\{"memory_write":true,"ask_owner":true,"spawn_agent":true,"followup_task":true,"interrupt_agent":true\}/,
     );
-    await assert.rejects(stat(join(workDir, 'bad.txt')), { code: 'ENOENT' });
-
-    assert.ok(generalOffered.includes('codemode'), 'general subagent must be offered codemode');
     assert.equal(
-      await readFile(generalWritePath, 'utf8'),
+      await readFile(childWritePath, 'utf8'),
       'WRITTEN_BY_GENERAL_CM\n',
-      'general subagent codemode write must succeed',
+      'subagent codemode write must succeed',
     );
-
-    // Verify remapSubagentToolArgs remaps nested host file paths into a LayerFS workspace mount
-    const remapped = remapSubagentToolArgs(
-      { path: '/host/project/src/app.ts', content: 'ok' },
-      { projectCwd: '/host/project', mountPath: '/tmp/layerfs-mnt' },
-    ) as { path: string; content: string };
-    assert.equal(remapped.path, '/tmp/layerfs-mnt/src/app.ts');
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from host until explicit apply', async t => {
-  try {
-    await resolveLayerFSBinaries();
-  } catch (err) {
-    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
-
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-codemode-layerfs-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  const hostWritePath = join(project, 'layerfs-cm-created.txt');
-  const spellings = [
-    pathToFileURL(join(project, 'file url.txt')).href,
-    '~/' + relative(homedir(), join(project, 'home.txt')),
-    project + '/sub/../normal.txt',
-  ];
-  const hostTargets = ['file url.txt', 'home.txt', 'normal.txt'].map(name => join(project, name));
-  let childReadCheck = '';
-  let stagedBranch = '';
-  let childMutationsCount = 0;
-
-  const server = await gateway((body: Body, response) => {
-    const prompt = lastUserText(body).trim();
-    const tools = toolMsgsAfterLastUser(body);
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-
-    // M6: Explicitly acknowledge completion reports BEFORE matching child prompts.
-    if (prompt.startsWith('[Subagent ')) {
-      response.end(streamed('Ack.'));
-      return;
-    }
-    if (prompt === 'CHILD_LAYERFS_CM') {
-      if (tools.length === 0) {
-        childMutationsCount++;
-        response.end(
-          toolCalls({
-            id: 'cm-lfs-1',
-            name: 'codemode',
-            arguments: {
-              code: [
-                `await tools.write({ path: ${JSON.stringify(hostWritePath)}, content: "WRITTEN_IN_LAYERFS\\n" });`,
-                'for (const path of ' +
-                  JSON.stringify(spellings) +
-                  ') await tools.write({path, content:"staged"});',
-                'for (const path of ' +
-                  JSON.stringify(hostTargets) +
-                  ') if (!(await tools.read({path})).includes("staged")) throw Error(path);',
-                `const check = await tools.read({ path: ${JSON.stringify(hostWritePath)} });`,
-                'return { check: check.trim() };',
-              ].join('\n'),
-            },
-          }),
-        );
-        return;
-      }
-      childReadCheck = tools[0]?.content ?? '';
-      response.end(streamed('LayerFS child done.'));
-      return;
-    }
-    if (prompt === 'APPLY_LAYERFS_BRANCH') {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'task-lfs-apply',
-            name: 'agent_branch',
-            arguments: { action: 'apply', branch: stagedBranch },
-          }),
-        );
-        return;
-      }
-      response.end(streamed('Applied staged branch.'));
-      return;
-    }
-    if (prompt === 'Run LayerFS dry_run general subagent.') {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'task-lfs',
-            name: 'spawn_agent',
-            arguments: {
-              agent_type: 'worker',
-              mode: 'dry_run',
-              message: 'CHILD_LAYERFS_CM',
-            },
-          }),
-        );
-        return;
-      }
-      if (tools.length === 1) {
-        const parsed = JSON.parse(tools[0]!.content) as { agent_id: string };
-        response.end(
-          toolCalls({
-            id: 'task-lfs-wait',
-            name: 'wait_agent',
-            arguments: { targets: [parsed.agent_id] },
-          }),
-        );
-        return;
-      }
-      const waitParsed = JSON.parse(tools[1]?.content ?? '{}') as {
-        status?: Record<string, { stagedBranch?: string }>;
-      };
-      const foundBranch = Object.values(waitParsed.status ?? {})[0]?.stagedBranch;
-      if (foundBranch) stagedBranch = foundBranch;
-      response.end(streamed('LayerFS dry_run staged.'));
-      return;
-    }
-    response.end(streamed('Ack.'));
-  });
-
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const conversationId = await core.root();
-    await core.conversations.update({ action: 'project', conversationId, cwd: project });
-    await submit(core, conversationId, 'Run LayerFS dry_run general subagent.');
-    await settled(core, conversationId);
-
-    assert.equal(childMutationsCount, 1, 'only the worker child (never the parent) may execute codemode writes');
-    // Child read its own staged modification inside LayerFS.
-    assert.match(childReadCheck, /WRITTEN_IN_LAYERFS/);
-    assert.ok(stagedBranch, 'dry_run task must return a staged branch ID');
-    // Host MUST remain unchanged prior to explicit apply (proves true isolation, not direct host writes).
-    for (const path of hostTargets) await assert.rejects(stat(path), { code: 'ENOENT' });
-    await assert.rejects(stat(hostWritePath), { code: 'ENOENT' });
-
-    await submit(core, conversationId, 'APPLY_LAYERFS_BRANCH');
-    await settled(core, conversationId);
-    for (const path of hostTargets) assert.equal(await readFile(path, 'utf8'), 'staged');
-    assert.equal(await readFile(hostWritePath, 'utf8'), 'WRITTEN_IN_LAYERFS\n');
   } finally {
     await core.close();
     await server.close();

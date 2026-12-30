@@ -84,7 +84,6 @@ extension Session {
     guard let conversationId = token.conversationId else {
       if design {
         var draftConversation = Conversation(
-          plan: draftPlanMode ? PlanState(conversationId: "", on: true, ready: nil) : nil,
           composer: DesignFixtures.composer(0),
           skills: DesignFixtures.skills,
           loaded: true
@@ -138,7 +137,6 @@ extension Session {
     let (composer, skills) = await (composerCall, skillsCall)
     guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
     var draftConversation = Conversation(
-      plan: draftPlanMode ? PlanState(conversationId: "", on: true, ready: nil) : nil,
       composer: composer,
       skills: skills ?? [],
       loaded: true
@@ -173,27 +171,23 @@ extension Session {
     needsStateRefresh = false
     async let snapshotCall = try? activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId))
     async let todosCall = try? activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
-    async let planCall = try? activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
     async let turnChangesCall = try? activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
     async let processesCall = try? activeCore.call(Modules.Processes.List.self, .init(conversationId: conversationId))
     async let composerCall = try? activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
     async let skillsCall = try? activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
-    let (snapshot, fetchedTodos, fetchedPlan, fetchedChanges, processes, composer, skills) = await (
-      snapshotCall, todosCall, planCall, turnChangesCall, processesCall, composerCall, skillsCall
+    let (snapshot, fetchedTodos, fetchedChanges, processes, composer, skills) = await (
+      snapshotCall, todosCall, turnChangesCall, processesCall, composerCall, skillsCall
     )
     var todos = fetchedTodos
-    var plan = fetchedPlan
     var turnChanges = fetchedChanges
     guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
 
     if needsStateRefresh {
       needsStateRefresh = false
       async let freshTodosCall = try? activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
-      async let freshPlanCall = try? activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
       async let freshChangesCall = try? activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
-      let (freshTodos, freshPlan, freshChanges) = await (freshTodosCall, freshPlanCall, freshChangesCall)
+      let (freshTodos, freshChanges) = await (freshTodosCall, freshChangesCall)
       if let freshTodos { todos = freshTodos }
-      if let freshPlan { plan = freshPlan }
       if let freshChanges { turnChanges = freshChanges }
       guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
     }
@@ -204,8 +198,7 @@ extension Session {
       clearAttachments(cleared, for: conversationId)
       interactions[conversationId, default: .init()].reconcile(
         items: transcriptState.items,
-        turns: snapshot.turns,
-        plan: plan
+        turns: snapshot.turns
       )
     }
     let hydrated = Conversation(
@@ -213,7 +206,6 @@ extension Session {
       turns: transcriptState.turns,
       queued: snapshot?.queued ?? [],
       todos: todos?.todos ?? [],
-      plan: plan,
       turnChanges: Dictionary(uniqueKeysWithValues: (turnChanges?.turns ?? []).map { ($0.requestId, $0) }),
       processes: processes?.processes ?? [],
       composer: composer,
@@ -389,7 +381,7 @@ extension Session {
     items.compactMap { item in
       guard case .tool(let tool) = item else { return nil }
       let kind = StepKind(tool: tool.name)
-      guard kind == .todo || kind == .plan || kind == .ask else { return nil }
+      guard kind == .todo || kind == .ask else { return nil }
       return "\(tool.callId):\(tool.status.rawValue):\(tool.live)"
     }
   }
@@ -421,8 +413,7 @@ extension Session {
     var nextInteraction = interactions[conversationId] ?? ConversationInteractionState()
     nextInteraction.reconcile(
       items: transcriptState.items,
-      turns: snapshot.turns,
-      plan: (deferredConversationUpdate ?? conversation).plan
+      turns: snapshot.turns
     )
     if interactions[conversationId] != nextInteraction {
       interactions[conversationId] = nextInteraction
@@ -434,7 +425,6 @@ extension Session {
     let toolsChanged = priorToolSig != Self.stateToolSignature(transcriptState.snapshotItems)
     if settled || refreshState || toolsChanged {
       let todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
-      let plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
       let turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
       let composer = (settled || refreshState)
         ? (try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)))
@@ -450,18 +440,6 @@ extension Session {
       }
       if settled || refreshState {
         refreshGitStatus()
-      }
-      if let plan {
-        updateConversation { if $0.plan != plan { $0.plan = plan } }
-        var reconciled = interactions[conversationId] ?? ConversationInteractionState()
-        reconciled.reconcile(
-          items: transcriptState.items,
-          turns: snapshot.turns,
-          plan: plan
-        )
-        if interactions[conversationId] != reconciled {
-          interactions[conversationId] = reconciled
-        }
       }
       if var composer {
         if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }

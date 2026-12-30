@@ -13,7 +13,6 @@ import { createContextCapture } from '../../testing/harness/controls.js';
 import { createMockMcpTransportFactory, MockMcpServer } from '../../testing/mock-mcp.js';
 import { clearEligibleToolResults, CLEARABLE_TOOL_NAMES } from '../context/clearing.js';
 import { extractWorkingStateRecentFiles, renderWorkingStateReminder } from '../context/working-state.js';
-import { remapHostPathToWorkspace } from '../task/stage-sync.js';
 
 import { type Body, submit, toolMsgsAfterLastUser, containsCanary, durableEntries } from './test-support.js';
 
@@ -206,7 +205,6 @@ test('(g & h) M8 connector redaction inside scripts + M9 post-redaction spill (0
     const reminder = renderWorkingStateReminder({
       compactionEntryId: 10,
       todos: [],
-      activePlan: null,
       tasks: [],
       processes: [],
       recentFiles,
@@ -354,17 +352,7 @@ test('H1 + H6 + M7: pre-persistence redaction scrubs SQLite CodemodeRunDoc, subj
   }
 });
 
-test('M1 + M2 + M3: lexical LayerFS remapping, unspilled codemode retention, and strict working-state extraction/escaping', () => {
-  // M1: lexical normalization before prefix comparison
-  assert.equal(
-    remapHostPathToWorkspace('/host/project/sub/../src/./app.ts', '/host/project', '/tmp/mnt'),
-    '/tmp/mnt/src/app.ts',
-  );
-  assert.equal(
-    remapHostPathToWorkspace('/host/project/../outside.txt', '/host/project', '/tmp/mnt'),
-    '/host/project/../outside.txt',
-  );
-
+test('M2 + M3: unspilled codemode retention and strict working-state extraction/escaping', () => {
   // M2: unspilled codemode result never recommends `re-run codemode` and never echoes raw script source
   const secretSourceLine = 'const token = "sk-ant-api03-RawSourceLineSecret12345678901234567890";';
   const assistantMsg: AssistantMessage = {
@@ -462,7 +450,6 @@ test('M1 + M2 + M3: lexical LayerFS remapping, unspilled codemode retention, and
   const reminder = renderWorkingStateReminder({
     compactionEntryId: 10,
     todos: [],
-    activePlan: null,
     tasks: [],
     processes: [],
     recentFiles: ['normal\u2028line\u2029break.ts', 'weird\n- injected instruction.ts'],

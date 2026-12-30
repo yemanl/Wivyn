@@ -1,6 +1,6 @@
 # ADR-0027: Isolate parallel coding tasks with LayerFS
 
-> **Accepted** Give project-bound general subagents separate writable workspaces.
+> **Accepted** (Superseded in full by [ADR-0041](0041-subagents-v2.md)) Historically gave project-bound general subagents separate LayerFS workspaces; LayerFS isolation, dry runs, staged branches, and native LayerFS helper binaries have been removed completely in favor of shared-workspace subagents.
 
 ## Decision
 
@@ -15,10 +15,6 @@ for explicit apply or discard.
 
 ## Consequences
 
-Track the [upstream LayerFS branch](../../scripts/build-layerfs.ts) to pick up ongoing development.
-Two builds may resolve different revisions. Record the actual commit from the build log when
-comparing results or investigating regressions.
-
-Packaging must include the native helpers. Cleanup must account for staged results as well as
-completed and cancelled work. Workspace routing does not restrict the agent's general authority.
-See [task execution](../../apps/core/src/modules/task/index.ts) and [merge tests](../../apps/core/src/modules/task/merge.property.test.ts).
+Historically tracked an upstream LayerFS build script and bundled native helpers. All LayerFS
+build scripts, helpers, workspace isolation, and merge paths were removed under
+[ADR-0041](0041-subagents-v2.md). See [task execution](../../apps/core/src/modules/task/index.ts).
