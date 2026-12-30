@@ -13,6 +13,7 @@ import {
   RegistrySchema,
   ROUTINE_TRIGGER_ENTRY_KIND,
 } from './registry.js';
+import { migrateRetiredPlanConversations } from './retired-plan-migration.js';
 import { buildMessageContent, drainBeforeOwnerInput, isRequestSubmitted } from './submit.js';
 
 export type LifecycleDependencies = {
@@ -149,10 +150,12 @@ export async function configureAllConversations(
       await conversation.commit(tx => configureExplorationTools(tx, conversation.id), context);
     }
   }
+  await migrateRetiredPlanConversations(deps.ctx);
 }
 
 export async function recoverPendingAdmissions(deps: LifecycleDependencies): Promise<boolean> {
   const { ctx, registry, roots, owned, find, ledger, rootOf, waiting, isStopped } = deps;
+  await migrateRetiredPlanConversations(ctx);
   for (const prepare of ctx.contributions('conversations.recovery')) await prepare();
   if (isStopped() || ctx.use('models').readiness() !== 'ready') return false;
 

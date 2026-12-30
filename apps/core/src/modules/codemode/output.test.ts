@@ -205,7 +205,6 @@ test('(g & h) M8 connector redaction inside scripts + M9 post-redaction spill (0
     const reminder = renderWorkingStateReminder({
       compactionEntryId: 10,
       todos: [],
-      activePlan: null,
       tasks: [],
       processes: [],
       recentFiles,
@@ -451,7 +450,6 @@ test('M2 + M3: unspilled codemode retention and strict working-state extraction/
   const reminder = renderWorkingStateReminder({
     compactionEntryId: 10,
     todos: [],
-    activePlan: null,
     tasks: [],
     processes: [],
     recentFiles: ['normal\u2028line\u2029break.ts', 'weird\n- injected instruction.ts'],

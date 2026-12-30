@@ -563,7 +563,6 @@ export async function executeConnectorCall(
     readonly timeoutMs?: number | undefined;
     readonly abortSignal?: AbortSignal | undefined;
     readonly conversationId?: string | number | undefined;
-    readonly requireReadOnly?: boolean | undefined;
   },
 ): Promise<ConnectorCallOutcome> {
   const { connector, tool: toolName, abortSignal } = params;
@@ -658,17 +657,6 @@ export async function executeConnectorCall(
   }
 
   const dispatchOnce = async (currentTool: Tool, allowMidFlightRetry: boolean): Promise<ConnectorCallOutcome> => {
-    // H7: Re-validate the planning read-only constraint against the actual refreshed tool definition
-    // immediately before EVERY wire dispatch (including pre-dispatch reconnects, schema refreshes,
-    // and mid-flight reconnects).
-    if (params.requireReadOnly && !isReadOnlyTool(currentTool)) {
-      return fail('schema_mismatch', {
-        message:
-          `Not while planning: connector tool "${connector}.${toolName}" is not read-only in the current catalog.`,
-        schemaVersion: rt.schemaVersion,
-      }, rt.schemaVersion);
-    }
-
     const client = rt.client;
     if (!client) {
       const wire = host.toWireServer(rt);

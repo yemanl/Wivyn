@@ -151,7 +151,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const createTool: ModuleTool = {
@@ -220,7 +219,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const listTool: ModuleTool = {
@@ -296,7 +294,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const runNowTool: ModuleTool = {
@@ -326,7 +323,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const runsTool: ModuleTool = {

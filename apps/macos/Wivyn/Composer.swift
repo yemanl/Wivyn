@@ -403,20 +403,6 @@ struct Composer: View {
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
-      RailRule()
-      let planOn = conversation.plan?.on == true
-      RailButton(
-        active: planOn,
-        help: planOn ? "已开启计划模式：Wivyn 先只读调研并交出计划，点此关闭" : "开启计划模式：先做计划，等你确认再动手",
-        action: { session.setPlanMode(!planOn) }
-      ) {
-        WivynIcon(.listTodo, size: 13.5, emphasized: planOn, background: Palette.paper, trigger: planOn)
-        if density != .tight { Text("计划") }
-      }
-      .disabled(running || submitting || session.isUpdatingPlan(session.selection))
-      .accessibilityLabel(planOn ? "计划模式，已开启" : "计划模式，已关闭")
-      .accessibilityIdentifier("composer.planMode")
-
       if let context = conversation.composer?.context, context.tokens > 0 {
         RailRule()
         RailButton(active: panel == .context, help: "上下文用了 \(compact(context.tokens))，共 \(compact(context.limit))", action: { toggle(.context) }) {

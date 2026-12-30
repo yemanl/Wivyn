@@ -13,6 +13,7 @@ import {
 import { taskNameOf } from './paths.js';
 
 const OBSOLETE_SUBAGENT_COLUMNS = [
+  'parent_planning',
   'workspace_mode',
   'workspace_project_cwd',
   'workspace_branch',
@@ -210,13 +211,13 @@ export function migrateTasksLedgerIfNeeded(db: DatabaseSync, now: () => number):
         const insertStmt = db.prepare(
           `INSERT INTO subagents (
             id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-            parent_planning, delegated_task, delegated_request_id,
+            delegated_task, delegated_request_id,
             parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
             description, prompt, model_id, reasoning_effort,
             status, last_idle_status, last_agent_message, result_summary, error,
             turn_count, report_request_id, reported_at, cleanup_pending, interrupt_pending,
             initialized, retired, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO NOTHING`,
         );
 
@@ -250,7 +251,6 @@ export function migrateTasksLedgerIfNeeded(db: DatabaseSync, now: () => number):
               `/legacy/${id}`,
               '/root',
               safeTaskName,
-              0,
               prompt,
               childRequestId,
               optStr(old.parent_request_id),
@@ -297,7 +297,6 @@ export function migrateTasksLedgerIfNeeded(db: DatabaseSync, now: () => number):
               String(old.agent_path),
               String(old.parent_agent_path ?? '/root'),
               String(old.task_name),
-              Number(old.parent_planning ?? 0) !== 0 ? 1 : 0,
               String(old.delegated_task ?? prompt),
               String(old.delegated_request_id ?? childRequestId),
               optStr(old.parent_request_id),
@@ -336,7 +335,6 @@ export function migrateTasksLedgerIfNeeded(db: DatabaseSync, now: () => number):
             String(old.agent_path),
             String(old.parent_agent_path ?? '/root'),
             String(old.task_name),
-            Number(old.parent_planning ?? 0) !== 0 ? 1 : 0,
             String(old.delegated_task ?? prompt),
             String(old.delegated_request_id ?? childRequestId),
             optStr(old.parent_request_id),
@@ -420,13 +418,13 @@ export function migrateTasksLedgerIfNeeded(db: DatabaseSync, now: () => number):
           db.prepare(
             `INSERT INTO subagents (
               id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-              parent_planning, delegated_task, delegated_request_id,
+              delegated_task, delegated_request_id,
               parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
               description, prompt, model_id, reasoning_effort,
               status, last_idle_status, last_agent_message, result_summary, error,
               turn_count, report_request_id, reported_at, cleanup_pending, interrupt_pending,
               initialized, retired, created_at, started_at, ended_at
-            ) VALUES (?, ?, ?, ?, '/root', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'shutdown', 'interrupted', ?, ?, ?, 1, ?, ?, ?, 0, 1, 1, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, '/root', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'shutdown', 'interrupted', ?, ?, ?, 1, ?, ?, ?, 0, 1, 1, ?, ?, ?)
             ON CONFLICT(id) DO NOTHING`,
           ).run(
             id,

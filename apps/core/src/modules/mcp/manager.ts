@@ -259,15 +259,6 @@ export class ConnectorManager {
     return records;
   }
 
-  isLiveReadOnlyTool(args: Record<string, unknown>): boolean {
-    const connector = typeof args.connector === 'string' ? args.connector : undefined;
-    const toolName = typeof args.tool === 'string' ? args.tool : undefined;
-    if (!connector || !toolName) return false;
-    const rt = this.runtimes.get(connector);
-    if (!rt || rt.status !== 'connected') return false;
-    return isReadOnlyTool(rt.tools.get(toolName));
-  }
-
   private async fetchToolsList(client: Client, signal?: AbortSignal): Promise<Map<string, Tool>> {
     const tools = new Map<string, Tool>();
     const cursors = new Set<string>();
@@ -827,7 +818,6 @@ export class ConnectorManager {
     readonly timeoutMs?: number | undefined;
     readonly abortSignal?: AbortSignal | undefined;
     readonly conversationId?: string | number | undefined;
-    readonly requireReadOnly?: boolean | undefined;
   }): Promise<ConnectorCallOutcome> {
     const rt = this.runtimes.get(params.connector);
     return executeConnectorCall(

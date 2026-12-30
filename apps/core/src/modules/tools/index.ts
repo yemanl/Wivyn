@@ -77,8 +77,6 @@ export default defineModule(ctx => {
         const matches: Array<{ name: string; description: string; inputSchema: unknown }> = [];
         for (const tool of ctx.tools()) {
           if (!tool.deferred) continue;
-          const owner = ctx.toolModule(tool.name);
-          if (owner?.name === 'plan') continue;
           if (terms.every(term => `${tool.name} ${tool.description ?? ''}`.toLowerCase().includes(term))) {
             matches.push({ name: tool.name, description: tool.description ?? tool.name, inputSchema: tool.parameters });
           }
@@ -91,7 +89,6 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
-    mutatesState: false,
   };
   return {
     name: 'tools',

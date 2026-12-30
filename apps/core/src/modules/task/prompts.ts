@@ -14,27 +14,14 @@ export function deriveShortDescription(message: string, taskName: string): strin
 export function childInstructions(params: {
   readonly taskName: string;
   readonly agentPath: string;
-  readonly parentPlanning: boolean;
 }): string {
   const lines: string[] = [
     `You are a subagent running at path \`${params.agentPath}\` (task name: \`${params.taskName}\`).`,
-  ];
-
-  if (params.parentPlanning) {
-    lines.push(
-      'Your parent is currently in Plan Mode: you are restricted to read-only inspection and search. Do not attempt to modify files or run state-changing commands.',
-    );
-  } else {
-    lines.push(
-      'You share the project working directory and filesystem directly with `/root` and any sibling subagents. Edits made by any agent are immediately visible to others.',
-      'Respect your assigned scope and file ownership strictly — never revert edits made by other agents, and adapt cleanly to changes outside your scope.',
-    );
-  }
-
-  lines.push(
+    'You share the project working directory and filesystem directly with `/root` and any sibling subagents. Edits made by any agent are immediately visible to others.',
+    'Respect your assigned scope and file ownership strictly — never revert edits made by other agents, and adapt cleanly to changes outside your scope.',
     'You can communicate within your conversation tree using `send_message` (use `/root` to message your parent or `/root/<task_name>` for siblings), `list_agents`, and `wait_agent`. Do not attempt to spawn nested subagents.',
     'Complete your delegated task thoroughly, verify what you can within your scope, and return a concise, factual final answer reporting concrete findings, files touched, checks run, and any remaining issues or uncertainty.',
-  );
+  ];
 
   return lines.join('\n');
 }

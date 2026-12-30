@@ -4900,7 +4900,6 @@ public struct Notice: Codable, Hashable, Sendable {
     case completed = "completed"
     case failed = "failed"
     case waitingAsk = "waiting_ask"
-    case planReady = "plan_ready"
     case briefing = "briefing"
     case proactive = "proactive"
   }
@@ -5097,58 +5096,6 @@ public struct PairingSession: Codable, Hashable, Sendable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(code, forKey: .code)
     try container.encode(expiresAt, forKey: .expiresAt)
-  }
-}
-
-public struct PlanArguments: Codable, Hashable, Sendable {
-  public var plan: String
-  public var steps: [String]
-
-  public init(plan: String, steps: [String]) {
-    self.plan = plan
-    self.steps = steps
-  }
-
-  enum CodingKeys: String, CodingKey { case plan; case steps }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    plan = try container.decode(String.self, forKey: .plan)
-    steps = try container.decode([String].self, forKey: .steps)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(plan, forKey: .plan)
-    try container.encode(steps, forKey: .steps)
-  }
-}
-
-public struct PlanState: Codable, Hashable, Sendable {
-  public var conversationId: WivynKit.ConversationId
-  public var on: Bool
-  public var ready: String?
-
-  public init(conversationId: WivynKit.ConversationId, on: Bool, ready: String? = nil) {
-    self.conversationId = conversationId
-    self.on = on
-    self.ready = ready
-  }
-
-  enum CodingKeys: String, CodingKey { case conversationId; case on; case ready }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
-    on = try container.decode(Bool.self, forKey: .on)
-    ready = try container.decodeIfPresent(String.self, forKey: .ready)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(conversationId, forKey: .conversationId)
-    try container.encode(on, forKey: .on)
-    try container.encode(ready, forKey: .ready)
   }
 }
 
@@ -10348,89 +10295,6 @@ public enum Modules {
       public static let method = "set"
       public typealias Input = WivynKit.ConversationPinSet
       public typealias Output = WivynKit.ConversationPins
-    }
-  }
-
-  public enum Plan {
-    public enum Read: Method {
-      public static let module = "plan"
-      public static let method = "read"
-      public typealias Output = WivynKit.PlanState
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var conversationId: WivynKit.ConversationId
-
-        public init(conversationId: WivynKit.ConversationId) {
-          self.conversationId = conversationId
-        }
-
-        enum CodingKeys: String, CodingKey { case conversationId }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(conversationId, forKey: .conversationId)
-        }
-      }
-    }
-
-    public enum Set: Method {
-      public static let module = "plan"
-      public static let method = "set"
-      public typealias Output = WivynKit.PlanState
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var conversationId: WivynKit.ConversationId
-        public var on: Bool
-
-        public init(conversationId: WivynKit.ConversationId, on: Bool) {
-          self.conversationId = conversationId
-          self.on = on
-        }
-
-        enum CodingKeys: String, CodingKey { case conversationId; case on }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
-          on = try container.decode(Bool.self, forKey: .on)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(conversationId, forKey: .conversationId)
-          try container.encode(on, forKey: .on)
-        }
-      }
-    }
-
-    public enum ChangedEvent: Event {
-      public static let module = "plan"
-      public static let event = "changed"
-
-      public struct Payload: Codable, Hashable, Sendable {
-        public var conversationId: WivynKit.ConversationId
-
-        public init(conversationId: WivynKit.ConversationId) {
-          self.conversationId = conversationId
-        }
-
-        enum CodingKeys: String, CodingKey { case conversationId }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(conversationId, forKey: .conversationId)
-        }
-      }
     }
   }
 

@@ -1,4 +1,3 @@
-import type { Context } from '@earendil-works/chord/context';
 import type { ConversationId, ToolExecutionApi } from '@earendil-works/pi-durable';
 import { serve, todo as contract, TODO_LIMITS, TODO_TOOL, type Todo } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
@@ -7,12 +6,8 @@ type CommitTx = Parameters<Parameters<ToolExecutionApi['commit']>[0]>[0];
 
 /** What other Modules get from `use('todo')`. */
 export type TodoApi = {
-  /** Replace the task list inside an existing transaction so peer documents (e.g. `PlanDoc`) commit atomically. */
+  /** Replace the task list inside an existing transaction (e.g. clearing inherited todos on child fork). */
   writeInTx(tx: CommitTx, native: ConversationId, todos: readonly Todo[]): Promise<void>;
-  /** Notify subscribers that `native`'s task list changed after an atomic commit. */
-  notifyChanged(native: ConversationId): Promise<void>;
-  /** Replace the task list of the conversation a tool call runs in, from inside that call, and tell the window. */
-  write(call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>, todos: readonly Todo[], context: Context): Promise<void>;
   /** Read the current durable task list for a native Pi Durable conversation. */
   read(native: ConversationId): Promise<readonly Todo[]>;
 };
@@ -55,26 +50,20 @@ const GUIDE = [
 ].join('\n');
 
 /**
- * Todo: Wivyn's visible plan for a multi-step task. `todo_write` replaces the conversation's list, kept in its Pi
- * Durable document, so it survives a restart; `read` gives it to the window and `changed` says it was written. Other
- * Modules write the list through its `api`, as the plan Module does with a plan's steps.
+ * Todo: Wivyn's visible task list for a multi-step task. `todo_write` replaces the conversation's list, kept in its Pi
+ * Durable document, so it survives a restart; `read` gives it to the window and `changed` says it was written.
  */
 export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
 
+  async function notifyChanged(native: ConversationId) {
+    const conversationId = await conversations().idOf(native);
+    if (conversationId) ctx.emit('changed', { conversationId });
+  }
+
   const api: TodoApi = {
     async writeInTx(tx, native, todos) {
       (await tx.doc(TodoDoc, native)).todos = [...todos];
-    },
-    async notifyChanged(native) {
-      const conversationId = await conversations().idOf(native);
-      if (conversationId) ctx.emit('changed', { conversationId });
-    },
-    async write(call, todos, context) {
-      await call.commit(async tx => {
-        await api.writeInTx(tx, call.conversationId, todos);
-      }, context);
-      await api.notifyChanged(call.conversationId);
     },
     async read(native) {
       const saved = await ctx.harness().snapshot(TodoDoc, native, BACKGROUND_CONTEXT);
@@ -90,22 +79,14 @@ export default defineModule(ctx => {
       parameters,
       replay: 'safe',
       async execute({ todos }, call, context) {
-        let planRetired = false;
         await call.commit(async tx => {
           await api.writeInTx(tx, call.conversationId, todos);
-          if (ctx.has('plan')) {
-            planRetired = await ctx.use('plan').reconcileTodosInTx(tx, call.conversationId, todos);
-          }
         }, context);
-        await api.notifyChanged(call.conversationId);
-        if (planRetired && ctx.has('plan')) {
-          await ctx.use('plan').notifyChanged(call.conversationId);
-        }
+        await notifyChanged(call.conversationId);
         return { output: [{ type: 'text', text: todoSummary(todos) }] };
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   return {

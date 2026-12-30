@@ -474,7 +474,6 @@ public struct PendingSubmission: Equatable, Sendable {
   public let submission: Submission
   public let clearsDraft: Bool
   public let sourceFailedRequestId: String?
-  public let sourcePlanCallId: String?
 
   public init(
     requestId: String = UUID().uuidString.lowercased(),
@@ -483,8 +482,7 @@ public struct PendingSubmission: Equatable, Sendable {
     attachmentIds: [UUID] = [],
     submission: Submission,
     clearsDraft: Bool = true,
-    sourceFailedRequestId: String? = nil,
-    sourcePlanCallId: String? = nil
+    sourceFailedRequestId: String? = nil
   ) {
     self.requestId = requestId
     self.conversationId = conversationId
@@ -493,7 +491,6 @@ public struct PendingSubmission: Equatable, Sendable {
     self.submission = submission
     self.clearsDraft = clearsDraft
     self.sourceFailedRequestId = sourceFailedRequestId
-    self.sourcePlanCallId = sourcePlanCallId
   }
 }
 
@@ -525,11 +522,10 @@ public struct WaitingAsk: Equatable, Sendable {
   }
 }
 
-/// Tracks `ask.answer` and `plan.set` / `PlanCard` execution interactions per conversation so card state always derives
+/// Tracks `ask.answer` interactions per conversation so card state always derives
 /// from Core records plus explicit in-flight / recovery state rather than view-local `@State`.
 public struct ConversationInteractionState: Equatable, Sendable {
   public static let maxAnswerCharacters = 4_000
-  public static let planExecutionMessage = "按计划执行"
 
   public struct CardError: Equatable, Sendable {
     public let callId: String
@@ -541,25 +537,9 @@ public struct ConversationInteractionState: Equatable, Sendable {
     }
   }
 
-  public struct PlanExecutionAttempt: Equatable, Sendable {
-    public let callId: String
-    public let requestId: String
-
-    public init(callId: String, requestId: String) {
-      self.callId = callId
-      self.requestId = requestId
-    }
-  }
-
   public private(set) var answeringCallId: String?
   public private(set) var confirmedAnswers: [String: String] = [:]
   public var askError: CardError?
-
-  public var isUpdatingPlan = false
-  public private(set) var startingPlanCallId: String?
-  public private(set) var pendingPlanExecution: PlanExecutionAttempt?
-  public private(set) var startedPlanCallIds: Set<String> = []
-  public var planError: CardError?
 
   public init() {}
 
@@ -615,33 +595,8 @@ public struct ConversationInteractionState: Equatable, Sendable {
     return outcome
   }
 
-  public mutating func beginPlanExecution(callId: String) -> PlanExecutionAttempt? {
-    guard !isUpdatingPlan, startingPlanCallId == nil else { return nil }
-    let attempt: PlanExecutionAttempt
-    if let existing = pendingPlanExecution, existing.callId == callId {
-      attempt = existing
-    } else {
-      attempt = PlanExecutionAttempt(callId: callId, requestId: UUID().uuidString.lowercased())
-      pendingPlanExecution = attempt
-    }
-    startingPlanCallId = callId
-    if planError?.callId == callId { planError = nil }
-    return attempt
-  }
-
-  public mutating func confirmPlanExecution(callId: String) {
-    if startingPlanCallId == callId { startingPlanCallId = nil }
-    if pendingPlanExecution?.callId == callId { pendingPlanExecution = nil }
-    if planError?.callId == callId { planError = nil }
-    startedPlanCallIds.insert(callId)
-  }
-
-  public mutating func failPlanExecution(callId: String, message: String) {
-    if startingPlanCallId == callId { startingPlanCallId = nil }
-    planError = CardError(callId: callId, message: message)
-  }
-
-  public mutating func reconcile(items: [TranscriptItem], turns: [Turn], plan: PlanState?) {
+  public mutating func reconcile(items: [TranscriptItem], turns: [Turn]) {
+    _ = turns
     for item in items {
       guard case .tool(let tool) = item else { continue }
       let step = Step(tool)
@@ -653,71 +608,6 @@ public struct ConversationInteractionState: Equatable, Sendable {
           if askError?.callId == tool.callId { askError = nil }
         }
       }
-    }
-
-    if let pending = pendingPlanExecution {
-      let admittedIds = Set(turns.map(\.requestId))
-      if admittedIds.contains(pending.requestId) {
-        confirmPlanExecution(callId: pending.callId)
-      } else if let plan, plan.on, plan.ready != nil, plan.ready != pending.callId {
-        // A newer `plan_ready` superseded this pending plan execution.
-        pendingPlanExecution = nil
-        if planError?.callId == pending.callId { planError = nil }
-      } else if Self.hasSubsequentTurnAfterPlan(callId: pending.callId, in: items, turns: turns) {
-        // Another owner turn was sent after this `plan_ready`, so it is no longer waiting to start.
-        pendingPlanExecution = nil
-        if planError?.callId == pending.callId { planError = nil }
-      }
-    }
-  }
-
-  /// Whether `PlanCard` for `callId` should offer `"开始执行"`.
-  /// True when Core marks `plan.on && plan.ready == callId`, or when `plan.set(on: false)` succeeded for `callId`
-  /// and its pinned execution submission has not been admitted yet.
-  public func isPlanActionable(callId: String, plan: PlanState?) -> Bool {
-    if let plan, plan.on, plan.ready == callId { return true }
-    if pendingPlanExecution?.callId == callId { return true }
-    return false
-  }
-
-  /// Whether a settled `PlanCard` was started (as opposed to superseded by a revised plan), derived from Core transcript
-  /// items across switches/restarts plus any just-confirmed local admission.
-  public func wasPlanStarted(callId: String, items: [TranscriptItem]) -> Bool {
-    if startedPlanCallIds.contains(callId) { return true }
-    guard let planIndex = items.firstIndex(where: {
-      if case .tool(let tool) = $0 { return tool.callId == callId && StepKind(tool: tool.name) == .plan }
-      return false
-    }) else { return false }
-    for item in items[(planIndex + 1)...] {
-      if case .tool(let tool) = item, StepKind(tool: tool.name) == .plan {
-        return false
-      }
-      if case .message(let message) = item, message.role == .owner, message.source == nil {
-        return message.text.trimmingCharacters(in: .whitespacesAndNewlines) == Self.planExecutionMessage
-      }
-    }
-    return false
-  }
-
-  private static func hasSubsequentTurnAfterPlan(
-    callId: String,
-    in items: [TranscriptItem],
-    turns: [Turn]
-  ) -> Bool {
-    guard let planIndex = items.firstIndex(where: {
-      if case .tool(let tool) = $0 { return tool.callId == callId && StepKind(tool: tool.name) == .plan }
-      return false
-    }) else { return false }
-    let planRequestId = items[planIndex].requestId
-    let nonOwnerRequestIds = Set(turns.filter { $0.source != nil }.map(\.requestId))
-    return items[(planIndex + 1)...].contains { item in
-      if case .message(let msg) = item, msg.role == .owner {
-        return msg.source == nil
-      }
-      if let req = item.requestId, req != planRequestId {
-        return !nonOwnerRequestIds.contains(req)
-      }
-      return false
     }
   }
 }
@@ -731,7 +621,6 @@ public struct ConversationSubmissionState: Equatable, Sendable {
   public private(set) var inFlight: PendingSubmission?
   public private(set) var unconfirmed: PendingSubmission?
   public private(set) var unconfirmedRetries: [String: PendingSubmission] = [:]
-  public private(set) var unconfirmedPlanExecution: PendingSubmission?
   public var cancellingRequestId: String?
   public var notice: ComposerNotice?
 
@@ -744,14 +633,14 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if let unconfirmed, unconfirmed.submission.message != trimmed {
       self.unconfirmed = nil
-      if unconfirmedPlanExecution == nil, notice?.action == .retrySend { notice = nil }
+      if notice?.action == .retrySend { notice = nil }
     }
   }
 
   public mutating func invalidateUnconfirmedAttachmentDraftIfNeeded(currentAttachmentIds: [UUID]) {
     if let unconfirmed, unconfirmed.attachmentIds != currentAttachmentIds {
       self.unconfirmed = nil
-      if unconfirmedPlanExecution == nil, notice?.action == .retrySend { notice = nil }
+      if notice?.action == .retrySend { notice = nil }
     }
   }
 
@@ -857,33 +746,10 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     return attempt
   }
 
-  public mutating func beginPlanExecution(
-    conversationId: ConversationId,
-    callId: String,
-    requestId: String,
-    message: String = ConversationInteractionState.planExecutionMessage
-  ) -> PendingSubmission? {
-    guard inFlight == nil else { return nil }
-    let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
-    let attempt = PendingSubmission(
-      requestId: requestId,
-      conversationId: conversationId,
-      rawText: trimmed,
-      submission: Submission(requestId: requestId, conversationId: conversationId, message: trimmed),
-      clearsDraft: false,
-      sourcePlanCallId: callId
-    )
-    inFlight = attempt
-    notice = nil
-    return attempt
-  }
-
   @discardableResult
   public mutating func confirmAdmission(_ attempt: PendingSubmission) -> Set<UUID> {
     if inFlight?.requestId == attempt.requestId { inFlight = nil }
     if unconfirmed?.requestId == attempt.requestId { unconfirmed = nil }
-    if unconfirmedPlanExecution?.requestId == attempt.requestId { unconfirmedPlanExecution = nil }
     if let failedId = attempt.sourceFailedRequestId, unconfirmedRetries[failedId]?.requestId == attempt.requestId {
       unconfirmedRetries.removeValue(forKey: failedId)
     }
@@ -897,7 +763,6 @@ public struct ConversationSubmissionState: Equatable, Sendable {
   public mutating func refuse(_ attempt: PendingSubmission, code: String, readiness: AgentReadiness?) {
     if inFlight?.requestId == attempt.requestId { inFlight = nil }
     if unconfirmed?.requestId == attempt.requestId { unconfirmed = nil }
-    if unconfirmedPlanExecution?.requestId == attempt.requestId { unconfirmedPlanExecution = nil }
     if let failedId = attempt.sourceFailedRequestId, unconfirmedRetries[failedId]?.requestId == attempt.requestId {
       unconfirmedRetries.removeValue(forKey: failedId)
     }
@@ -908,20 +773,12 @@ public struct ConversationSubmissionState: Equatable, Sendable {
     if inFlight?.requestId == attempt.requestId { inFlight = nil }
     if let failedId = attempt.sourceFailedRequestId {
       unconfirmedRetries[failedId] = attempt
-    } else if attempt.sourcePlanCallId != nil {
-      unconfirmedPlanExecution = attempt
     } else {
       unconfirmed = attempt
     }
-    if attempt.sourcePlanCallId != nil {
-      notice = coreLost
-        ? ComposerNotice(message: "核心连接中断，计划尚未确认启动；重新启动后点“开始执行”会用原请求安全重试。", action: .restartCore)
-        : ComposerNotice(message: "没收到核心回执；再点“开始执行”或“重试发送”会用同一请求安全重试，不会重复执行。", action: .retrySend)
-    } else {
-      notice = coreLost
-        ? ComposerNotice(message: "核心连接中断，草稿已保留；重新启动后点发送会用原请求安全重试。", action: .restartCore)
-        : ComposerNotice(message: "没收到核心回执，草稿已保留；点发送会用同一请求安全重试，不会重复执行。", action: .retrySend)
-    }
+    notice = coreLost
+      ? ComposerNotice(message: "核心连接中断，草稿已保留；重新启动后点发送会用原请求安全重试。", action: .restartCore)
+      : ComposerNotice(message: "没收到核心回执，草稿已保留；点发送会用同一请求安全重试，不会重复执行。", action: .retrySend)
   }
 
   @discardableResult
@@ -933,13 +790,6 @@ public struct ConversationSubmissionState: Equatable, Sendable {
         clearedAttachments.formUnion(confirmAdmission(unconfirmed))
       } else if coreConnected, notice?.action == .restartCore {
         notice = ComposerNotice(message: "核心已恢复，上次发送尚未入库；点发送会用原请求安全重试。", action: .retrySend)
-      }
-    }
-    if let planAttempt = unconfirmedPlanExecution {
-      if admitted.contains(planAttempt.requestId) {
-        clearedAttachments.formUnion(confirmAdmission(planAttempt))
-      } else if coreConnected, notice?.action == .restartCore {
-        notice = ComposerNotice(message: "核心已恢复，计划尚未启动；点“开始执行”或“重试发送”会用原请求安全重试。", action: .retrySend)
       }
     }
     for (_, retry) in unconfirmedRetries where admitted.contains(retry.requestId) {

@@ -50,7 +50,9 @@ A live matching process or unverifiable legacy PID requires inspection. Do not b
 ## When a reply was interrupted
 
 On restart, committed answers and tool results are reused. Pending work can resume from a durable
-checkpoint once a model is available. Pi Durable counts an interrupted in-flight model request as
+checkpoint once a model is available. Startup recovery and historical fork initialization also
+idempotently clear retired `wivyn.plan` state and restore any hidden tools in `AgentDoc.modelTools`
+without touching todos or transcript history. Pi Durable counts an interrupted in-flight model request as
 a failed attempt. It backs off before retrying and can end the run if retries are exhausted.
 An interrupted tool can replay only if it declares replay safe. Admission idempotency does not
 guarantee exactly-once provider billing or external side effects. The [crash test](../../apps/core/src/testing/generation-recovery.test.ts)

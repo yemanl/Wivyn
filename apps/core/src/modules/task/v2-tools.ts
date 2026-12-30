@@ -66,7 +66,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
     readonly ownerConversationId: string;
     readonly callerAgentId: string;
     readonly callerPath: string;
-    readonly callerPlanning: boolean;
   }> {
     const sub = await api.snapshot(subagentDoc, api.conversationId, callCtx);
     if (sub?.isSubagent) {
@@ -81,32 +80,23 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       const treeId = sub.treeId ?? ledgerRow?.treeId ?? ownerConversationId;
       const callerAgentId = sub.agentId ?? ledgerRow?.id ?? String(api.conversationId);
       const callerPath = sub.agentPath ?? ledgerRow?.agentPath ?? `${ROOT_AGENT_PATH}/unknown`;
-      const liveParentPlanning =
-        ctx.has('plan') && sub.parentNativeId !== null
-          ? await ctx.use('plan').isPlanning(sub.parentNativeId as typeof api.conversationId)
-          : false;
       return {
         isSubagent: true,
         treeId,
         ownerConversationId,
         callerAgentId,
         callerPath,
-        callerPlanning: Boolean(sub.parentPlanning || liveParentPlanning),
       };
     }
 
     const ownerConversationId = await conversations().idOf(api.conversationId);
     if (!ownerConversationId) throw new Error('This conversation is not registered.');
-    const callerPlanning = ctx.has('plan')
-      ? await ctx.use('plan').isPlanning(api.conversationId)
-      : false;
     return {
       isSubagent: false,
       treeId: ownerConversationId,
       ownerConversationId,
       callerAgentId: ownerConversationId,
       callerPath: ROOT_AGENT_PATH,
-      callerPlanning,
     };
   }
 
@@ -256,7 +246,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             parentNativeId: api.conversationId,
             parentRequestId: rootRequestId,
             outreachOrigin,
-            parentPlanning: caller.callerPlanning,
             parentAgent,
             projectCwd,
             taskName,
@@ -292,7 +281,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'unknown',
-    allowInPlan: () => true,
   };
 
   const sendMessageTool: ModuleTool = {
@@ -326,7 +314,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'none',
-    allowInPlan: () => true,
   };
 
   const followupTaskTool: ModuleTool = {
@@ -354,7 +341,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           callerPath: caller.callerPath,
           target: rawArgs.target,
           message: rawArgs.message,
-          callerPlanning: caller.callerPlanning,
           parentRequestId: activeTurn?.rootRequestId ?? null,
           submissionId,
         });
@@ -366,7 +352,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'unknown',
-    allowInPlan: () => true,
   };
 
   const waitTool: ModuleTool = {
@@ -414,7 +399,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'none',
-    allowInPlan: () => true,
   };
 
   const interruptTool: ModuleTool = {
@@ -447,7 +431,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'unknown',
-    allowInPlan: () => true,
   };
 
   const listTool: ModuleTool = {
@@ -474,7 +457,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'none',
-    allowInPlan: () => true,
   };
 
   return [

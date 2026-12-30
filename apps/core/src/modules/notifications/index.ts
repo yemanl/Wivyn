@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { ASK_TOOL, type InputProvenance, type Notice, NoticeSchema, PLAN_TOOL } from '@wivyn/protocol';
+import { ASK_TOOL, type InputProvenance, type Notice, NoticeSchema } from '@wivyn/protocol';
 import { defineModule, type z, type ConversationId, type ModuleTool } from '../../runtime/module.js';
 
 
@@ -15,14 +15,12 @@ declare module '../../runtime/module.js' {
 
 /** An ask answered this soon was answered already (a replay after a restart), so it never waited on the owner. */
 const ASK_SETTLE_MS = 300;
-/** Plans handed in, kept so the turn they end is not also announced as completed. Bounded: only recent ones matter. */
-const PLANNED_LIMIT = 64;
 /** Settled requests already announced or suppressed so chained turns are never double-posted. */
 const ANNOUNCED_LIMIT = 512;
 
 /**
  * Notifications: announces, for the app to decide whether to notify, when one of the owner's conversations finishes a
- * turn, fails one, waits on `ask_owner` or hands in a plan. It reads the root conversation's working state rather
+ * turn, fails one, or waits on `ask_owner`. It reads the root conversation's working state rather
  * than one attached activity stream, so conversations the window is not showing are covered too. Stopped turns and
  * subagents' own steps are never announced.
  */
@@ -31,7 +29,6 @@ export default defineModule(ctx => {
   const requestStartedAt = new Map<string, number>();
   const pendingRequests = new Map<string, Set<string>>();
   const settleChains = new Map<string, Promise<void>>();
-  const planned = new Set<string>();
   const announcedRequests = new Set<string>();
   let unsubscribe = () => {};
 
@@ -79,7 +76,7 @@ export default defineModule(ctx => {
     },
     durationMs: number,
   ) {
-    if (announcedRequests.has(turn.requestId) || planned.has(turn.requestId)) return;
+    if (announcedRequests.has(turn.requestId)) return;
     if (turn.provenance?.kind === 'routine') return;
     if (turn.status !== 'answered' && turn.status !== 'failed') return;
     if (
@@ -225,7 +222,7 @@ export default defineModule(ctx => {
 
   function dispatchTurnSignal(
     turn: TurnSignalContext,
-    kind: 'waiting_ask' | 'plan_ready',
+    kind: 'waiting_ask',
     eventId: string,
   ): void {
     if (turn.provenance === 'owner') {
@@ -241,7 +238,7 @@ export default defineModule(ctx => {
         automationId: turn.routine.automationId,
         urgency: 'normal',
         title: turn.routine.name,
-        body: kind === 'waiting_ask' ? 'A routine is waiting for your answer.' : 'A routine submitted a plan.',
+        body: 'A routine is waiting for your answer.',
         conversationId: turn.conversationId,
         requestId: turn.requestId,
         noticeEventId: eventId,
@@ -257,8 +254,8 @@ export default defineModule(ctx => {
         contributorTaskIds: turn.report.contributors?.map(c => c.taskId),
         topic: 'tasks',
         urgency: 'normal',
-        title: kind === 'waiting_ask' ? 'Background task needs input' : 'Background task plan ready',
-        body: kind === 'waiting_ask' ? 'A background task report is waiting for your answer.' : 'A background task report submitted a plan.',
+        title: 'Background task needs input',
+        body: 'A background task report is waiting for your answer.',
         conversationId: turn.conversationId,
         requestId: turn.requestId,
         noticeEventId: eventId,
@@ -272,23 +269,13 @@ export default defineModule(ctx => {
   const announced = (tool: ModuleTool): ModuleTool => ({
     ...tool,
     async execute(args, call, callCtx) {
-      if (tool.name === ASK_TOOL) {
-        const running = tool.execute(args, call, callCtx);
-        const quick = await Promise.race([running.then(() => true, () => true), pause(ASK_SETTLE_MS, false)]);
-        if (!quick) {
-          const turn = await turnOf(call.conversationId, call.taskId);
-          if (turn) dispatchTurnSignal(turn, 'waiting_ask', `waiting_ask:${call.callId}`);
-        }
-        return running;
+      const running = tool.execute(args, call, callCtx);
+      const quick = await Promise.race([running.then(() => true, () => true), pause(ASK_SETTLE_MS, false)]);
+      if (!quick) {
+        const turn = await turnOf(call.conversationId, call.taskId);
+        if (turn) dispatchTurnSignal(turn, 'waiting_ask', `waiting_ask:${call.callId}`);
       }
-      const turn = await turnOf(call.conversationId, call.taskId);
-      const result = await tool.execute(args, call, callCtx);
-      if (turn && !result.isError && result.control?.terminate) {
-        planned.add(turn.requestId);
-        if (planned.size > PLANNED_LIMIT) planned.delete(planned.values().next().value!);
-        dispatchTurnSignal(turn, 'plan_ready', `plan_ready:${turn.requestId}`);
-      }
-      return result;
+      return running;
     },
   });
 
@@ -300,7 +287,7 @@ export default defineModule(ctx => {
     name: 'notifications',
     api,
     description: 'Announces finished, failed and waiting turns of the owner\'s conversations for system notifications.',
-    wraps: [{ all: true, wrap: (tool: ModuleTool) => tool.name === ASK_TOOL || tool.name === PLAN_TOOL ? announced(tool) : tool }],
+    wraps: [{ all: true, wrap: (tool: ModuleTool) => tool.name === ASK_TOOL ? announced(tool) : tool }],
     start() {
       unsubscribe = ctx.use('conversations').onWorking((conversationId, working, activity) => {
         if (activity?.origin === 'pulse') return;

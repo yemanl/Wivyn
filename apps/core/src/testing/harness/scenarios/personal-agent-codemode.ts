@@ -7,7 +7,6 @@ import { settled } from '../../core.js';
 import { createMockMcpTransportFactory, MockMcpServer } from '../../mock-mcp.js';
 import { createContextCapture } from '../controls.js';
 import {
-  allItems,
   lastUserText,
   makeOutcome,
   respondText,
@@ -17,7 +16,6 @@ import {
   submission,
   toolCounts,
   toolTextsAfterLastUser,
-  toolsNamed,
   trackedGateway,
   type HarnessScenario,
   type ModelRequest,
@@ -307,30 +305,59 @@ const m10CodemodeWrappersRedactionAndSpill: HarnessScenario = {
     );
 
     const capturedRequests: ModelRequest[] = [];
+    let childBoundaryResult = '';
     const server = await trackedGateway((body, response) => {
       capturedRequests.push(body);
       const prompt = lastUserText(body);
       const toolTexts = toolTextsAfterLastUser(body);
 
-      if (prompt.includes('M10_PLAN_CHECK')) {
+      if (prompt.includes('Message Type: FINAL_ANSWER')) {
+        respondText(response, 'Child boundary check acknowledged.');
+        return;
+      }
+
+      if (prompt.includes('M10_CHILD_BOUNDARY_SCRIPT')) {
         if (toolTexts.length === 0) {
           respondTools(response, {
-            id: 'm10-plan-cm',
+            id: 'm10-child-cm',
             name: 'codemode',
             arguments: {
               code: [
                 'const textRead = await tools.read({ path: "policy.txt" });',
-                'let writeBlocked = false;',
-                'let bashBlocked = false;',
-                'try { await tools.write({ path: "illegal.txt", content: "x" }); } catch (e) { writeBlocked = !ALL_TOOLS.some(t => t.name === "write"); }',
-                'try { await tools.bash({ command: "echo x > illegal-bash.txt" }); } catch (e) { bashBlocked = !ALL_TOOLS.some(t => t.name === "bash"); }',
-                'return { readOk: textRead.includes("PLAN_POLICY_VERIFIED"), writeBlocked, bashBlocked };',
+                'let askBlocked = false;',
+                'let spawnBlocked = false;',
+                'let memWriteBlocked = false;',
+                'try { await tools.ask_owner({ question: "x" }); } catch (e) { askBlocked = !ALL_TOOLS.some(t => t.name === "ask_owner"); }',
+                'try { await tools.spawn_agent({ task_name: "nested", message: "x" }); } catch (e) { spawnBlocked = !ALL_TOOLS.some(t => t.name === "spawn_agent"); }',
+                'try { await tools.memory_write({ path: "x", content: "x" }); } catch (e) { memWriteBlocked = !ALL_TOOLS.some(t => t.name === "memory_write"); }',
+                'return { readOk: textRead.includes("PLAN_POLICY_VERIFIED"), askBlocked, spawnBlocked, memWriteBlocked };',
               ].join('\n'),
             },
           });
           return;
         }
-        respondText(response, 'Plan inspection done.');
+        childBoundaryResult = toolTexts[0] ?? '';
+        respondText(response, 'Child boundary inspection done.');
+        return;
+      }
+
+      if (prompt.includes('M10_CHILD_BOUNDARY_CHECK')) {
+        if (toolTexts.length === 0) {
+          respondTools(response, {
+            id: 'm10-spawn-child',
+            name: 'spawn_agent',
+            arguments: {
+              task_name: 'boundary_check',
+              message: 'M10_CHILD_BOUNDARY_SCRIPT',
+            },
+          });
+          return;
+        }
+        if (toolTexts.length === 1) {
+          respondTools(response, { id: 'm10-wait-child', name: 'wait_agent', arguments: {} });
+          return;
+        }
+        respondText(response, 'Child boundary check done.');
         return;
       }
 
@@ -373,31 +400,17 @@ const m10CodemodeWrappersRedactionAndSpill: HarnessScenario = {
       const conversationId = await core.root();
       await core.conversations.update({ action: 'project', conversationId, cwd: project });
 
-      // Phase 1: Plan mode allows nested read, blocks nested write & bash.
-      await core.plan.set({ conversationId, on: true });
-      await core.conversations.submit(submission(conversationId, 'M10_PLAN_CHECK'));
+      // Phase 1: Subagent codemode allows nested read and blocks child-forbidden tools.
+      await core.conversations.submit(submission(conversationId, 'M10_CHILD_BOUNDARY_CHECK'));
       await settled(core, conversationId);
 
-      const itemsAfterPlan = await allItems(core, conversationId);
-      const planTool = toolsNamed(itemsAfterPlan, 'codemode').find(t => t.callId === 'm10-plan-cm');
-      const illegalWriteMissing = await stat(join(project, 'illegal.txt')).then(
-        () => false,
-        () => true,
-      );
-      const illegalBashMissing = await stat(join(project, 'illegal-bash.txt')).then(
-        () => false,
-        () => true,
-      );
-      const planOk =
-        Boolean(planTool && planTool.status === 'done') &&
-        Boolean(planTool?.output.includes('"readOk":true')) &&
-        Boolean(planTool?.output.includes('"writeBlocked":true')) &&
-        Boolean(planTool?.output.includes('"bashBlocked":true')) &&
-        illegalWriteMissing &&
-        illegalBashMissing;
+      const childBoundaryOk =
+        childBoundaryResult.includes('"readOk":true') &&
+        childBoundaryResult.includes('"askBlocked":true') &&
+        childBoundaryResult.includes('"spawnBlocked":true') &&
+        childBoundaryResult.includes('"memWriteBlocked":true');
 
       // Phase 2: Working mode connector redaction + post-redaction spill (0o600).
-      await core.plan.set({ conversationId, on: false });
       await core.conversations.submit(submission(conversationId, 'M10_REDACT_AND_SPILL'));
       await settled(core, conversationId);
 
@@ -468,7 +481,7 @@ const m10CodemodeWrappersRedactionAndSpill: HarnessScenario = {
       const piStatus = snap.turns.at(-1)?.status ?? 'no_turn';
       const passed =
         piStatus === 'answered' &&
-        planOk &&
+        childBoundaryOk &&
         redactionAndSpillOk &&
         !diskCanaryLeak &&
         clearedOk &&
@@ -479,16 +492,16 @@ const m10CodemodeWrappersRedactionAndSpill: HarnessScenario = {
         passed,
         piStatus,
         reasons: passed
-          ? ['codemode_plan_enforcement_redaction_spill_and_clearing_verified']
+          ? ['codemode_child_boundary_redaction_spill_and_clearing_verified']
           : [
-              ...(planOk ? [] : ['plan_mode_codemode_enforcement_failed']),
+              ...(childBoundaryOk ? [] : ['child_boundary_codemode_enforcement_failed']),
               ...(redactionAndSpillOk ? [] : ['codemode_redaction_or_post_redaction_spill_failed']),
               ...(diskCanaryLeak ? ['connector_secret_canary_leaked_to_disk'] : []),
               ...(clearedOk ? [] : ['codemode_result_not_cleared_with_spill_pointer']),
               ...(inspectOk ? [] : ['observability_context_engineering_metrics_mismatch']),
             ],
         checks: {
-          planOk,
+          childBoundaryOk,
           redactionAndSpillOk,
           diskCanaryLeak,
           spillPath: spillPath ?? null,

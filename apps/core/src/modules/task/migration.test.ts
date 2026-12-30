@@ -224,14 +224,18 @@ test('H1: one-time storage migration upgrades pre-M11 Admissions (explore/genera
   assert.equal(duplicate, before);
   const migratedSubDoc = await ctx2.harness().snapshot(SubagentDoc, forkNative, BACKGROUND_CONTEXT);
   assert.equal(migratedSubDoc?.isSubagent, true);
-  assert.equal(migratedSubDoc?.parentPlanning, true);
   assert.ok(migratedSubDoc && !('role' in migratedSubDoc));
+  assert.ok(migratedSubDoc && !('parentPlanning' in migratedSubDoc));
   const checkDb = new DatabaseSync(dbPath);
   const oldTable = checkDb
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'background_tasks'")
     .get();
+  const subagentCols = (
+    checkDb.prepare('PRAGMA table_info(subagents)').all() as Array<{ name: string }>
+  ).map(c => c.name);
   checkDb.close();
   assert.equal(oldTable, undefined, 'legacy background_tasks table must be dropped after migration');
+  assert.equal(subagentCols.includes('parent_planning'), false, 'parent_planning column must be dropped after migration');
 });
 
 test('V1 (M11) subagents rows (shutdown, UUID-only, role/nickname, missing agent_path/tree_id) migrate cleanly on startup without crashing', async t => {

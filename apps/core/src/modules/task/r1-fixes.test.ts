@@ -333,12 +333,12 @@ test('H2 + M6: persisted immutable delivery batches prevent duplicate wake deliv
     db.prepare(
       `INSERT INTO subagents (
         id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-        parent_planning, delegated_task, delegated_request_id,
+        delegated_task, delegated_request_id,
         parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
         description, prompt, status, last_idle_status, last_agent_message, result_summary,
         turn_count, report_request_id, reported_at, cleanup_pending, interrupt_pending, initialized, retired,
         created_at, started_at, ended_at
-      ) VALUES (?, ?, ?, ?, '/root', ?, 0, 'P', ?, NULL, 'owner', NULL, NULL, ?, ?, 'P', 'completed', 'completed', 'DONE', 'DONE', 1, ?, NULL, 0, 0, 1, 0, 1000, 1010, 1020)`,
+      ) VALUES (?, ?, ?, ?, '/root', ?, 'P', ?, NULL, 'owner', NULL, NULL, ?, ?, 'P', 'completed', 'completed', 'DONE', 'DONE', 1, ?, NULL, 0, 0, 1, 0, 1000, 1010, 1020)`,
     ).run(id, convId, convId, `/root/${name}`, name, randomUUID(), randomUUID(), name, randomUUID());
   }
   db.prepare(
@@ -369,11 +369,11 @@ test('H2 + M6: persisted immutable delivery batches prevent duplicate wake deliv
   db.prepare(
     `INSERT INTO subagents (
       id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-      parent_planning, delegated_task, delegated_request_id,
+      delegated_task, delegated_request_id,
       parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
       description, prompt, status, turn_count, report_request_id, cleanup_pending, interrupt_pending, initialized, retired,
       created_at
-    ) VALUES (?, ?, ?, '/root/m6_worker', '/root', 'm6_worker', 0, 'INIT_M6_TASK', ?, NULL, 'owner', ?, ?, ?, 'm6', 'INIT_M6_TASK', 'pending_init', 1, ?, 0, 0, 0, 0, 1030)`,
+    ) VALUES (?, ?, ?, '/root/m6_worker', '/root', 'm6_worker', 'INIT_M6_TASK', ?, NULL, 'owner', ?, ?, ?, 'm6', 'INIT_M6_TASK', 'pending_init', 1, ?, 0, 0, 0, 0, 1030)`,
   ).run(m6AgentId, convId, convId, m6ChildReqId, m6ChildConvId, m6ChildNativeId, m6ChildReqId, randomUUID());
   db.prepare(
     `INSERT INTO subagent_mailbox (

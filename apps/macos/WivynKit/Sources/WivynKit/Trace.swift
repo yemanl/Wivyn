@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of step a tool call is in the trace. A name the app does not know (a tool added later) is `.other`.
 public enum StepKind: Equatable, Sendable {
-  case read, write, edit, command, process, grep, find, lsp, webSearch, webFetch, memory, todo, ask, plan, task, mcp, other
+  case read, write, edit, command, process, grep, find, lsp, webSearch, webFetch, memory, todo, ask, task, mcp, other
 
   public init(tool name: String) {
     switch name {
@@ -19,15 +19,14 @@ public enum StepKind: Equatable, Sendable {
     case "memory_recall", "memory_remember", "memory_revise", "session_search": self = .memory
     case "todo_write": self = .todo
     case "ask_owner": self = .ask
-    case "plan_ready": self = .plan
     case "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents": self = .task
     case "tool_search", "connector_status", "connector_discover", "connector_call": self = .mcp
     default: self = .other
     }
   }
 
-  /// A question and a plan wait on the owner, so they stand as cards of their own instead of steps of a trace.
-  public var isCard: Bool { self == .ask || self == .plan }
+  /// A question waits on the owner, so it stands as a card of its own instead of a step of a trace.
+  public var isCard: Bool { self == .ask }
 }
 
 /// How a step stands, as far as the transcript shows.
@@ -154,7 +153,6 @@ public struct Step: Sendable {
     case .memory: tool.name == "session_search" ? ("Recall chats", "Recalling chats") : ("Recall", "Recalling")
     case .todo: ("Update tasks", "Updating tasks")
     case .ask: ("Ask", "Waiting for you")
-    case .plan: ("Plan", "Planning")
     case .task:
       switch tool.name {
       case "spawn_agent":
@@ -230,7 +228,7 @@ public struct Step: Sendable {
         return Step.firstLine(message)
       }
       return ""
-    case .todo, .ask, .plan: return ""
+    case .todo, .ask: return ""
     case .other:
       guard case .object(let object) = arguments else { return "" }
       return object.keys.sorted().lazy.compactMap { object[$0]?.string }.first.map(Step.firstLine) ?? ""
@@ -354,11 +352,6 @@ public struct Step: Sendable {
     )
   }
 
-  /// The plan `plan_ready` handed in, in Markdown, and its steps.
-  public var plan: (text: String, steps: [String]) {
-    (tool.arguments["plan"]?.string ?? "", (tool.arguments["steps"]?.array ?? []).compactMap(\.string))
-  }
-
   // MARK: A run of steps
 
   /// What a settled run did, in one line, by what was done in order of first appearance:
@@ -398,7 +391,7 @@ public struct Step: Sendable {
         default: count("used", "tool", key)
         }
       case .other: count("used", "tool", key)
-      case .ask, .plan: break
+      case .ask: break
       }
     }
     guard !order.isEmpty else {
@@ -530,7 +523,7 @@ public struct SearchHits: Equatable, Sendable {
 }
 
 /// What stands in the reading column. Consecutive reasoning and tool items read as one trace between two messages; a
-/// question and a plan wait on the owner, so each is a card of its own; a failed or stopped turn says so where it
+/// question waits on the owner, so it is a card of its own; a failed or stopped turn says so where it
 /// ends. While a turn is pending (not paused on `ask_owner`, not already streaming visible reply prose), its active
 /// trace stays live across pre-first-token waits, non-streamed reasoning, and inter-tool thinking gaps, keeping one
 /// stable `"t<seq>"` identity so `AgentWorkClock` never resets mid-run.
@@ -540,7 +533,6 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
   case wivyn(TranscriptItem.Message)
   case trace(id: String, steps: [TranscriptItem], turnThinking: Bool)
   case ask(TranscriptItem.Tool)
-  case plan(TranscriptItem.Tool)
   case failed(Int, String?)
   case stopped(Int)
 
@@ -548,7 +540,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     switch self {
     case .owner(let message), .report(let message), .wivyn(let message): "m\(message.seq)"
     case .trace(let id, _, _): id
-    case .ask(let tool), .plan(let tool): "c\(tool.callId)"
+    case .ask(let tool): "c\(tool.callId)"
     case .failed(let seq, _): "f\(seq)"
     case .stopped(let seq): "s\(seq)"
     }
@@ -580,7 +572,6 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
           blocks.append(.wivyn(m))
         }
       case .tool(let t) where StepKind(tool: t.name) == .ask: flushTrace(); blocks.append(.ask(t))
-      case .tool(let t) where StepKind(tool: t.name) == .plan: flushTrace(); blocks.append(.plan(t))
       case .reasoning, .tool:
         if traceId == nil { traceId = "t\(item.seq)" }
         traceSteps.append(item)

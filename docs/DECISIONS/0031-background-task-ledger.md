@@ -1,6 +1,8 @@
 # ADR-0031: Run delegated subagents as durable background tasks
 
 > **Accepted** Track asynchronous subagents in a task-owned SQLite ledger and durably admit one completion report into their parent conversation.
+>
+> **Note (ADR-0041)**: LayerFS isolation, built-in roles, and plan-mode (`parentPlanning` / `allowInPlan`) references below were removed under [ADR-0041](0041-subagents-v2.md); the durable task ledger and parent report admission remain in place.
 
 ## Decision
 

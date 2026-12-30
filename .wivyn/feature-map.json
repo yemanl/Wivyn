@@ -911,37 +911,6 @@
           "blueprint": "pill"
         },
         {
-          "id": "plan-mode-toggle",
-          "parentId": "composer",
-          "term": "PlanModeToggle",
-          "label": "计划模式开关",
-          "aliases": [
-            "计划按钮",
-            "plan toggle"
-          ],
-          "kind": "control",
-          "category": "input",
-          "summary": "开启只读规划模式，Wivyn 先调研代码并产出可执行方案供主人拍板，不直接落盘修改。",
-          "files": [
-            "apps/macos/Wivyn/Composer.swift"
-          ],
-          "symbols": [
-            "Composer"
-          ],
-          "bounds": {
-            "x": 0.442,
-            "y": 0.934,
-            "width": 0.044,
-            "height": 0.032
-          },
-          "anchor": {
-            "x": 0.464,
-            "y": 0.95
-          },
-          "calloutSide": "left",
-          "blueprint": "pill"
-        },
-        {
           "id": "context-meter",
           "parentId": "composer",
           "term": "ContextMeter",

@@ -28,7 +28,6 @@ async function fixture(t: TestContext) {
     ownerConversationId: treeId,
     agentPath: '/root/worker',
     taskName: 'worker',
-    parentPlanning: false,
     parentRequestId: origin,
     childRequestId: requestId,
     delegatedRequestId: requestId,

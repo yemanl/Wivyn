@@ -159,7 +159,6 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
-    mutatesState: true,
     content: 'terminal',
   };
 
@@ -176,7 +175,6 @@ export default defineModule(ctx => {
       },
     }),
     effect: 'none',
-    mutatesState: true,
     content: 'terminal',
   };
 

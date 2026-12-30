@@ -56,9 +56,6 @@ enum ConversationTranscriptRows {
     case .ask(let tool):
       h.combine(3)
       h.combine(tool)
-    case .plan(let tool):
-      h.combine(4)
-      h.combine(tool)
     case .failed(let seq, let reqId):
       h.combine(5)
       h.combine(seq)
@@ -106,7 +103,6 @@ enum ConversationTranscriptRows {
     reduceMotion: Bool,
     editorialEnabled: Bool,
     colorScheme: ColorScheme,
-    planActionable: (String) -> Bool,
     spacingFor: (Int) -> CGFloat
   ) -> [NativeTableRowDescriptor] {
     let headerOffset = hasOlderHeader ? 1 : 0
@@ -157,16 +153,11 @@ enum ConversationTranscriptRows {
     for index in 0..<blocks.count {
       let block = blocks[index]
       let sameAtSlot = index < prevCount && prevBlocks[index] == block
-      // Fast path: when environment and all preceding blocks match, reuse previous descriptor directly unless it is a
-      // `.plan` (whose external `planActionable` closure could differ) or the trailing block whose spacing might shift.
+      // Fast path: when environment and all preceding blocks match, reuse previous descriptor directly.
       if prefixValid && sameAtSlot && (index + headerOffset) < prevDescCount {
-        if case .plan = block {
-          prefixValid = false
-        } else {
-          nextHashes.append(prevContentHashes[index])
-          out.append(prevDescriptors[index + headerOffset])
-          continue
-        }
+        nextHashes.append(prevContentHashes[index])
+        out.append(prevDescriptors[index + headerOffset])
+        continue
       } else if !sameAtSlot {
         prefixValid = false
       }
@@ -210,10 +201,6 @@ enum ConversationTranscriptRows {
         reuseId = "trace"
       case .ask:
         reuseId = "ask"
-      case .plan(let tool):
-        reuseId = "plan"
-        h.combine(planActionable(tool.callId))
-        h.combine(busy || readOnly)
       case .failed:
         reuseId = "failed"
         h.combine(!busy && !readOnly)

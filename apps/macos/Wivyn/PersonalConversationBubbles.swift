@@ -95,7 +95,7 @@ enum PersonalConversationLayout {
     case (.wivyn, .trace), (.trace, .trace): return 12
     case (_, .owner): return 22
     case (.owner, _): return 16
-    case (.wivyn, .ask), (.wivyn, .plan): return 12
+    case (.wivyn, .ask): return 12
     default: return 14
     }
   }
@@ -210,7 +210,7 @@ extension TranscriptBlock {
         case .partial(let p): p.requestId
         }
       }.first
-    case .ask(let tool), .plan(let tool): tool.requestId
+    case .ask(let tool): tool.requestId
     case .failed(_, let reqId): reqId
     case .stopped: nil
     }
@@ -238,8 +238,7 @@ enum ConversationViewHelpers {
     conversation: Conversation,
     inFlight: Bool
   ) -> [Todo] {
-    let hasOpenPlan = conversation.plan?.on == true && conversation.plan?.ready != nil
-    guard !hasOpenPlan, !conversation.todos.isEmpty else { return [] }
+    guard !conversation.todos.isEmpty else { return [] }
     if conversation.todos.contains(where: { $0.status != .completed }) { return conversation.todos }
     guard !inFlight, let pendingTurn = conversation.turns.last(where: { $0.status == .pending }) else { return [] }
     let currentTurnHasWork = conversation.items.contains { item in

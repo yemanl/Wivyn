@@ -393,7 +393,6 @@ export function memoryTools(
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const memoryForgetTool: ModuleTool = {
@@ -499,7 +498,6 @@ export function memoryTools(
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   return [memoryWriteTool, memoryForgetTool];

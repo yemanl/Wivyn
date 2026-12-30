@@ -12,7 +12,7 @@ import {
   readEvent,
 } from '@wivyn/protocol';
 import { BUILT_IN_MODULE_NAMES, builtInModules } from '../index.js';
-import { BACKGROUND_CONTEXT, defineModule, isExploreSafe, type ModuleContext } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openRuntime } from '../../runtime/runtime.js';
 import { lastCronAtOrBefore, nextCronAfter, parseCron, planCatchUp, SEVEN_DAYS_MS } from './cron.js';
 import { automationsModule } from './index.js';
@@ -476,19 +476,18 @@ test('standing orders, prompt section, run history, tools metadata, and protocol
     }));
 
   try {
-    // Verify tools metadata: automation_list is explore-safe, mutators are not, zero waitsOnOwner
+    // Verify tools metadata: effect is 'none', zero waitsOnOwner
     const listTool = ctx.tool('automation_list');
     const createTool = ctx.tool('automation_create');
     const updateTool = ctx.tool('automation_update');
     const runNowTool = ctx.tool('automation_run_now');
     assert.ok(listTool && createTool && updateTool && runNowTool);
     assert.equal(ctx.tool('standing_order_set'), undefined);
-    assert.equal(isExploreSafe(listTool), true);
+    assert.equal(listTool.effect, 'none');
+    assert.equal(listTool.waitsOnOwner, undefined);
     for (const tool of [createTool, updateTool, runNowTool]) {
       assert.equal(tool.effect, 'none');
-      assert.equal(tool.mutatesState, true);
       assert.equal(tool.waitsOnOwner, undefined);
-      assert.equal(isExploreSafe(tool), false);
     }
 
     // Static automations guide section is always available; standing_orders section is removed.

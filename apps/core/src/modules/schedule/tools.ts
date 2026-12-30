@@ -117,7 +117,6 @@ export function scheduleTools(ops: ScheduleToolOps, ctx: ModuleContext): ModuleT
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const overviewTool: ModuleTool = {
@@ -174,7 +173,6 @@ export function scheduleTools(ops: ScheduleToolOps, ctx: ModuleContext): ModuleT
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const updateTool: ModuleTool = {
@@ -278,7 +276,6 @@ export function scheduleTools(ops: ScheduleToolOps, ctx: ModuleContext): ModuleT
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   return [captureTool, overviewTool, planDayTool, updateTool].map(tool => ({

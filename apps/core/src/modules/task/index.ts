@@ -20,7 +20,6 @@ import {
   defineDoc,
   defineModule,
   hook,
-  isExploreSafe,
   type ModuleFactory,
   type ModuleTool,
   section,
@@ -90,6 +89,8 @@ export type TaskApi = {
   ): Promise<{ readonly rootConversationId: string; readonly rootRequestId: string } | undefined>;
   /** Read-only cross-conversation subagent query with an exclusive (timestamp, ID) cursor in either time order. */
   listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[];
+  /** Whether a registered tool name is permitted under ordinary subagent restrictions. */
+  isPermittedForSubagent(toolName: string): boolean;
   /** Get one subagent record if owned by `ownerConversationId`. */
   getTask(ownerConversationId: string, taskId: string): SubagentRecord | undefined;
   /** Shut down a subagent if owned by `ownerConversationId`. */
@@ -133,7 +134,6 @@ export const SubagentDoc = defineDoc<SubagentState>({
     treeId: null,
     parentConversationId: null,
     parentNativeId: null,
-    parentPlanning: false,
     delegatedTask: null,
     delegatedRequestId: null,
     projectCwd: null,
@@ -146,18 +146,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
     const conversations = () => ctx.use('conversations');
     let ledger: TasksLedger | undefined;
 
-    const isEffectivelyPlanning = async (sub: SubagentState): Promise<boolean> => {
-      if (sub.parentPlanning) return true;
-      if (ctx.has('plan') && sub.parentNativeId !== null && sub.parentNativeId !== undefined) {
-        return ctx.use('plan').isPlanning(sub.parentNativeId as Conversation['id']);
-      }
-      return false;
-    };
-
-    const isPermittedForSubagent = (
-      effectivePlanning: boolean,
-      tool: ModuleTool | undefined,
-    ): boolean => {
+    const isPermittedForSubagent = (tool: ModuleTool | undefined): boolean => {
       if (!tool || CHILD_BLOCKED_SUBAGENT_TOOLS.has(tool.name) || tool.waitsOnOwner) return false;
       if (CHILD_ALLOWED_SUBAGENT_TOOLS.has(tool.name)) return true;
       const owner = ctx.toolModule(tool.name);
@@ -165,12 +154,11 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         return false;
       }
       if (tool.name === CODEMODE_TOOL_NAME) return true;
-      if (effectivePlanning) return isExploreSafe(tool);
       return true;
     };
 
-    const toolsFor = (parentPlanning: boolean, offered: readonly ToolRegistration[]) =>
-      offered.filter(item => isPermittedForSubagent(parentPlanning, ctx.tool(item.name)));
+    const toolsFor = (offered: readonly ToolRegistration[]) =>
+      offered.filter(item => isPermittedForSubagent(ctx.tool(item.name)));
 
     const manager = createSubagentManager({
       ctx,
@@ -358,6 +346,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           };
         },
         listTasksForBriefing: opts => manager.listTasksForBriefing(opts),
+        isPermittedForSubagent: toolName => isPermittedForSubagent(ctx.tool(toolName)),
         getTask: (ownerConversationId, taskId) => manager.getTask(ownerConversationId, taskId),
         stopTask: (ownerConversationId, taskId) => manager.stopTask(ownerConversationId, taskId),
       } satisfies TaskApi,
@@ -499,9 +488,8 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             if (CHILD_BLOCKED_SUBAGENT_TOOLS.has(call.name)) {
               return { block: ROOT_ONLY_V2_ERROR };
             }
-            const effectivePlanning = await isEffectivelyPlanning(sub);
             const targetTool = ctx.tool(call.name);
-            if (!isPermittedForSubagent(effectivePlanning, targetTool)) {
+            if (!isPermittedForSubagent(targetTool)) {
               return { block: SUBAGENT_BLOCKED };
             }
             return undefined;
@@ -519,9 +507,8 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
               if (CHILD_BLOCKED_SUBAGENT_TOOLS.has(tool.name)) {
                 return { isError: true, output: [{ type: 'text', text: ROOT_ONLY_V2_ERROR }] };
               }
-              const effectivePlanning = await isEffectivelyPlanning(sub);
               const targetTool = ctx.tool(tool.name);
-              if (!isPermittedForSubagent(effectivePlanning, targetTool)) {
+              if (!isPermittedForSubagent(targetTool)) {
                 return { isError: true, output: [{ type: 'text', text: SUBAGENT_BLOCKED }] };
               }
               const result = await tool.execute(args, call, callCtx);
@@ -529,7 +516,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
                 await recordSharedWorkspaceEdits(sub, tool.name, args, result, call.env?.cwd);
                 if (result.control?.addTools?.length) {
                   const safeAdded = result.control.addTools.filter((name: string) =>
-                    isPermittedForSubagent(effectivePlanning, ctx.tool(name)),
+                    isPermittedForSubagent(ctx.tool(name)),
                   );
                   return { ...result, control: { ...result.control, addTools: safeAdded } };
                 }

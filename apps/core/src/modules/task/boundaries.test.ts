@@ -12,7 +12,6 @@ const initial = {
   ownerConversationId: 'owner',
   agentPath: '/root/work',
   taskName: 'work',
-  parentPlanning: false,
   delegatedTask: 'one',
   delegatedRequestId: 'one',
   childRequestId: 'one',

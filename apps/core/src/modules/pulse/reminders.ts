@@ -287,7 +287,6 @@ export function reminderTools(
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   const listTool: ModuleTool = {
@@ -328,7 +327,6 @@ export function reminderTools(
       },
     }),
     effect: 'none',
-    mutatesState: true,
   };
 
   return [setTool, listTool, cancelTool];

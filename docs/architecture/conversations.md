@@ -107,8 +107,9 @@ tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_
   are immediately visible across agents. Core records actual shared-workspace file modifications and
   shell observations in `subagent_file_changes` and feeds them into turn completion evidence so later
   edits invalidate earlier parent verifications.
-- **Plan-mode read-only**: inherited independently via `SubagentDoc.parentPlanning` and live parent
-  plan-mode checks across direct tools, `codemode`, dynamic `addTools`, and `followup_task`.
+- **Child tool boundaries**: enforced independently via `SubagentDoc` across direct tools,
+  `codemode`, and dynamic `addTools` (`rootOnly`, `waitsOnOwner`, memory writes blocked except
+  `memory_recall`, and PR 1 single-level `spawn_agent`/`followup_task`/`interrupt_agent` restriction).
 - **Conditional full fork (`fork_turns: "all" | "none"`)**: defaults to `"all"` — native Pi Durable
   history forking when parent and child share the same compatible model, portable sanitized context
   across providers, and explicit persisted `delegated_task` identity surviving compaction.

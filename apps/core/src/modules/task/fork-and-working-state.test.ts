@@ -144,7 +144,6 @@ test('H16 + M1 + M2 + M3: working-state preserves all 6 open agent IDs, timeout 
   const reminder = renderWorkingStateReminder({
     compactionEntryId: 10,
     todos: [],
-    activePlan: null,
     tasks,
     totalTaskCount: 6,
     processes: [],
@@ -183,7 +182,7 @@ test('H16 + M1 + M2 + M3: working-state preserves all 6 open agent IDs, timeout 
   assert.match(reportText, /Message Type: FINAL_ANSWER/);
 });
 
-test('long plan keeps all six UUIDs and never exposes budget language', () => {
+test('long todo list keeps all six UUIDs and never exposes budget language', () => {
   const tasks = Array.from({ length: 6 }, () => ({
     id: randomUUID(),
     status: 'completed',
@@ -192,8 +191,10 @@ test('long plan keeps all six UUIDs and never exposes budget language', () => {
   const text = renderWorkingStateReminder({
     compactionEntryId: 1,
     tasks,
-    activePlan: 'long plan '.repeat(2000),
-    todos: [],
+    todos: Array.from({ length: 120 }, (_, i) => ({
+      content: `long todo item ${i} `.repeat(4),
+      status: 'pending' as const,
+    })),
     processes: [],
     recentFiles: [],
     originalDelegation: null,

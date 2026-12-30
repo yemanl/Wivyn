@@ -1,6 +1,8 @@
 # ADR-0037: Personal-Agent connector subsystem, dynamic tool discovery, and cross-module health and event integration
 
 > **Accepted** Refactor `apps/core/src/modules/mcp/` directly into a Personal-Agent connector subsystem with a six-state health machine, connect-time `${VAR}` secret indirection and redaction guards, static three-tool on-demand discovery and execution (`connector_status`, `connector_discover`, `connector_call`) replacing global MCP tool registration and `tool_call`, safe single schema-refresh retry rules, inbound MCP notification bridging into M4 `automations`, and change-detected connector health summaries in M6 `proactivity` briefings—with zero approval/permission gates, zero plugin manager, zero new SQLite databases, and zero legacy compatibility shims.
+>
+> **Note (ADR-0041)**: Plan mode (`allowInPlan`, `mutatesState`, `isExploreSafe`, and read-only planning dispatch checks) referenced below was removed under [ADR-0041](0041-subagents-v2.md). Connector `isReadOnlyTool` classification remains active for safe schema-refresh retries.
 
 ## Context
 
@@ -169,7 +171,7 @@ Use `connector_status` to check or refresh connector health, `connector_discover
      - Preserves image content blocks (`{ type: 'image', data, mimeType }`, capped at 4 images / 4 MB each) without stringifying them, discards untrusted `_meta`, scrubs exact resolved secrets + Tier A credentials from all text and `structuredContent`, and caps total text output to `MAX_CALL_OUTPUT_CHARS = 32_000` with an explicit truncation footer.
    - Metadata:
      - `deferred: false` when at least one connector is configured (`deferred: true` when zero connectors are configured), `replay: 'unsafe'`, `effect: 'unknown'`, `mutatesState: true`.
-     - `allowInPlan`: `(args) => isLiveReadOnlyConnectorTool(args)` — returns `true` **only** when the live cached tool for `(args.connector, args.tool)` explicitly declares `annotations?.readOnlyHint === true && annotations?.destructiveHint !== true`. Plan Mode's existing [`beforeTool` hook and wrap](../../apps/core/src/modules/plan/index.ts) automatically allow read-only connector queries during planning while blocking mutating or unannotated connector tools, without introducing any approval broker.
+     - `allowInPlan`: `(args) => isLiveReadOnlyConnectorTool(args)` — returns `true` **only** when the live cached tool for `(args.connector, args.tool)` explicitly declares `annotations?.readOnlyHint === true && annotations?.destructiveHint !== true`. Plan Mode's historical `beforeTool` hook and wrap (removed under [ADR-0041](0041-subagents-v2.md)) automatically allowed read-only connector queries during planning while blocking mutating or unannotated connector tools, without introducing any approval broker.
      - Because `effect: 'unknown'` and `mutatesState: true`, `isExploreSafe` is `false`, so read-only `explore` subagents receive `connector_status` and `connector_discover` but never `connector_call` (refactoring [`task.test.ts`](../../apps/core/src/modules/task/task.test.ts) from `'tool_call'` to `'connector_call'`).
 
 #### 2.4 Observability connector tool accounting

@@ -41,7 +41,6 @@ export type SubagentState = {
   treeId: string | null;
   parentConversationId: string | null;
   parentNativeId: number | null;
-  parentPlanning: boolean;
   delegatedTask: string | null;
   delegatedRequestId: string | null;
   projectCwd?: string | null;
@@ -56,7 +55,6 @@ export type SpawnAgentInput = {
   parentNativeId: Conversation['id'];
   parentRequestId: string | null;
   outreachOrigin: TaskOrigin;
-  parentPlanning: boolean;
   parentAgent: Agent;
   projectCwd: string | null;
   taskName: string;
@@ -81,10 +79,7 @@ export async function spawnSubagent(
     readonly getLedger: () => TasksLedger | undefined;
     readonly isStopped: () => boolean;
     readonly subagentDoc: ConversationDocToken<SubagentState>;
-    readonly toolsFor: (
-      parentPlanning: boolean,
-      offered: readonly ToolRegistration[],
-    ) => ToolRegistration[];
+    readonly toolsFor: (offered: readonly ToolRegistration[]) => ToolRegistration[];
     readonly withOwnerLock: <T>(ownerId: string, fn: () => Promise<T>) => Promise<T>;
     readonly withAgentLock: <T>(agentId: string, fn: () => Promise<T>) => Promise<T>;
     readonly notifyDispatch: (row: SubagentRecord) => void;
@@ -153,7 +148,6 @@ export async function spawnSubagent(
       agentPath,
       parentAgentPath: input.parentAgentPath,
       taskName: input.taskName,
-      parentPlanning: input.parentPlanning,
       delegatedTask: input.message,
       delegatedRequestId: input.childRequestId,
       parentRequestId: input.parentRequestId,
@@ -242,13 +236,12 @@ export async function spawnSubagent(
           childNativeId = existing.nativeId;
           childConversationId = existing.conversationId;
         } else {
-          const offeredTools = toolsFor(input.parentPlanning, input.parentAgent.tools);
+          const offeredTools = toolsFor(input.parentAgent.tools);
           const childCwd = input.projectCwd ?? undefined;
           const childModel = input.resolvedModel ?? input.parentAgent.model;
           const instructions = childInstructions({
             taskName: input.taskName,
             agentPath,
-            parentPlanning: input.parentPlanning,
           });
 
           const writeChildDocs = async (tx: Tx, native: Conversation['id']) => {
@@ -259,13 +252,9 @@ export async function spawnSubagent(
             subDoc.treeId = input.treeId;
             subDoc.parentConversationId = input.ownerConversationId;
             subDoc.parentNativeId = input.parentNativeId as number;
-            subDoc.parentPlanning = input.parentPlanning;
             subDoc.delegatedTask = input.message;
             subDoc.delegatedRequestId = input.childRequestId;
             subDoc.projectCwd = input.projectCwd ?? null;
-            if (ctx.has('plan')) {
-              await ctx.use('plan').clearInTx(tx, native);
-            }
             if (ctx.has('todo')) {
               await ctx.use('todo').writeInTx(tx, native, []);
             }

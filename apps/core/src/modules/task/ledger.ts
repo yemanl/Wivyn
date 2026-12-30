@@ -153,13 +153,13 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `INSERT INTO subagents (
             id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-            parent_planning, delegated_task, delegated_request_id,
+            delegated_task, delegated_request_id,
             parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
             description, prompt, model_id, reasoning_effort,
             status, last_idle_status, last_agent_message, result_summary, error,
             turn_count, report_request_id, reported_at, cleanup_pending,
             initialized, retired, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
@@ -169,7 +169,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
           input.agentPath,
           parentAgentPath,
           input.taskName,
-          input.parentPlanning ? 1 : 0,
           input.delegatedTask,
           input.delegatedRequestId,
           input.parentRequestId ?? null,
@@ -837,8 +836,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
     clearCleanupPending,
     ...aux,
     ...mailbox,
-    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 4,
-    finishStorageMigration: () => db.exec('PRAGMA user_version = 4'),
+    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 5,
+    finishStorageMigration: () => db.exec('PRAGMA user_version = 5'),
     childIds: () =>
       db
         .prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL')

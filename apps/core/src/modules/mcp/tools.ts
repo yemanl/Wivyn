@@ -315,7 +315,6 @@ export function createConnectorTools(
   options: {
     readonly deferred?: boolean;
     readonly resolveConversationId?: (nativeId: unknown) => Promise<string | number | undefined>;
-    readonly isPlanning?: (nativeId: unknown) => Promise<boolean>;
   } = {},
 ): ModuleTool[] {
   const deferredFlag = options.deferred ? { deferred: true as const } : {};
@@ -387,7 +386,6 @@ export function createConnectorTools(
       },
     }),
     effect: 'none',
-    mutatesState: false,
   };
 
   const connectorDiscover: ModuleTool = {
@@ -698,7 +696,6 @@ export function createConnectorTools(
       },
     }),
     effect: 'none',
-    mutatesState: false,
   };
 
   const connectorCall: ModuleTool = {
@@ -730,14 +727,9 @@ export function createConnectorTools(
         retain: 'head',
       },
       async execute(args, api, callCtx) {
-        const [conversationId, requireReadOnly] = await Promise.all([
-          options.resolveConversationId
-            ? options.resolveConversationId(api?.conversationId).catch(() => api?.conversationId)
-            : Promise.resolve(api?.conversationId),
-          options.isPlanning
-            ? options.isPlanning(api?.conversationId)
-            : Promise.resolve(false),
-        ]);
+        const conversationId = options.resolveConversationId
+          ? await options.resolveConversationId(api?.conversationId).catch(() => api?.conversationId)
+          : api?.conversationId;
         return manager.callTool({
           connector: args.connector,
           tool: args.tool,
@@ -745,13 +737,10 @@ export function createConnectorTools(
           timeoutMs: args.timeoutMs,
           abortSignal: callCtx.abortSignal,
           conversationId,
-          requireReadOnly,
         });
       },
     }),
     effect: 'unknown',
-    mutatesState: true,
-    allowInPlan: args => manager.isLiveReadOnlyTool(args),
   };
 
   return [connectorStatus, connectorDiscover, connectorCall];

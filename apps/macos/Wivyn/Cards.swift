@@ -1,7 +1,7 @@
 import SwiftUI
 import WivynKit
 
-/// Where Wivyn stops for the owner, a question or a plan, there is no card around a card: the words stand on the page
+/// Where Wivyn stops for the owner with a question, there is no card around a card: the words stand on the page
 /// like any of Wivyn's, and only the choices are a raised list, rows parted by hairlines.
 private struct Rows<Content: View>: View {
   @ViewBuilder let content: Content
@@ -22,7 +22,7 @@ private struct Rows<Content: View>: View {
   }
 }
 
-/// The small line over a question or a plan that says what it is.
+/// The small line over a question that says what it is.
 private struct Mark<Lead: View>: View {
   let text: String
   @ViewBuilder let lead: Lead
@@ -157,64 +157,7 @@ private struct OptionRow: View {
   }
 }
 
-/// `plan_ready`: the plan to read, its steps, and the one action that lets Wivyn begin. Only the plan the core calls
-/// ready can be started; an older one, or one already started, is a line.
-struct PlanCard: View {
-  let step: Step
-  let ready: Bool
-  var busy = false
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    let callId = step.tool.callId
-    let plan = step.plan
-    let started = session.wasPlanStarted(callId: callId)
-    let starting = session.isStartingPlan(callId)
-    let errorMessage = session.planError(for: callId)
-
-    if !ready {
-      Settled(symbol: "list.bullet.rectangle", lead: "计划", text: "\(plan.steps.count) 步", result: started ? "已开始" : nil)
-    } else {
-      VStack(alignment: .leading, spacing: 10) {
-        Mark(text: "计划") { WivynIcon(.listTodo, size: 12.5, color: Palette.petal, emphasized: true, background: Palette.paper) }
-        Prose(text: plan.text, live: false).padding(.horizontal, -Prose.bleed)
-        Rows {
-          ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, text in
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-              Text("\(index + 1)").font(.system(size: Metrics.meta, weight: .medium).monospacedDigit()).foregroundStyle(Palette.ink4).frame(width: 18)
-              Text(text).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
-              Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-          }
-        }
-        .padding(.top, 2)
-        if let errorMessage {
-          CardErrorLine(text: errorMessage)
-        }
-        HStack(spacing: 10) {
-            Text("开始之前只看不改。想调整，直接在下面说。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-            Spacer(minLength: 0)
-            Button { session.startPlan(callId: callId) } label: {
-              HStack(spacing: 7) {
-                Text(starting ? "正在开始…" : "开始执行")
-                if !starting {
-                  Text("⌘↩").font(.system(size: Metrics.meta)).opacity(0.65)
-                }
-              }
-            }
-            .buttonStyle(PrimaryButton())
-            .disabled(busy || starting)
-            .keyboardShortcut(.return, modifiers: .command)
-            .accessibilityIdentifier("plan.start")
-          }
-        }
-      }
-    }
-  }
-
-  private struct CardErrorLine: View {
+private struct CardErrorLine: View {
     let text: String
 
     var body: some View {

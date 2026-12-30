@@ -29,7 +29,6 @@ import {
   BACKGROUND_CONTEXT,
   defineModule,
   hook,
-  isExploreSafe,
   section,
   type ModuleTool,
 } from '../../runtime/module.js';
@@ -72,8 +71,8 @@ const CODEMODE_GUIDANCE = [
   '- filtering, joining, or summarizing large tool or connector outputs before returning a concise result, or',
   '- chaining 3+ dependent tool calls without intermediate model round-trips.',
   'Prefer direct tool calls for 1-2 simple calls or when direct streaming or diff presentation is clearest.',
-  'Nested calls remain subject to the active subagent and planning restrictions.',
-  'Tools `ask_owner`, `plan_ready`, `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`, `routine_report_silent`, `exploration_defer`, and `codemode` are model-only and cannot be called from scripts.',
+  'Nested calls remain subject to the active subagent restrictions.',
+  'Tools `ask_owner`, `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`, `routine_report_silent`, `exploration_defer`, and `codemode` are model-only and cannot be called from scripts.',
 ].join('\n');
 
 /**
@@ -81,7 +80,7 @@ const CODEMODE_GUIDANCE = [
  * QuickJS/WASM sandbox (`CodemodeSandbox`), enforcing pre-persistence secret redaction, task-scoped
  * durable nested-call evidence and ordering, post-redaction output spilling and managed image
  * artifacts (`0o600`, zero unredacted temp files on disk), and full wrapper enforcement across
- * plan mode, subagents, hooks, file changes, M7 evidence, M8 redaction, and M9 context engineering.
+ * subagents, hooks, file changes, M7 evidence, M8 redaction, and M9 context engineering.
  */
 export default defineModule(ctx => {
   const redactors: Redactors = {
@@ -148,18 +147,6 @@ export default defineModule(ctx => {
     } finally {
       if (--queue.pending === 0) queues.delete(parent);
     }
-  }
-
-  type AgentView = Awaited<ReturnType<ToolExecutionApi['agent']>>;
-  async function discovery<T extends Pick<AgentView, 'callable'>>(agent: T, id: ConversationId): Promise<T> {
-    if (!ctx.has('plan') || !(await ctx.use('plan').isPlanning(id))) return agent;
-    return {
-      ...agent,
-      callable: agent.callable.filter(({ name }) => {
-        const tool = ctx.tool(name);
-        return tool && (isExploreSafe(tool) || tool.allowInPlan);
-      }),
-    };
   }
 
   const resolveConversationId = async (nativeId: ConversationId): Promise<string | number | undefined> => {
@@ -278,7 +265,6 @@ export default defineModule(ctx => {
     ...baseTool,
     callers: ['model'],
     effect: 'unknown',
-    allowInPlan: () => true,
     outputLimits: {
       maxBytes: PI_MAX_TOOL_OUTPUT_BYTES,
       maxLines: PI_MAX_TOOL_OUTPUT_LINES,
@@ -313,7 +299,6 @@ export default defineModule(ctx => {
 
       const wrappedApi: ToolExecutionApi = {
         ...api,
-        agent: async context => discovery(await api.agent(context), api.conversationId),
         ...(wrappedEnv !== undefined ? { env: wrappedEnv } : {}),
         commit: persistenceBoundary(api, redactors, {
           get fullText() {
@@ -341,8 +326,7 @@ export default defineModule(ctx => {
     sections: [
       section('codemode', async (input, renderCtx) => {
         if (!input.agent.tools.some(t => t.name === CODEMODE_TOOL_NAME)) return undefined;
-        const effectiveInput = { ...input, agent: await discovery(input.agent, input.conversationId) };
-        const baseText = baseSection ? await baseSection.render(effectiveInput, renderCtx) : undefined;
+        const baseText = baseSection ? await baseSection.render(input, renderCtx) : undefined;
         return baseText ? `${baseText}\n\n${CODEMODE_GUIDANCE}` : CODEMODE_GUIDANCE;
       }),
     ],

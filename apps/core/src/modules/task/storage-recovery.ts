@@ -5,6 +5,7 @@ import type { TasksLedger } from './ledger.js';
 
 const OBSOLETE_DOC_KEYS = [
   'role',
+  'parentPlanning',
   'workspaceMode',
   'workspaceProjectCwd',
   'workspaceBranch',
@@ -15,8 +16,8 @@ const OBSOLETE_DOC_KEYS = [
  * Idempotent Pi-document migration for `wivyn.subagent`:
  * - Sets `isSubagent: true` on any pre-M12 document carrying a legacy `role` string so tool
  *   wrappers and boundaries never mistake a legacy child for a root conversation.
- * - Strips removed workspace/LayerFS fields (`workspaceMode`, `workspaceProjectCwd`,
- *   `workspaceBranch`, `workspaceMountPath`) from persisted `wivyn.subagent` documents.
+ * - Strips removed fields (`role`, `parentPlanning`, and LayerFS workspace keys) from persisted
+ *   `wivyn.subagent` documents.
  */
 export async function migrateSubagentStorage(
   ctx: ModuleContext,
@@ -47,9 +48,6 @@ export async function migrateSubagentStorage(
       const target = (await tx.doc(doc, id)) as Record<string, unknown>;
       if (needsIdentityFix) {
         target.isSubagent = true;
-        if (legacyRole === 'explorer' || legacyRole === 'explore') {
-          target.parentPlanning = true;
-        }
       }
       for (const key of OBSOLETE_DOC_KEYS) {
         if (key in target) delete target[key];

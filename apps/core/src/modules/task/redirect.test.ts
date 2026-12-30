@@ -256,13 +256,13 @@ test('H3 + H4 + H10 + M4: pending followup recovers after crash, shutdown FINAL_
   db.prepare(
     `INSERT INTO subagents (
       id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-      parent_planning, delegated_task, delegated_request_id,
+      delegated_task, delegated_request_id,
       parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
       description, prompt, model_id, reasoning_effort,
       status, last_idle_status, last_agent_message, result_summary, error,
       turn_count, report_request_id, reported_at, cleanup_pending, initialized, retired,
       created_at, started_at, ended_at
-    ) VALUES (?, ?, ?, '/root/closed_echo', '/root', 'closed_echo', 0, 'P', ?, NULL, 'owner', NULL, NULL, ?, 'Closed before report', 'P', NULL, NULL, 'shutdown', 'completed', 'FINAL_FROM_CLOSED', 'FINAL_FROM_CLOSED', NULL, 1, ?, NULL, 0, 1, 0, 1000, 1010, 1020)`,
+    ) VALUES (?, ?, ?, '/root/closed_echo', '/root', 'closed_echo', 'P', ?, NULL, 'owner', NULL, NULL, ?, 'Closed before report', 'P', NULL, NULL, 'shutdown', 'completed', 'FINAL_FROM_CLOSED', 'FINAL_FROM_CLOSED', NULL, 1, ?, NULL, 0, 1, 0, 1000, 1010, 1020)`,
   ).run(closedAgentId, convId, convId, randomUUID(), randomUUID(), closedReportReqId);
   db.prepare(
     `INSERT INTO subagent_mailbox (

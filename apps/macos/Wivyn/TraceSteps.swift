@@ -49,7 +49,6 @@ struct StepTile: View {
     case .memory: .bookStack
     case .todo: .listChecks
     case .ask: .messageCircleQuestion
-    case .plan: .listTodo
     case .task: .gitBranch
     case .mcp, .other: .puzzle
     }

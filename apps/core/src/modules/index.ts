@@ -15,7 +15,6 @@ import { modelsModule } from './models/index.js';
 import notifications from './notifications/index.js';
 import observability from './observability/index.js';
 import pins from './pins/index.js';
-import plan from './plan/index.js';
 import processes from './processes/index.js';
 import rewind from './rewind/index.js';
 import schedule from './schedule/index.js';
@@ -31,7 +30,7 @@ import featureMap from './feature-map/index.js';
 import self from './self/index.js';
 
 export const BUILT_IN_MODULE_NAMES = [
-  'context', 'memory', 'tools', 'codemode', 'hooks', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
+  'context', 'memory', 'tools', 'codemode', 'hooks', 'todo', 'ask', 'task', 'changes', 'rewind',
   'mcp', 'web', 'skills', 'feature-map', 'processes', 'models', 'pins', 'title', 'notifications',
   'activity', 'observability', 'emotion', 'self', 'pulse', 'proactivity', 'schedule', 'automations', 'channels', 'conversations',
 ] as const;
@@ -64,7 +63,7 @@ export function builtInModules({
         });
   const configuredTask = taskOptions ? taskModule(taskOptions) : task;
   return [
-    context, memory, tools, codemode, hooks, todo, plan, ask, configuredTask, changes, rewind,
+    context, memory, tools, codemode, hooks, todo, ask, configuredTask, changes, rewind,
     configuredMcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
     activity, observability, emotion, self, pulse, proactivity, schedule, automations, channels, conversations,
   ];

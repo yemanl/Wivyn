@@ -328,17 +328,6 @@ export default defineModule(ctx => {
         })
       : [];
 
-    let activePlan: string | null = null;
-    if (ctx.has('plan')) {
-      const planState = await ctx.use('plan').activePlan(nativeId).catch(err => {
-        reportContextDiagnostic('workingState.plan', err);
-        return null;
-      });
-      if (planState?.text?.trim()) {
-        activePlan = planState.text.trim();
-      }
-    }
-
     let tasks: WorkingStateTask[] = [];
     let totalTasks = 0;
     if (ctx.has('task') && publicId && !isChild) {
@@ -424,7 +413,6 @@ export default defineModule(ctx => {
     return {
       compactionEntryId,
       todos,
-      activePlan,
       tasks,
       totalTaskCount: totalTasks,
       processes,

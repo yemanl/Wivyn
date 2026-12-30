@@ -254,10 +254,9 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
 
   /**
    * V2 `followup_task` (`TriggerTurn`): assigns a follow-up task to an existing subagent,
-   * reusing its history and model config. Rejects `/root`, enforces plan-mode safety against
-   * writable children, atomically reserves active capacity under tree lock when waking an idle
-   * child (H7), steers actively running recipients at safe boundaries (M2), and persists immutable
-   * delivery batches before Pi admission (H2).
+   * reusing its history and model config. Rejects `/root`, atomically reserves active capacity
+   * under tree lock when waking an idle child (H7), steers actively running recipients at safe
+   * boundaries (M2), and persists immutable delivery batches before Pi admission (H2).
    */
   async function followupTask(params: {
     readonly treeId: string;
@@ -266,7 +265,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     readonly callerPath: string;
     readonly target: string;
     readonly message: string;
-    readonly callerPlanning: boolean;
     readonly parentRequestId: string | null;
     readonly submissionId?: string | undefined;
   }): Promise<{ ok: true; agentPath: string } | { ok: false; error: string }> {
@@ -290,14 +288,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     const initial = ledger.getByPath(params.treeId, targetPath);
     if (!initial || initial.status === 'shutdown') {
       return { ok: false, error: `Agent \`${targetPath}\` not found.` };
-    }
-
-    if (params.callerPlanning && !initial.parentPlanning) {
-      return {
-        ok: false,
-        error:
-          'Not while planning: cannot send `followup_task` to a writable subagent until the owner starts your plan.',
-      };
     }
 
     const submissionId = params.submissionId ?? randomUUID();

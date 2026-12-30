@@ -192,7 +192,7 @@ test('H1 + M4 + M6: muted routines never resurface in briefings, digest overflow
   }
 });
 
-test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desktop-only/fail-closed & accurate failure reporting; non-owner briefing_generate, reminder_set, waiting_ask, plan_ready are gated', async () => {
+test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desktop-only/fail-closed & accurate failure reporting; non-owner briefing_generate, reminder_set, waiting_ask are gated', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-fix-h2-h3-m1-m7-'));
   const now = Date.parse('2026-06-15T14:00:00Z'); // Daytime UTC
   let ctx!: ModuleContext;
@@ -204,8 +204,7 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
     | 'tg_send'
     | 'briefing_generate'
     | 'reminder_set'
-    | 'ask_owner'
-    | 'plan_ready' = 'tg_send';
+    | 'ask_owner' = 'tg_send';
   let callSeq = 0;
   let lastToolOutputText = '';
 
@@ -265,16 +264,6 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
           id: `call_ask_${callSeq}`,
           name: 'ask_owner',
           arguments: { question: 'Need input from routine?' },
-        }),
-      );
-      return;
-    }
-    if (routineToolToCall === 'plan_ready') {
-      res.end(
-        toolCalls({
-          id: `call_plan_${callSeq}`,
-          name: 'plan_ready',
-          arguments: { plan: 'Routine plan', steps: ['step 1'] },
         }),
       );
       return;
@@ -399,39 +388,21 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
     assert.ok(lastToolOutputText.includes('root_owner_turn_required'), `expected root_owner_turn_required, got ${lastToolOutputText}`);
     assert.equal((await core.pulse.reminders({ includeClosed: true })).reminders.length, 0);
 
-    // M1: Non-owner muted routine invoking plan_ready -> gated & suppressed (zero plan_ready desktop notice)!
-    const planConvId = await core.root();
-    await core.plan.set({ conversationId: planConvId, on: true });
-    const mutedPlanRoutine = await core.automations.create({
-      name: 'Muted Plan Routine',
+    // M1: Non-owner muted routine invoking ask_owner -> waiting_ask is gated & suppressed (zero waiting_ask notice)!
+    const askConvId = await core.root();
+    const mutedAskRoutine = await core.automations.create({
+      name: 'Muted Ask Routine',
       mode: 'agent',
       scheduleKind: 'interval',
       intervalMinutes: 60,
-      prompt: 'Submit plan',
-      conversationId: planConvId,
+      prompt: 'Ask owner',
+      conversationId: askConvId,
       respectQuietHours: false,
       delivery: 'muted',
     });
-    routineToolToCall = 'plan_ready';
-    const planNoticesBefore = noticesOf(core).filter(n => n.kind === 'plan_ready').length;
-    await core.automations.runNow({ id: mutedPlanRoutine.id });
-    await ctx.use('proactivity').flushDeliveries();
-    assert.equal(
-      noticesOf(core).filter(n => n.kind === 'plan_ready').length,
-      planNoticesBefore,
-      'muted routine plan_ready must be suppressed by proactivity gate',
-    );
-    assert.ok(
-      (await core.proactivity.ledger({ decision: 'suppressed_muted' })).entries.some(
-        e => e.dedupKey.startsWith('plan_ready:'),
-      ),
-    );
-
-    // M1b: Non-owner muted routine invoking ask_owner -> waiting_ask is gated & suppressed (zero waiting_ask notice)!
-    await core.plan.set({ conversationId: planConvId, on: false });
     routineToolToCall = 'ask_owner';
     const askNoticesBefore = noticesOf(core).filter(n => n.kind === 'waiting_ask').length;
-    const askRunPromise = core.automations.runNow({ id: mutedPlanRoutine.id });
+    const askRunPromise = core.automations.runNow({ id: mutedAskRoutine.id });
     let askCallId = '';
     await until(async () => {
       const entry = (await core.proactivity.ledger({ decision: 'suppressed_muted' })).entries.find(
@@ -446,7 +417,7 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
       askNoticesBefore,
       'muted routine waiting_ask must be suppressed by proactivity gate',
     );
-    await core.ask.answer({ conversationId: planConvId, callId: askCallId, answer: 'Proceed' });
+    await core.ask.answer({ conversationId: askConvId, callId: askCallId, answer: 'Proceed' });
     await askRunPromise;
     await ctx.use('proactivity').flushDeliveries();
 

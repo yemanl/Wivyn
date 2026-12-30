@@ -47,10 +47,7 @@ export type SubagentManagerDeps = {
   ctx: ModuleContext;
   getLedger: () => TasksLedger | undefined;
   subagentDoc: ConversationDocToken<SubagentState>;
-  toolsFor: (
-    parentPlanning: boolean,
-    offered: readonly ToolRegistration[],
-  ) => ToolRegistration[];
+  toolsFor: (offered: readonly ToolRegistration[]) => ToolRegistration[];
   minWaitTimeoutMs?: number | undefined;
   coalesceMs?: number | undefined;
   interruptDrainTimeoutMs?: number | undefined;

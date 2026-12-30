@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS subagents (
   agent_path TEXT NOT NULL,
   parent_agent_path TEXT NOT NULL DEFAULT '/root',
   task_name TEXT NOT NULL,
-  parent_planning INTEGER NOT NULL DEFAULT 0 CHECK(parent_planning IN (0, 1)),
   delegated_task TEXT NOT NULL,
   delegated_request_id TEXT NOT NULL,
   parent_request_id TEXT,
@@ -243,7 +242,6 @@ export type SubagentRecord = {
   agentPath: string;
   parentAgentPath: string;
   taskName: string;
-  parentPlanning: boolean;
   delegatedTask: string;
   delegatedRequestId: string;
   outreachOrigin: TaskOrigin;
@@ -342,7 +340,6 @@ export type InsertPendingAgentInput = {
   agentPath: string;
   parentAgentPath?: string | undefined;
   taskName: string;
-  parentPlanning: boolean;
   delegatedTask: string;
   delegatedRequestId: string;
   outreachOrigin?: TaskOrigin;
@@ -433,7 +430,6 @@ export function toRecord(row: DbRow): SubagentRecord {
     agentPath: String(row.agent_path),
     parentAgentPath: String(row.parent_agent_path ?? '/root'),
     taskName: String(row.task_name),
-    parentPlanning: Number(row.parent_planning ?? 0) !== 0,
     delegatedTask: String(row.delegated_task ?? row.prompt),
     delegatedRequestId: String(row.delegated_request_id ?? row.child_request_id),
     outreachOrigin: row.outreach_origin as TaskOrigin,

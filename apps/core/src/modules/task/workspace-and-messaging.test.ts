@@ -279,7 +279,6 @@ test('M1 + M2 + M3 + M4 + M5 + L1-L4: root drain, busy followup steer, coalesced
       ownerConversationId: 'tree-big',
       agentPath: `/root/hist_${i}`,
       taskName: `hist_${i}`,
-      parentPlanning: false,
       delegatedTask: 'task',
       delegatedRequestId: `req-${i}`,
       childRequestId: `req-${i}`,

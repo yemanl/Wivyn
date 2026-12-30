@@ -229,6 +229,5 @@ export function createTelegramSendTool(opts: {
     }),
     deferred: true as const,
     effect: 'none',
-    mutatesState: true,
   };
 }

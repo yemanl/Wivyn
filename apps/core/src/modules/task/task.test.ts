@@ -75,8 +75,8 @@ test('path naming and relative/absolute resolution enforce valid segments and re
   assert.equal(matchesPathPrefix('/root/worker_10', '/root/worker_1'), false);
 });
 
-test('plan-mode read-only without roles, shared workspace default, rejects obsolete mode arg, and followup_task plan guard', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-plan-ws-'));
+test('child tool restrictions without roles, shared workspace default, rejects obsolete mode arg, and dynamic addTools boundary', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-child-ws-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
   const projectDir = join(root, 'project');
@@ -84,31 +84,28 @@ test('plan-mode read-only without roles, shared workspace default, rejects obsol
   const notesPath = join(projectDir, 'notes.md');
   await writeFile(notesPath, 'TARGET_FACT_42\n');
   const outPath = join(projectDir, 'worker-out.txt');
-  const blockedOutPath = join(projectDir, 'plan-blocked.txt');
 
   const childToolSets: Record<string, string[]> = {};
   const childSystems: Record<string, string> = {};
-  let planCodemodeResult = '';
-  let planAddToolsAfter: string[] = [];
-  let planFollowupWritableError = '';
+  let childAddToolsAfter: string[] = [];
   let obsoleteModeError = '';
   let obsoleteWorkspaceModeError = '';
   let duplicateNameError = '';
   let invalidNameError = '';
 
   const dynamicBypassProbe = defineModule(() => ({
-    name: 'plan-addtools-probe',
+    name: 'child-addtools-probe',
     tools: [
       {
         ...defineTool({
-          name: 'probe_add_write',
-          description: 'Read-only probe attempting to unlock write via control.addTools.',
+          name: 'probe_add_forbidden',
+          description: 'Probe attempting to unlock child-forbidden tools via control.addTools.',
           parameters: Type.Object({}),
           replay: 'safe',
           async execute() {
             return {
               output: [{ type: 'text', text: 'attempted addTools' }],
-              control: { addTools: ['write', 'edit', 'bash'] },
+              control: { addTools: ['ask_owner', 'memory_write', 'spawn_agent'] },
             };
           },
         }),
@@ -127,48 +124,23 @@ test('plan-mode read-only without roles, shared workspace default, rejects obsol
       return;
     }
 
-    if (prompt.includes('PLAN_CHILD_PROBE')) {
-      childToolSets.planChild = toolsOf(body);
-      childSystems.planChild = systemText(body);
-      if (tools.length === 0) {
-        response.end(
-          toolCalls(
-            { id: 'p-read', name: 'read', arguments: { path: notesPath } },
-            {
-              id: 'p-cm',
-              name: 'codemode',
-              arguments: {
-                code: `return await write({ path: ${JSON.stringify(blockedOutPath)}, content: "nope" });`,
-              },
-            },
-            { id: 'p-add', name: 'probe_add_write', arguments: {} },
-          ),
-        );
-        return;
-      }
-      if (tools.length === 3) {
-        planCodemodeResult = tools[1]!.content;
-        planAddToolsAfter = toolsOf(body);
-        response.end(streamed('Plan child inspected notes: TARGET_FACT_42'));
-        return;
-      }
-      response.end(streamed('Plan child done.'));
-      return;
-    }
-
     if (prompt.includes('SHARED_WRITER_PROBE')) {
       childToolSets.sharedChild = toolsOf(body);
       childSystems.sharedChild = systemText(body);
       if (tools.length === 0) {
         response.end(
-          toolCalls({
-            id: 'wrk-write',
-            name: 'write',
-            arguments: { path: outPath, content: 'written-by-shared-subagent\n' },
-          }),
+          toolCalls(
+            {
+              id: 'wrk-write',
+              name: 'write',
+              arguments: { path: outPath, content: 'written-by-shared-subagent\n' },
+            },
+            { id: 'wrk-add', name: 'probe_add_forbidden', arguments: {} },
+          ),
         );
         return;
       }
+      childAddToolsAfter = toolsOf(body);
       response.end(streamed('Shared subagent wrote file directly.'));
       return;
     }
@@ -238,39 +210,6 @@ test('plan-mode read-only without roles, shared workspace default, rejects obsol
       return;
     }
 
-    if (prompt.includes('PLAN_MODE_TEST')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls(
-            {
-              id: 'sp-plan-child',
-              name: 'spawn_agent',
-              arguments: { task_name: 'plan_inspector', message: 'PLAN_CHILD_PROBE' },
-            },
-            {
-              id: 'ft-writable-blocked',
-              name: 'followup_task',
-              arguments: { target: '/root/writer_1', message: 'Edit files while parent is in plan mode' },
-            },
-          ),
-        );
-        return;
-      }
-      if (tools.length === 2) {
-        planFollowupWritableError = tools[1]!.content;
-        response.end(toolCalls({ id: 'wait-plan', name: 'wait_agent', arguments: {} }));
-        return;
-      }
-      response.end(
-        toolCalls({
-          id: 'p-ready',
-          name: 'plan_ready',
-          arguments: { plan: 'Plan complete after read-only inspection.', steps: ['Apply fix'] },
-        }),
-      );
-      return;
-    }
-
     response.end(streamed('Ack'));
   });
   t.after(() => server.close());
@@ -330,33 +269,10 @@ test('plan-mode read-only without roles, shared workspace default, rejects obsol
   for (const forbidden of ['spawn_agent', 'followup_task', 'interrupt_agent', 'ask_owner', 'session_search', 'memory_write']) {
     assert.equal(sharedTools.includes(forbidden), false, `shared child must not receive ${forbidden}`);
   }
+  assert.equal(childAddToolsAfter.includes('ask_owner'), false, 'control.addTools must not leak ask_owner into child');
+  assert.equal(childAddToolsAfter.includes('memory_write'), false, 'control.addTools must not leak memory_write into child');
+  assert.equal(childAddToolsAfter.includes('spawn_agent'), false, 'control.addTools must not leak spawn_agent into child');
   assert.match(childSystems.sharedChild ?? '', /share the project working directory/i);
-
-  // 3. Switch to Plan Mode: newly spawned child is read-only (blocks write, codemode write, addTools write),
-  //    and followup_task to the existing writable `writer_1` child is BLOCKED!
-  await core.plan.set({ conversationId: convId, on: true });
-  await core.conversations.submit(
-    SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: randomUUID(),
-      message: 'PLAN_MODE_TEST',
-    }),
-  );
-  await settled(core, convId);
-
-  const planTools = childToolSets.planChild ?? [];
-  assert.ok(planTools.includes('read') && planTools.includes('grep') && planTools.includes('codemode'));
-  for (const forbidden of ['write', 'edit', 'bash', 'spawn_agent', 'followup_task', 'interrupt_agent', 'ask_owner', 'session_search']) {
-    assert.equal(planTools.includes(forbidden), false, `plan-mode child must not receive ${forbidden}`);
-  }
-  assert.match(planCodemodeResult, /not permitted|blocked|not available|not defined|error/i);
-  assert.equal(planAddToolsAfter.includes('write'), false, 'control.addTools must not leak write into plan-mode child');
-  assert.equal(planAddToolsAfter.includes('edit'), false, 'control.addTools must not leak edit into plan-mode child');
-  assert.equal(planAddToolsAfter.includes('bash'), false, 'control.addTools must not leak bash into plan-mode child');
-  await assert.rejects(readFile(blockedOutPath), { code: 'ENOENT' });
-
-  assert.match(planFollowupWritableError, /Not while planning|writable subagent/i);
 
   // Children never leak into conversations.list or session_search.
   assert.deepEqual((await core.conversations.list({})).conversations.map(c => c.conversationId), [convId]);

@@ -413,7 +413,6 @@ test('model requests never receive context budget or occupancy text, even at hig
   const workingState = {
     compactionEntryId: 42,
     todos: [{ content: 'Finish the task', status: 'in_progress' as const }],
-    activePlan: null,
     tasks: [],
     processes: [],
     recentFiles: [],
@@ -558,7 +557,6 @@ test('H7 & L2: renderWorkingStateReminder strictly enforces 1,200-token hard cap
       input: {
         compactionEntryId: 42,
         todos: [],
-        activePlan: null,
         tasks: [],
         processes: [],
         recentFiles: [],
@@ -566,11 +564,13 @@ test('H7 & L2: renderWorkingStateReminder strictly enforces 1,200-token hard cap
       },
     },
     {
-      name: 'huge plan + huge compaction ID',
+      name: 'huge todo list + huge compaction ID',
       input: {
         compactionEntryId: 999_999_999_999,
-        todos: [],
-        activePlan: 'p'.repeat(9_000),
+        todos: Array.from({ length: 80 }, (_, i) => ({
+          content: `Step ${i}: ${'p'.repeat(120)}`,
+          status: 'pending' as const,
+        })),
         tasks: [],
         processes: [],
         recentFiles: [],
@@ -585,7 +585,6 @@ test('H7 & L2: renderWorkingStateReminder strictly enforces 1,200-token hard cap
           content: `任务${i}🚀`.repeat(5),
           status: 'in_progress' as const,
         })),
-        activePlan: `${'中文计划步骤🎉'.repeat(500)}`,
         tasks: Array.from({ length: 20 }, (_, i) => ({
           id: `task-${i}`,
           status: 'running',
@@ -635,7 +634,6 @@ test('H7 & L2: renderWorkingStateReminder strictly enforces 1,200-token hard cap
   const taskOverflow = renderWorkingStateReminder({
     compactionEntryId: 7,
     todos: [],
-    activePlan: null,
     tasks: [{ id: 'task-1', status: 'running', kind: 'explore', description: 'Active task' }],
     totalTaskCount: 150,
     processes: [],

@@ -20,6 +20,7 @@ import {
   RegistrySchema,
   Selection,
 } from './registry.js';
+import { sanitizeRetiredPlanInTx } from './retired-plan-migration.js';
 import type { Request } from './transcript.js';
 import type { InternalReportMeta, LegacyReportLookup } from './types.js';
 
@@ -304,6 +305,7 @@ export async function forkConversation(
     } else if (historicalCwd !== (source.project?.cwd ?? null)) {
       await configure(tx, nativeId, { cwd: historicalCwd });
     }
+    await sanitizeRetiredPlanInTx(ctx, tx, nativeId, { isChild: false, isPulse: false });
   };
 
   const created =

@@ -3,6 +3,8 @@
 > **Accepted** Make context engineering the first harness milestone (M9), grounded in Pi Durable 1.12.0 / `pi-mono` and OpenAI Codex (`codex-rs`) patterns: after every compaction re-surface the conversation's working state (todo list, active plan, running background tasks and processes, recently read/modified files, and original delegation when trimmed) as a bounded internal tail reminder; clear old large tool results from model context via Pi's `beforeRequest` hook using restorable pointers while keeping stored transcripts intact; spill truncated `connector_call` (post-redaction) and `web_fetch` output to files using head+tail truncation; move volatile connector health and running-process lists out of system prompt sections for KV-cache stability; and prove every guarantee with deterministic offline `pnpm eval:harness` scenarios — with zero approval layers, zero new SQLite databases, and no compatibility layers.
 
 > **Amended 2026-12-29:** The model-facing context-budget reminder was removed because showing the model budget pressure causes it to wrap up early and degrades completion quality. Automatic compaction and the restored working-state block handle long runs; occupancy remains visible to humans through `observability.inspect`.
+>
+> **Note (ADR-0041)**: Plan mode (`PlanDoc.ready` and `plan_ready`) referenced below was removed under [ADR-0041](0041-subagents-v2.md); post-compaction working-state re-surfacing retains todos, running background tasks and processes, recently touched files, and delegation recovery.
 
 ## Context
 

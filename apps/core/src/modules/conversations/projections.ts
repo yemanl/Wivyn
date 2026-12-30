@@ -622,7 +622,7 @@ export async function requestEntries(
   const maxEntryId = answerBound !== undefined && nextBound !== undefined
     ? Math.min(answerBound, nextBound) as EntryId : answerBound ?? nextBound;
   const rawEntries = await entriesRange(conversation, first, maxEntryId);
-  // When a turn ends via a tool with `control: { terminate: true }` (e.g. `plan_ready`,
+  // When a turn ends via a tool with `control: { terminate: true }` (e.g.
   // `routine_report_silent`), Pi Durable records `record.answer` on the assistant entry that
   // emitted the tool call, while the terminating `pi.tool-result` entry sits immediately after it.
   if (
