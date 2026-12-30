@@ -330,3 +330,102 @@ test('a prelude that creates a file blocks the handoff before compaction or impl
     await server.close();
   }
 });
+
+test('multi-prelude handoff runs two sequential compactions and passes verified context to grade', async () => {
+  let summaryRequests = 0;
+  let seenGradeContext: { taskCalls: number; compactions: number | null; tools: readonly string[] } | undefined;
+  const twoPreludeDelegation: Delegation = {
+    id: 'synthetic-two-prelude',
+    async prepare() {
+      return {
+        prompt: 'IMPLEMENT_TWO_MARKER: deliver everything.',
+        preludes: [
+          { prompt: 'PRELUDE_ONE_MARKER: audit repo read-only.' },
+          { prompt: 'PRELUDE_TWO_MARKER: review edge cases read-only.' },
+        ],
+        async grade(context): Promise<Grade> {
+          seenGradeContext = context;
+          return {
+            checks: {
+              delivered: true,
+              two_compactions_occurred: (context?.compactions ?? 0) >= 2,
+            },
+          };
+        },
+      };
+    },
+  };
+  const { server, meter } = await withGateway((body, response) => {
+    const serialized = JSON.stringify(body);
+    if (isSummaryRequest(serialized)) {
+      summaryRequests += 1;
+      respondText(response, `Checkpoint ${summaryRequests}: summary preserved.`);
+      return;
+    }
+    const user = lastUserText(body);
+    if (user.includes('PRELUDE_ONE_MARKER')) {
+      if (toolTextsAfterLastUser(body).length === 0) {
+        respondTools(response, {
+          id: 'p1-tool',
+          name: 'bash',
+          arguments: { command: 'node -e "process.stdout.write(\"audit1\")"' },
+        });
+      } else {
+        respondText(response, `第一轮审计完成。${'审计记录 '.repeat(300)}`);
+      }
+      return;
+    }
+    if (user.includes('PRELUDE_TWO_MARKER')) {
+      if (toolTextsAfterLastUser(body).length === 0) {
+        respondTools(response, {
+          id: 'p2-tool',
+          name: 'bash',
+          arguments: { command: 'node -e "process.stdout.write(\"audit2\")"' },
+        });
+      } else {
+        respondText(response, `第二轮边界审查完成。${'边界计划 '.repeat(300)}`);
+      }
+      return;
+    }
+    if (user.includes('IMPLEMENT_TWO_MARKER')) {
+      if (toolTextsAfterLastUser(body).length === 0) {
+        respondTools(response, {
+          id: 'impl-tool',
+          name: 'bash',
+          arguments: { command: 'node -e "0"' },
+        });
+      } else {
+        respondText(response, 'Implemented after two compactions.');
+      }
+      return;
+    }
+    respondText(response, 'Unexpected synthetic request.');
+  });
+  try {
+    const results = await runDelegationHarness([twoPreludeDelegation], testModel(), meter, {
+      nudges: 1,
+      timeoutMs: 20_000,
+    });
+    const result = results[0]!;
+    assert.equal(result.classification, 'first_completion');
+    assert.equal(result.completed, true);
+    assert.equal(result.metrics.compactions, 2);
+    assert.equal(result.metrics.toolCalls, 3);
+    assert.equal(summaryRequests, 2);
+    assert.equal(result.preludes?.length, 2);
+    assert.equal(result.preludes?.[0]?.toolCalls, 1);
+    assert.equal(result.preludes?.[0]?.compaction.performed, true);
+    assert.equal(result.preludes?.[0]?.compaction.countBefore, 0);
+    assert.equal(result.preludes?.[0]?.compaction.countAfter, 1);
+    assert.equal(result.preludes?.[1]?.toolCalls, 1);
+    assert.equal(result.preludes?.[1]?.compaction.performed, true);
+    assert.equal(result.preludes?.[1]?.compaction.countBefore, 1);
+    assert.equal(result.preludes?.[1]?.compaction.countAfter, 2);
+    assert.equal(seenGradeContext?.compactions, 2);
+    assert.equal(seenGradeContext?.taskCalls, 0);
+    assert.deepEqual(seenGradeContext?.tools, ['bash', 'bash', 'bash']);
+    assert.equal(result.stages[0]?.checks.two_compactions_occurred, true);
+  } finally {
+    await server.close();
+  }
+});

@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import type { TestCore } from '../../../core.js';
 import { submission } from '../../support.js';
 import { runLiveHarness } from '../runner.js';
-import type { LoadedLiveModel } from '../support.js';
+import type { LoadedLiveModel, TranscriptTool } from '../support.js';
 import { hashTree, makeLiveOutcome, readTurn, sameTree } from '../support.js';
 import type { LiveMeter, LiveScenario, LiveScenarioResult } from '../types.js';
 import { createHandoffCompaction, forceCompaction, readCompactionCount } from './compaction.js';
@@ -29,6 +29,28 @@ export const MAX_DELEGATION_NUDGES = 5;
 
 const DEFAULT_NUDGES = 2;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
+
+export function executionEvidence(tools: readonly TranscriptTool[]) {
+  const agents = new Set<string>();
+  const toolExecutions = tools.map(({ name, status, arguments: args, output }) => {
+    if (name === 'spawn_agent' && status === 'done' && output.trim()) {
+      let identity = output.trim();
+      try {
+        const result = JSON.parse(output) as Record<string, unknown>;
+        const id = [result.agent_id, result.agentId, result.child_id, result.childId, result.agent_path].find(
+          value => typeof value === 'string' && value.trim(),
+        );
+        if (typeof id === 'string') identity = id.trim();
+      } catch {
+        // Plain text spawn results are identified by their full output.
+      }
+      agents.add(identity);
+    }
+    const command = (args as { command?: unknown } | null)?.command;
+    return { name, status, output, ...(typeof command === 'string' ? { command } : {}) };
+  });
+  return { successfulSubagents: agents.size, toolExecutions };
+}
 
 type StagePhase = 'submit' | 'turn' | 'grade';
 
@@ -62,6 +84,8 @@ type TrialState = {
   readonly trialStartedAt: number;
   readonly stages: MutableStage[];
   prelude: MutablePrelude | null;
+  readonly preludes: MutablePrelude[];
+  readonly allTools: string[];
   previousChecks: Record<string, boolean>;
   firstChecks: Record<string, boolean> | null;
   checkNames: readonly string[] | null;
@@ -173,6 +197,8 @@ function createState(): TrialState {
     trialStartedAt: performance.now(),
     stages: [],
     prelude: null,
+    preludes: [],
+    allTools: [],
     previousChecks: {},
     firstChecks: null,
     checkNames: null,
@@ -263,9 +289,7 @@ function snapshotStage(
   };
 }
 
-function snapshotPrelude(state: TrialState, liveResult: LiveScenarioResult): DelegationPrelude | null {
-  if (!state.prelude) return null;
-  const prelude = state.prelude;
+function snapshotPreludeEntry(prelude: MutablePrelude, liveResult: LiveScenarioResult): DelegationPrelude {
   const status: DelegationStageStatus =
     prelude.status === 'pending' && liveResult.metrics.timeout ? 'timeout' : prelude.status;
   return {
@@ -284,6 +308,10 @@ function trialResult(id: string, liveResult: LiveScenarioResult, state: TrialSta
     ? 'timeout'
     : (state.outcome ?? 'error');
   const completed = classification === 'first_completion' || classification === 'recovered_after_nudge';
+  const stages = state.stages.map(stage => snapshotStage(stage, state, liveResult));
+  const finalStage = stages.at(-1);
+  const workCorrect = finalStage !== undefined && isComplete(finalStage.checks);
+  const turnSettled = finalStage !== undefined && finalStage.status === 'answered';
   const metrics: DelegationMetrics = {
     requests: liveResult.metrics.requests,
     inputTokens: liveResult.metrics.inputTokens,
@@ -308,10 +336,15 @@ function trialResult(id: string, liveResult: LiveScenarioResult, state: TrialSta
     repeats: liveResult.repeats,
     classification,
     completed,
+    workCorrect,
+    turnSettled,
     blocked: state.blockedReason,
     nudgesSent: state.nudgesSent,
-    stages: state.stages.map(stage => snapshotStage(stage, state, liveResult)),
-    prelude: snapshotPrelude(state, liveResult),
+    stages,
+    prelude: state.prelude ? snapshotPreludeEntry(state.prelude, liveResult) : null,
+    ...(state.preludes.length > 0
+      ? { preludes: state.preludes.map(entry => snapshotPreludeEntry(entry, liveResult)) }
+      : {}),
     metrics,
   };
 }
@@ -355,6 +388,7 @@ async function runPrelude(
     error: null,
   };
   state.prelude = evidence;
+  state.preludes.push(evidence);
   const before = await hashTree(project);
   let phase: 'submit' | 'turn' = 'submit';
   try {
@@ -364,13 +398,15 @@ async function runPrelude(
     phase = 'turn';
     const reading = await readTurn(core, conversationId, request.requestId);
     if (state.aborted) throw new Error('delegation_aborted');
+    const deltaTools = reading.tools.slice(state.toolCursor);
     evidence.status = reading.status;
-    evidence.toolCalls = reading.tools.length;
-    evidence.taskCalls = reading.tools.filter(tool => tool.name === 'spawn_agent').length;
-    evidence.tools = reading.tools.map(tool => tool.name);
+    evidence.toolCalls = deltaTools.length;
+    evidence.taskCalls = deltaTools.filter(tool => tool.name === 'spawn_agent').length;
+    evidence.tools = deltaTools.map(tool => tool.name);
     state.toolCursor = reading.tools.length;
-    state.totalToolCalls = reading.tools.length;
-    state.totalTaskCalls = evidence.taskCalls;
+    state.totalToolCalls += deltaTools.length;
+    state.totalTaskCalls += evidence.taskCalls;
+    state.allTools.push(...evidence.tools);
     const after = await hashTree(project);
     evidence.unchanged = sameTree(before, after);
     if (!evidence.unchanged) {
@@ -414,9 +450,13 @@ async function runDelegationAttempt(
   state: TrialState,
   maxNudges: number,
 ): Promise<ReturnType<typeof makeLiveOutcome>> {
-  const { prompt, grade, prelude } = await delegation.prepare(project);
+  const { prompt, grade, prelude, preludes } = await delegation.prepare(project);
   if (state.aborted) throw new Error('delegation_aborted');
-  const compaction = prelude ? createHandoffCompaction() : null;
+  if (prelude && preludes) {
+    throw new Error('delegation_cannot_specify_both_prelude_and_preludes');
+  }
+  const preludePlans: readonly DelegationPreludePlan[] = preludes ?? (prelude ? [prelude] : []);
+  const compaction = preludePlans.length > 0 ? createHandoffCompaction() : null;
   const core = await context.openCore(compaction ? { extra: compaction.modules } : undefined);
   context.registerCleanup(() => {
     state.aborted = true;
@@ -424,16 +464,11 @@ async function runDelegationAttempt(
   if (state.aborted) throw new Error('delegation_aborted');
   const conversationId = await core.root();
   await core.conversations.update({ action: 'project', conversationId, cwd: project });
-  if (prelude && compaction) {
-    const preludeOutcome = await runPrelude(
-      prelude,
-      project,
-      core,
-      compaction.context,
-      conversationId,
-      state,
-    );
-    if (preludeOutcome) return preludeOutcome;
+  if (compaction) {
+    for (const plan of preludePlans) {
+      const preludeOutcome = await runPrelude(plan, project, core, compaction.context, conversationId, state);
+      if (preludeOutcome) return preludeOutcome;
+    }
   }
 
   let promptText = prompt;
@@ -457,9 +492,19 @@ async function runDelegationAttempt(
       state.toolCursor = reading.tools.length;
       state.totalToolCalls += deltaTools.length;
       state.totalTaskCalls += deltaTools.filter(tool => tool.name === 'spawn_agent').length;
+      state.allTools.push(...stage.tools);
+
+      const compactions = await readCompactionCount(core, conversationId);
+      if (state.aborted) throw new Error('delegation_aborted');
+      const observableCompactions = state.compactionsObservable && compactions !== null ? compactions : null;
 
       phase = 'grade';
-      const gradeResult = await grade();
+      const gradeResult = await grade({
+        ...executionEvidence(reading.tools),
+        taskCalls: state.totalTaskCalls,
+        compactions: observableCompactions,
+        tools: [...state.allTools],
+      });
       if (state.aborted) throw new Error('delegation_aborted');
       const parsed = parseGrade(gradeResult, state.checkNames);
       if (!parsed) {
@@ -477,8 +522,6 @@ async function runDelegationAttempt(
       stage.lost = diff.lost;
       stage.blocked = parsed.blocked;
       state.previousChecks = checks;
-      const compactions = await readCompactionCount(core, conversationId);
-      if (state.aborted) throw new Error('delegation_aborted');
       if (compactions === null) {
         state.compactionsObservable = false;
       } else {
@@ -552,6 +595,7 @@ function emptyCounts(): DelegationCounts {
   return {
     total: 0,
     completed: 0,
+    workCorrect: 0,
     firstCompletions: 0,
     recoveredAfterNudge: 0,
     partialProgress: 0,
@@ -567,6 +611,7 @@ function tally(results: readonly DelegationTrialResult[]): DelegationCounts {
   const counts = { ...emptyCounts(), total: results.length };
   for (const result of results) {
     if (result.completed) counts.completed += 1;
+    if (result.workCorrect) counts.workCorrect += 1;
     switch (result.classification) {
       case 'first_completion':
         counts.firstCompletions += 1;

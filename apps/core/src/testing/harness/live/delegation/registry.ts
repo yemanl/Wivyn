@@ -1,5 +1,9 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { interruptedRecovery } from './hard/interrupted-recovery.js';
+import { longHorizonHandoff } from './hard/long-horizon.js';
+import { multiSourceInvestigation, multiSourceSubagentDiag } from './hard/multi-source.js';
+import { personalOpsLoop } from './hard/personal-ops.js';
 import { incidentReview } from './incident.js';
 import { queue } from './queue.js';
 import { research } from './research.js';
@@ -62,3 +66,35 @@ export const delegationSuite: readonly Delegation[] = [
   rewind,
   incidentReview,
 ];
+
+export const hardDelegationSuite: readonly Delegation[] = [
+  longHorizonHandoff,
+  multiSourceInvestigation,
+  personalOpsLoop,
+  interruptedRecovery,
+];
+
+export const diagnosticDelegationSuite: readonly Delegation[] = [multiSourceSubagentDiag];
+
+export const allDelegationSuite: readonly Delegation[] = [
+  ...delegationSuite,
+  ...hardDelegationSuite,
+  ...diagnosticDelegationSuite,
+];
+
+export type DelegationSuiteName = 'legacy' | 'hard' | 'diag' | 'all';
+
+export function resolveDelegationSuite(name: string): readonly Delegation[] {
+  switch (name) {
+    case 'legacy':
+      return delegationSuite;
+    case 'hard':
+      return hardDelegationSuite;
+    case 'diag':
+      return diagnosticDelegationSuite;
+    case 'all':
+      return allDelegationSuite;
+    default:
+      throw new Error(`--suite must be one of legacy, hard, diag, all (got: ${name})`);
+  }
+}

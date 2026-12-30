@@ -87,6 +87,8 @@ function makeDelegationResult(
     repeats: 1,
     classification: 'first_completion',
     completed: true,
+    workCorrect: true,
+    turnSettled: true,
     blocked: null,
     nudgesSent: 0,
     stages: [

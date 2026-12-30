@@ -106,33 +106,60 @@ function snapshotSourceAllowed(path: string): boolean {
   return !skippedSnapshotName(basename(path));
 }
 
-function listTrackedFiles(repoRoot: string): Promise<string[]> {
-  return new Promise((resolvePromise, rejectPromise) => {
-    execFile(
-      'git',
-      [
-        'ls-files',
-        '-z',
-        '--cached',
-        '--others',
-        '--exclude-standard',
-        '--',
-        'apps/core/src',
-        'package.json',
-        'tsconfig.base.json',
-        'apps/core/package.json',
-        'apps/core/tsconfig.json',
-      ],
-      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
-      (error, stdout) => {
-        if (error) rejectPromise(new Error('rewind_snapshot_tracked_files_missing'));
-        else {
-          const unique = new Set(stdout.split('\0').filter(Boolean));
-          resolvePromise([...unique].filter(path => existsSync(join(repoRoot, path))));
-        }
-      },
-    );
-  });
+async function listSnapshotFilesFromDisk(repoRoot: string): Promise<string[]> {
+  const files: string[] = [];
+  const walk = async (directory: string, prefix: string): Promise<void> => {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (SNAPSHOT_SKIPPED_NAMES.has(entry.name) || SECRET_FILE_NAME.test(entry.name)) continue;
+      const relative = `${prefix}/${entry.name}`;
+      const full = join(directory, entry.name);
+      if (entry.isDirectory()) await walk(full, relative);
+      else if (entry.isFile()) files.push(relative);
+    }
+  };
+  await walk(join(repoRoot, 'apps/core/src'), 'apps/core/src');
+  for (const configFile of SNAPSHOT_CONFIG_FILES) {
+    if (existsSync(join(repoRoot, configFile))) files.push(configFile);
+  }
+  return files;
+}
+
+export async function listTrackedFiles(repoRoot: string): Promise<string[]> {
+  try {
+    return await new Promise((resolvePromise, rejectPromise) => {
+      execFile(
+        'git',
+        [
+          'ls-files',
+          '-z',
+          '--cached',
+          '--others',
+          '--exclude-standard',
+          '--',
+          'apps/core/src',
+          'package.json',
+          'tsconfig.base.json',
+          'apps/core/package.json',
+          'apps/core/tsconfig.json',
+        ],
+        { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
+        (error, stdout) => {
+          if (error) rejectPromise(error);
+          else {
+            const unique = new Set(stdout.split('\0').filter(Boolean));
+            resolvePromise([...unique].filter(path => existsSync(join(repoRoot, path))));
+          }
+        },
+      );
+    });
+  } catch {
+    try {
+      return await listSnapshotFilesFromDisk(repoRoot);
+    } catch {
+      throw new Error('rewind_snapshot_tracked_files_missing');
+    }
+  }
 }
 
 async function populateSnapshot(repoRoot: string, target: string): Promise<void> {
@@ -148,11 +175,16 @@ async function populateSnapshot(repoRoot: string, target: string): Promise<void>
   await symlink(join(repoRoot, 'apps/core/node_modules'), join(core, 'node_modules'), 'dir');
 }
 
-function readPinnedFile(repoRoot: string, path: string): Promise<string> {
+export async function readPinnedFile(repoRoot: string, filePath: string): Promise<string> {
+  const parentDir = process.env.WIVYN_EVAL_REWIND_PARENT_DIR?.trim();
+  if (parentDir) {
+    const candidate = join(parentDir, filePath);
+    if (existsSync(candidate)) return readFile(candidate, 'utf8');
+  }
   return new Promise((resolvePromise, rejectPromise) => {
     execFile(
       'git',
-      ['show', `${PARENT_COMMIT}:${path}`],
+      ['show', `${PARENT_COMMIT}:${filePath}`],
       { cwd: repoRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
       (error, stdout) => {
         if (error) rejectPromise(new Error('rewind_snapshot_source_missing'));

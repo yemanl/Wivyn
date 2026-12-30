@@ -81,15 +81,19 @@ export async function forceCompaction(
   try {
     const native = await context.use('conversations').resolve(conversationId);
     const preView = await native.context(BACKGROUND_CONTEXT);
-    const baselineTokens = preView.contributions.reduce((sum, contribution) => {
+    const priorCompactionIds = new Set(
+      preView.entries.filter(entry => entry.kind === 'pi.compaction').map(entry => entry.id),
+    );
+    const cutStart = preView.head === undefined ? 0 : 1;
+    const baselineTokens = preView.contributions.slice(cutStart).reduce((sum, contribution) => {
       const isSystem = contribution.length > 0 && contribution.every(m => m.role === 'system');
       if (!isSystem) return sum;
       return sum + contribution.reduce((acc, m) => acc + estimateMessageTokens(m), 0);
     }, 0);
-    const derivedKeepRecentTokens = Math.max(
-      HANDOFF_KEEP_RECENT_TOKENS,
-      baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN,
-    );
+    const derivedKeepRecentTokens =
+      preView.head === undefined
+        ? Math.max(HANDOFF_KEEP_RECENT_TOKENS, baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN)
+        : baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN;
     await native.commit(
       tx =>
         configure(tx, native.id, {
@@ -111,7 +115,9 @@ export async function forceCompaction(
       await record?.wait(BACKGROUND_CONTEXT);
     }
     const view = await native.context(BACKGROUND_CONTEXT);
-    const compactionEntry = view.entries.find(entry => entry.kind === 'pi.compaction');
+    const compactionEntry = view.entries.find(
+      entry => entry.kind === 'pi.compaction' && !priorCompactionIds.has(entry.id),
+    );
     const summaryPresent =
       compactionEntry?.model?.some(
         message => message.role === 'user' && messageText(message.content).startsWith(SUMMARY_PREFIX),
