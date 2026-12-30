@@ -12,12 +12,10 @@ import {
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import {
-  type PendingFinalization,
   resolveStalePendingUnlocked,
 } from './background-execution.js';
 import { interruptSubagentUnlocked } from './background-leases.js';
 import {
-  renderCoalescedMailboxMessages,
   renderInterAgentPlainText,
 } from './helpers.js';
 import {
@@ -58,7 +56,6 @@ export type MessagingHandlersDeps = {
   readonly activeSubmissions: Map<string, Submission>;
   readonly activeWatchers: Set<string>;
   readonly interruptedTurns: Set<string>;
-  readonly pendingFinalizations: Map<string, PendingFinalization>;
   readonly mailboxWaiters: ReturnType<typeof createMailboxWaiters>;
   readonly mailbox: ReturnType<typeof createMailboxController>;
   readonly withOwnerLock: <T>(ownerId: string, fn: () => Promise<T>) => Promise<T>;
@@ -83,9 +80,6 @@ export type MessagingHandlersDeps = {
     childRequestId: string,
     outcome: SettledSubmissionRecord,
   ) => Promise<'resolved' | 'skipped' | 'indeterminate'>;
-  readonly retryPendingFinalizationUnlocked: (
-    agentId: string,
-  ) => Promise<'none' | 'handled' | 'skipped' | 'indeterminate'>;
   readonly executeRecordedSubmissionUnlocked: (
     row: SubagentRecord,
     sub: SubagentSubmissionRecord,
@@ -104,7 +98,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     activeSubmissions,
     activeWatchers,
     interruptedTurns,
-    pendingFinalizations,
     mailboxWaiters,
     mailbox,
     withOwnerLock,
@@ -114,7 +107,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     scheduleReconcileRetry,
     watchSubmission,
     finalizeFromSubmissionUnlocked,
-    retryPendingFinalizationUnlocked,
     executeRecordedSubmissionUnlocked,
   } = deps;
   const conversations = () => ctx.use('conversations');
@@ -333,18 +325,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         };
       }
 
-      const pendingFinal = await retryPendingFinalizationUnlocked(row.id);
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-      if (pendingFinal === 'indeterminate') {
-        scheduleReconcileRetry();
-        return { ok: false, error: 'Agent submission is still pending.' };
-      }
-      if (pendingFinal === 'handled' || pendingFinal === 'skipped') {
-        const refreshed = liveLedger.get(row.id);
-        if (!refreshed) return { ok: false, error: `Agent \`${targetPath}\` not found.` };
-        row = refreshed;
-      }
-
       const resolved = await resolveStalePendingUnlocked(
         {
           conversations: conversations(),
@@ -407,23 +387,16 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         return { ok: false, error: `Agent \`${targetPath}\` conversation is unavailable.` };
       }
 
-      const queuedMessages = liveLedger.listUndeliveredMailbox(params.treeId, row.id, {
-        kinds: ['MESSAGE'],
-      });
-      const queuedPrefix =
-        queuedMessages.length > 0
-          ? `${renderCoalescedMailboxMessages(queuedMessages)}\n\n---\n\n`
-          : '';
+      await mailbox.drainMailboxToActiveConversation(params.treeId, row.id, handle, { kinds: ['MESSAGE'] });
       const taskRendered = renderInterAgentPlainText({
         kind: 'NEW_TASK',
         taskName: row.taskName,
         senderPath: params.callerPath,
         payload: body,
       });
-      const effectiveMessage = `${queuedPrefix}${taskRendered}`;
+      const effectiveMessage = taskRendered;
       const newTaskMsgId = deterministicUuidV5(`followup:${row.id}:${submissionId}`);
       const batchId = deterministicUuidV5(`batch:child-turn:${submissionId}`);
-      const batchMessageIds = [...queuedMessages.map(m => m.messageId), newTaskMsgId];
       const effectiveParentRequestId =
         params.parentRequestId !== undefined ? params.parentRequestId : row.parentRequestId;
       const mailboxInput = {
@@ -455,33 +428,19 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
 
       const isAlreadyActive = row.status === 'running' || row.status === 'pending_init';
       if (isAlreadyActive) {
-        // M2: If the busy child is actively blocked in `wait_agent`, enqueue `NEW_TASK` and wake `wait_agent`
-        // so it drains immediately in-turn without creating a redundant second turn.
-        if (mailboxWaiters.hasWaiters(params.treeId, row.id)) {
-          liveLedger.enqueueMailboxMessage(mailboxInput);
-          mailboxWaiters.notify(params.treeId, row.id);
-          return { ok: true, agentPath: row.agentPath };
-        }
-
-        // Persist mailbox entry, queued submission, and immutable delivery batch BEFORE Pi admission (H2 + M2).
-        liveLedger.enqueueMailboxMessage(mailboxInput);
-        liveLedger.enqueueSubmission({
+        liveLedger.enqueueFollowup({
+          treeId: params.treeId,
           agentId: row.id,
           submissionId,
           parentRequestId: effectiveParentRequestId,
-          message: effectiveMessage,
-          kind: 'follow_up',
-          status: 'queued',
-        });
-        liveLedger.createMailboxBatch({
+          effectiveMessage,
+          mailboxInput,
           batchId,
-          treeId: params.treeId,
-          recipientAgentId: row.id,
-          deliveryKind: 'child_turn',
-          submissionId,
-          messageIds: batchMessageIds,
-          renderedPayload: effectiveMessage,
         });
+        if (mailboxWaiters.hasWaiters(params.treeId, row.id)) {
+          mailboxWaiters.notify(params.treeId, row.id);
+          return { ok: true, agentPath: row.agentPath };
+        }
 
         await conversations().appendChildRequest(row.childConversationId, {
           requestId: submissionId,
@@ -549,7 +508,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           effectiveMessage,
           mailboxInput,
           batchId,
-          batchMessageIds,
         });
         if (!reserved.ok) {
           if (reserved.reason === 'capacity_reached') {
@@ -600,7 +558,10 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     return waitForMailboxUpdates({
       getLedger,
       subscribeMailbox: mailboxWaiters.subscribe,
-      drainMailbox: mailbox.drainMailboxToActiveConversation,
+      drainMailbox: (tree, id, handle) => {
+        const drain = () => mailbox.drainMailboxToActiveConversation(tree, id, handle);
+        return id === tree ? drain() : withAgentLock(id, drain);
+      },
       conversationHandle: params.conversationHandle,
       treeId: params.treeId,
       recipientAgentId: params.recipientAgentId,
@@ -650,7 +611,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           activeSubmissions,
           activeWatchers,
           interruptedTurns,
-          pendingFinalizations,
           resetToCheckpoint,
           abortPiSubmissionsForRecords,
           scheduleReconcileRetry,

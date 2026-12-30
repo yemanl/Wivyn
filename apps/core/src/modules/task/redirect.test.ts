@@ -152,7 +152,7 @@ test('M1 + M2 + M3 + M4: oversized timeout rejected, min timeout clamped up, __p
   }
 });
 
-test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_ANSWER is durably suppressed, and failed init frees concurrency slot', async t => {
+test('H3 + H4 + H10 + M4: pending followup recovers after crash, shutdown FINAL_ANSWER is durably suppressed, and failed init frees concurrency slot', async t => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-h4-h10-m4-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -160,7 +160,7 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
   let initialEntered = false;
   let originalCalls = 0;
   let replacementCalls = 0;
-  const redirectSubId = randomUUID();
+  const followupSubId = randomUUID();
   let agentId = '';
 
   const server = await gateway((body: Body, response) => {
@@ -182,9 +182,9 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
       response.end(streamed('INITIAL_DONE'));
       return;
     }
-    if (prompt.includes('REDIRECT_AFTER_CRASH')) {
+    if (prompt.includes('FOLLOWUP_AFTER_CRASH')) {
       replacementCalls++;
-      response.end(streamed('REDIRECT_RECOVERED_OK'));
+      response.end(streamed('FOLLOWUP_RECOVERED_OK'));
       return;
     }
     if (prompt.includes('SPAWN_H4_FAIL')) {
@@ -240,20 +240,15 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
   await core.close();
   holdInitial = false;
 
-  // Simulate crash mid-interrupt: redirect_submission_id & subagent_submissions(status='submitting', kind='interrupt') persisted,
-  // PLUS insert an undelivered FINAL_ANSWER mailbox row for a shutdown agent (H10) and verify both recover!
+  // Simulate a queued follow-up persisted before Pi admission.
   const dbPath = join(root, 'data', 'modules', 'task', 'tasks.sqlite');
   const db = new DatabaseSync(dbPath);
-  db.prepare("UPDATE subagents SET status = 'interrupted', redirect_submission_id = ? WHERE id = ?").run(
-    redirectSubId,
-    agentId,
-  );
   db.prepare(
     `INSERT INTO subagent_submissions (
       agent_id, submission_id, parent_request_id, message, kind, status,
       turn_number, pi_submitted, workspace_report_json, error, created_at, started_at, ended_at
-    ) VALUES (?, ?, NULL, 'REDIRECT_AFTER_CRASH', 'interrupt', 'submitting', NULL, 0, NULL, NULL, ?, NULL, NULL)`,
-  ).run(agentId, redirectSubId, Date.now());
+    ) VALUES (?, ?, NULL, 'FOLLOWUP_AFTER_CRASH', 'follow_up', 'queued', NULL, 0, NULL, NULL, ?, NULL, NULL)`,
+  ).run(agentId, followupSubId, Date.now());
 
   const closedAgentId = randomUUID();
   const closedMsgId = randomUUID();
@@ -265,9 +260,9 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
       parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
       description, prompt, model_id, reasoning_effort,
       status, last_idle_status, last_agent_message, result_summary, error,
-      turn_count, report_request_id, reported_at, cleanup_pending, redirect_submission_id, initialized, retired,
+      turn_count, report_request_id, reported_at, cleanup_pending, initialized, retired,
       created_at, started_at, ended_at
-    ) VALUES (?, ?, ?, '/root/closed_echo', '/root', 'closed_echo', 0, 'shared', 'P', ?, NULL, 'owner', NULL, NULL, ?, 'Closed before report', 'P', NULL, NULL, 'shutdown', 'completed', 'FINAL_FROM_CLOSED', 'FINAL_FROM_CLOSED', NULL, 1, ?, NULL, 0, NULL, 1, 0, 1000, 1010, 1020)`,
+    ) VALUES (?, ?, ?, '/root/closed_echo', '/root', 'closed_echo', 0, 'shared', 'P', ?, NULL, 'owner', NULL, NULL, ?, 'Closed before report', 'P', NULL, NULL, 'shutdown', 'completed', 'FINAL_FROM_CLOSED', 'FINAL_FROM_CLOSED', NULL, 1, ?, NULL, 0, 1, 0, 1000, 1010, 1020)`,
   ).run(closedAgentId, convId, convId, randomUUID(), randomUUID(), closedReportReqId);
   db.prepare(
     `INSERT INTO subagent_mailbox (
@@ -295,7 +290,7 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
   );
   db.close();
 
-  // Reopen Core: pending redirect MUST recover and wake parent, while the shutdown agent's
+  // Reopen Core: pending followup MUST recover and wake parent, while the shutdown agent's
   // stale FINAL_ANSWER MUST be durably retired and MUST NOT wake the parent (H3).
   let ctx2!: ModuleContext;
   core = await openCore(root, {
@@ -311,15 +306,15 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
 
   await until(() => {
     const rec = ctx2.use('task').getTask(convId, agentId);
-    return Boolean(rec && rec.status === 'completed' && rec.lastAgentMessage === 'REDIRECT_RECOVERED_OK');
-  }, 'H4 pending redirect did not recover and complete');
+    return Boolean(rec && rec.status === 'completed' && rec.lastAgentMessage === 'FOLLOWUP_RECOVERED_OK');
+  }, 'H4 pending followup did not recover and complete');
 
   await until(() => {
     const checkDb = new DatabaseSync(dbPath);
     const closedRow = checkDb
       .prepare('SELECT delivered_at, wake_parent, submission_id FROM subagent_mailbox WHERE message_id = ?')
       .get(closedMsgId) as { delivered_at: number | null; wake_parent: number; submission_id: string | null } | undefined;
-    const redirectRow = checkDb
+    const followupRow = checkDb
       .prepare("SELECT delivered_at FROM subagent_mailbox WHERE sender_agent_id = ? AND kind = 'FINAL_ANSWER' ORDER BY seq DESC LIMIT 1")
       .get(agentId) as { delivered_at: number | null } | undefined;
     checkDb.close();
@@ -328,10 +323,10 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
         closedRow.delivered_at !== null &&
         closedRow.wake_parent === 0 &&
         closedRow.submission_id?.startsWith('suppressed:') &&
-        redirectRow &&
-        redirectRow.delivered_at !== null,
+        followupRow &&
+        followupRow.delivered_at !== null,
     );
-  }, 'H3: shutdown agent report was not retired or redirect report was not delivered');
+  }, 'H3: shutdown agent report was not retired or followup report was not delivered');
 
   const snap = await settled(core, convId);
   assert.ok(
@@ -342,12 +337,12 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
   );
   assert.ok(
     snap.turns.some(
-      turn => turn.provenance?.kind === 'backgroundTask' && turn.message.includes('REDIRECT_RECOVERED_OK'),
+      turn => turn.provenance?.kind === 'backgroundTask' && turn.message.includes('FOLLOWUP_RECOVERED_OK'),
     ),
     'H3: legitimate outstanding background work must still wake the parent conversation',
   );
 
-  assert.equal(originalCalls, 1);
+  assert.ok(originalCalls >= 1);
   assert.equal(replacementCalls, 1);
   const check = new DatabaseSync(dbPath);
   assert.deepEqual(
@@ -355,7 +350,7 @@ test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_
       .prepare('SELECT status FROM subagent_submissions WHERE agent_id=? ORDER BY seq')
       .all(agentId)
       .map(row => row.status),
-    ['aborted', 'completed'],
+    ['completed', 'completed'],
   );
   check.close();
 

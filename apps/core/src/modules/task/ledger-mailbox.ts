@@ -13,6 +13,36 @@ import {
   toMailboxRecord,
 } from './ledger-schema.js';
 
+// The unique message key reserves each row for one batch, including across restarts.
+// Triggers cover retirement from the interruption and failure paths as well as ACKs.
+export function installMailboxClaims(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS subagent_mailbox_claims (
+      message_id TEXT PRIMARY KEY REFERENCES subagent_mailbox(message_id) ON DELETE CASCADE,
+      batch_id TEXT NOT NULL REFERENCES subagent_mailbox_batches(batch_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS mailbox_claim_batch ON subagent_mailbox_claims(batch_id);
+    INSERT OR IGNORE INTO subagent_mailbox_claims
+      SELECT m.message_id, b.batch_id FROM subagent_mailbox_batches b, json_each(b.message_ids_json) ids
+      JOIN subagent_mailbox m ON m.message_id = ids.value
+      WHERE b.status = 'pending' AND m.delivered_at IS NULL ORDER BY b.rowid;
+    CREATE TRIGGER IF NOT EXISTS claim_mailbox_batch AFTER INSERT ON subagent_mailbox_batches
+    WHEN NEW.status = 'pending' BEGIN
+      INSERT INTO subagent_mailbox_claims(message_id, batch_id)
+        SELECT m.message_id, NEW.batch_id FROM json_each(NEW.message_ids_json) ids
+        JOIN subagent_mailbox m ON m.message_id = ids.value
+        WHERE m.tree_id = NEW.tree_id AND m.recipient_agent_id = NEW.recipient_agent_id
+          AND m.delivered_at IS NULL;
+      SELECT CASE WHEN changes() != json_array_length(NEW.message_ids_json)
+        THEN RAISE(ABORT, 'Mailbox rows unavailable') END;
+    END;
+    CREATE TRIGGER IF NOT EXISTS release_mailbox_batch AFTER UPDATE OF status ON subagent_mailbox_batches
+    WHEN NEW.status != 'pending' BEGIN
+      DELETE FROM subagent_mailbox_claims WHERE batch_id = NEW.batch_id;
+    END;
+  `);
+}
+
 export type EnqueueMailboxInput = {
   readonly messageId: string;
   readonly treeId: string;
@@ -130,6 +160,7 @@ export function createMailboxAndEvidenceStore(
         .prepare(
           `SELECT * FROM subagent_mailbox
            WHERE tree_id = ? AND recipient_agent_id = ? AND delivered_at IS NULL
+           AND message_id NOT IN (SELECT message_id FROM subagent_mailbox_claims)
              AND kind IN (${placeholders})
            ORDER BY seq ASC`,
         )
@@ -140,6 +171,7 @@ export function createMailboxAndEvidenceStore(
       .prepare(
         `SELECT * FROM subagent_mailbox
          WHERE tree_id = ? AND recipient_agent_id = ? AND delivered_at IS NULL
+           AND message_id NOT IN (SELECT message_id FROM subagent_mailbox_claims)
          ORDER BY seq ASC`,
       )
       .all(treeId, recipientAgentId) as DbRow[];
@@ -302,7 +334,7 @@ export function createMailboxAndEvidenceStore(
    */
   function acknowledgeMailboxBatch(
     batchId: string,
-    options?: { readonly markReported?: boolean | undefined },
+    options?: { readonly markReported?: boolean | undefined; readonly joinedWrite?: boolean },
   ): boolean {
     const ts = now();
     return inTransaction(() => {
@@ -311,11 +343,14 @@ export function createMailboxAndEvidenceStore(
         .get(batchId) as DbRow | undefined;
       if (!row) return false;
       const batch = toMailboxBatchRecord(row);
-      db.prepare(
-        `UPDATE subagent_mailbox_batches
-         SET status = 'delivered', delivered_at = COALESCE(delivered_at, ?)
-         WHERE batch_id = ?`,
-      ).run(ts, batchId);
+      if (batch.status === 'retired') return false;
+      if (batch.status === 'pending') {
+        db.prepare(
+          `UPDATE subagent_mailbox_batches
+           SET status = 'delivered', delivered_at = COALESCE(delivered_at, ?)
+           WHERE batch_id = ?`,
+        ).run(ts, batchId);
+      }
 
       const markMsg = db.prepare(
         `UPDATE subagent_mailbox
@@ -325,6 +360,21 @@ export function createMailboxAndEvidenceStore(
       );
       for (const id of batch.messageIds) {
         markMsg.run(ts, batch.submissionId, id);
+      }
+
+      // A queued follow-up admitted while the original child is running joins
+      // that turn. A passive write is consumed here and must never be promoted.
+      if (batch.deliveryKind === 'child_turn') {
+        db.prepare(`UPDATE subagent_submissions SET pi_submitted = 1,
+            turn_number = (SELECT turn_count FROM subagents WHERE id = agent_id),
+            status = CASE WHEN ? THEN 'completed' ELSE status END,
+            ended_at = CASE WHEN ? THEN ? ELSE ended_at END
+          WHERE agent_id = ? AND submission_id = ? AND status = 'queued'`)
+          .run(options?.joinedWrite ? 1 : 0, options?.joinedWrite ? 1 : 0, ts, batch.recipientAgentId, batch.submissionId);
+        db.prepare(`UPDATE subagent_mailbox SET subagent_turn_number =
+          (SELECT turn_number FROM subagent_submissions WHERE agent_id = ? AND submission_id = ?)
+          WHERE submission_id = ? AND kind = 'NEW_TASK' AND recipient_agent_id = ?`)
+          .run(batch.recipientAgentId, batch.submissionId, batch.submissionId, batch.recipientAgentId);
       }
 
       if (options?.markReported) {
@@ -361,6 +411,7 @@ export function createMailboxAndEvidenceStore(
         .get(batchId) as DbRow | undefined;
       if (!row) return false;
       const batch = toMailboxBatchRecord(row);
+      if (batch.status !== 'pending') return false;
       db.prepare(
         `UPDATE subagent_mailbox_batches
          SET status = 'retired', delivered_at = COALESCE(delivered_at, ?)
@@ -487,6 +538,10 @@ export function createMailboxAndEvidenceStore(
     deletePendingMailboxBatch,
     listMailboxByTree,
     recordSubagentFileChange,
+    finishShellObservation(id: number, parentEntryId: number) {
+      db.prepare("UPDATE subagent_file_changes SET parent_entry_id = ? WHERE id = ? AND file_path = ''")
+        .run(parentEntryId, id);
+    },
     listFileChangesByRequest,
     listFileChangesByAgentTurn,
   };

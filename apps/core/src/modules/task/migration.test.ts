@@ -78,7 +78,7 @@ test('H1: one-time storage migration upgrades pre-M11 Admissions (explore/genera
   const before = duplicate;
   const forkHandle = await ctx1.use('conversations').resolve(fork.conversationId);
   await forkHandle.commit(async tx => {
-    (await tx.doc(SubagentDoc, forkNative)).role = 'explore' as never;
+    Object.assign(await tx.doc(SubagentDoc, forkNative), { role: 'explore' });
   }, BACKGROUND_CONTEXT);
 
   // Inject pre-M11 Admissions report kinds (`explore` and `general`).
@@ -225,7 +225,7 @@ test('H1: one-time storage migration upgrades pre-M11 Admissions (explore/genera
   const migratedSubDoc = await ctx2.harness().snapshot(SubagentDoc, forkNative, BACKGROUND_CONTEXT);
   assert.equal(migratedSubDoc?.isSubagent, true);
   assert.equal(migratedSubDoc?.parentPlanning, true);
-  assert.equal(migratedSubDoc?.role, null);
+  assert.ok(migratedSubDoc && !('role' in migratedSubDoc));
   const checkDb = new DatabaseSync(dbPath);
   const oldTable = checkDb
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'background_tasks'")
@@ -408,7 +408,7 @@ test('M7: V1 running child WITHOUT workspace lease is marked cleanup_pending and
       },
       init: async (tx, native) => {
         const subDoc = await tx.doc(SubagentDoc, native);
-        subDoc.role = 'explorer';
+        Object.assign(subDoc, { role: 'explorer' });
         subDoc.parentConversationId = convId;
         childConvId = await ctx1.use('conversations').child(tx, native, {
           parent: convId,

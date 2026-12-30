@@ -143,7 +143,6 @@ export function createMailboxController(deps: {
   const coalesceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const retryCounts = new Map<string, number>();
-  const wakeQueues = new Map<string, Promise<unknown>>();
   const recipientLocks = new Map<string, Promise<unknown>>();
 
   function withKeyLock<T>(
@@ -164,8 +163,6 @@ export function createMailboxController(deps: {
     });
   }
 
-  const withTreeWakeLock = <T>(treeId: string, fn: () => Promise<T>) =>
-    withKeyLock(wakeQueues, treeId, fn);
   const withRecipientLock = <T>(treeId: string, recipientAgentId: string, fn: () => Promise<T>) =>
     withKeyLock(recipientLocks, `${treeId}\0${recipientAgentId}`, fn);
 
@@ -260,7 +257,9 @@ export function createMailboxController(deps: {
         (msg.subagentTurnNumber === null || msg.subagentTurnNumber === sender.turnCount)
       ) {
         suppressReason = 'suppressed:sender_interrupted';
-      } else if (msg.originRequestId && cancelledOriginIds?.has(msg.originRequestId)) {
+      } else if (cancelledOriginIds && msg.originRequestId && cancelledOriginIds.has(msg.originRequestId) &&
+        (msg.kind !== 'FINAL_ANSWER' || !msg.subagentTurnNumber ||
+          !ledger.turnOrigins(msg.senderAgentId, msg.subagentTurnNumber).some(id => !cancelledOriginIds.has(id)))) {
         suppressReason = 'suppressed:origin_cancelled';
       }
 
@@ -283,7 +282,7 @@ export function createMailboxController(deps: {
    * Reconciles any existing `pending` passive_write batches for `(treeId, recipientAgentId)`
    * against Pi Durable before creating new batches (H2).
    */
-  async function reconcileRecipientPassiveBatches(
+  async function reconcileRecipientBatches(
     ledger: TasksLedger,
     treeId: string,
     recipientAgentId: string,
@@ -292,9 +291,9 @@ export function createMailboxController(deps: {
     const pending = ledger.listPendingMailboxBatches({
       treeId,
       recipientAgentId,
-      deliveryKind: 'passive_write',
     });
     for (const batch of pending) {
+      if (batch.deliveryKind === 'child_turn') continue;
       const existing = await handle.commit(
         tx => tx.submissionByRequest(handle.id, batch.submissionId),
         BACKGROUND_CONTEXT,
@@ -336,7 +335,7 @@ export function createMailboxController(deps: {
     return withRecipientLock(msg.treeId, msg.recipientAgentId, async () => {
       const ledger = getLedger();
       if (!ledger || isStopped()) return 'idle';
-      await reconcileRecipientPassiveBatches(ledger, msg.treeId, msg.recipientAgentId, handle);
+      await reconcileRecipientBatches(ledger, msg.treeId, msg.recipientAgentId, handle);
       const current = ledger.getMailboxMessage(msg.messageId);
       if (!current || current.deliveredAt !== null) return 'delivered';
 
@@ -410,60 +409,103 @@ export function createMailboxController(deps: {
       const ledger = getLedger();
       if (!ledger || isStopped()) return 0;
 
-      await reconcileRecipientPassiveBatches(ledger, treeId, recipientAgentId, conversationHandle);
+      await reconcileRecipientBatches(ledger, treeId, recipientAgentId, conversationHandle);
 
-      let undelivered = ledger.listUndeliveredMailbox(treeId, recipientAgentId, options);
-      if (undelivered.length === 0) return 0;
+      const joined = recipientAgentId !== treeId && !options?.kinds
+        ? await joinWaitingChild(ledger, recipientAgentId, conversationHandle)
+        : 0;
+      const kinds = options?.kinds ?? (recipientAgentId === treeId ? undefined : ['MESSAGE'] as const);
+      let undelivered = ledger.listUndeliveredMailbox(treeId, recipientAgentId, { kinds });
+      if (undelivered.length === 0) return joined;
 
       if (recipientAgentId === treeId) {
         undelivered = await filterAndRetireIneligibleParentMessages(ledger, treeId, undelivered);
-        if (undelivered.length === 0) return 0;
+        if (undelivered.length === 0) return joined;
       }
 
-      const chunks = partitionMailboxMessagesForDelivery(undelivered, MAX_MAILBOX_BATCH_CHARS);
-      let deliveredCount = 0;
-
-      for (const chunk of chunks) {
-        if (isStopped()) break;
-        const ids = chunk.messages.map(m => m.messageId);
-        const writeRequestId = deterministicUuidV5(
-          `mailbox-write:${treeId}:${recipientAgentId}:${ids.join(',')}`,
-        );
-        const batchId = deterministicUuidV5(`batch:write:${writeRequestId}`);
-        const meta = buildBatchReportMeta(chunk.messages);
-
-        const { record: batch } = ledger.createMailboxBatch({
-          batchId,
-          treeId,
-          recipientAgentId,
-          deliveryKind: 'passive_write',
-          submissionId: writeRequestId,
-          messageIds: ids,
-          renderedPayload: chunk.rendered,
-          reportMeta: meta,
-        });
-
-        await conversationHandle.submit(
-          {
-            type: 'write',
-            requestId: batch.submissionId,
-            entry: {
-              kind: TASK_REPORT_ENTRY_KIND,
-              data: buildPassiveWriteEntryData(batch),
-              model: [{ role: 'user', content: batch.renderedPayload, timestamp: ctx.now() }],
-            },
-          },
-          BACKGROUND_CONTEXT,
-        );
-
-        ledger.acknowledgeMailboxBatch(batch.batchId, {
-          markReported: recipientAgentId === treeId,
-        });
-        deliveredCount += ids.length;
-      }
-
-      return deliveredCount;
+      return joined + await writePassiveChunks(ledger, treeId, recipientAgentId, conversationHandle, undelivered);
     });
+  }
+
+  async function writePassiveChunks(
+    ledger: TasksLedger,
+    treeId: string,
+    recipientAgentId: string,
+    conversationHandle: Conversation,
+    undelivered: readonly MailboxMessageRecord[],
+  ): Promise<number> {
+    const chunks = partitionMailboxMessagesForDelivery(undelivered, MAX_MAILBOX_BATCH_CHARS);
+    let deliveredCount = 0;
+
+    for (const chunk of chunks) {
+      if (isStopped()) break;
+      const ids = chunk.messages.map(m => m.messageId);
+      const writeRequestId = deterministicUuidV5(
+        `mailbox-write:${treeId}:${recipientAgentId}:${ids.join(',')}`,
+      );
+      const batchId = deterministicUuidV5(`batch:write:${writeRequestId}`);
+      const meta = buildBatchReportMeta(chunk.messages);
+
+      const { record: batch } = ledger.createMailboxBatch({
+        batchId,
+        treeId,
+        recipientAgentId,
+        deliveryKind: 'passive_write',
+        submissionId: writeRequestId,
+        messageIds: ids,
+        renderedPayload: chunk.rendered,
+        reportMeta: meta,
+      });
+
+      await conversationHandle.submit(
+        {
+          type: 'write',
+          requestId: batch.submissionId,
+          entry: {
+            kind: TASK_REPORT_ENTRY_KIND,
+            data: buildPassiveWriteEntryData(batch),
+            model: [{ role: 'user', content: batch.renderedPayload, timestamp: ctx.now() }],
+          },
+        },
+        BACKGROUND_CONTEXT,
+      );
+
+      ledger.acknowledgeMailboxBatch(batch.batchId, {
+        markReported: recipientAgentId === treeId,
+      });
+      deliveredCount += ids.length;
+    }
+
+    return deliveredCount;
+  }
+
+  // wait_agent holds the child lock. Consume a queued follow-up with its original
+  // claim and Pi request ID, so even a crash before the ACK cannot create a second input.
+  async function joinWaitingChild(ledger: TasksLedger, id: string, handle: Conversation) {
+    const row = ledger.get(id);
+    if (!row || row.interruptPending || row.status !== 'running') return 0;
+    let joined = 0;
+    for (const sub of ledger.listPendingQueuedSubmissions(id)) {
+      const batch = ledger.getMailboxBatchBySubmission(sub.submissionId);
+      if (!batch || batch.status !== 'pending') continue;
+      const write = await handle.commit(async tx => {
+        const existing = await tx.submissionByRequest(handle.id, sub.submissionId);
+        if (existing) return existing.type === 'write';
+        await handle.admit(tx, {
+          type: 'write',
+          requestId: sub.submissionId,
+          entry: {
+            kind: TASK_REPORT_ENTRY_KIND,
+            data: buildPassiveWriteEntryData(batch),
+            model: [{ role: 'user', content: batch.renderedPayload, timestamp: ctx.now() }],
+          },
+        });
+        return true;
+      }, BACKGROUND_CONTEXT);
+      ledger.acknowledgeMailboxBatch(batch.batchId, { joinedWrite: write });
+      joined++;
+    }
+    return joined;
   }
 
   /**
@@ -570,7 +612,7 @@ export function createMailboxController(deps: {
    * provenance (M3), and splits oversized batches cleanly (M4).
    */
   async function flushParentWake(treeId: string): Promise<boolean> {
-    return withTreeWakeLock(treeId, async () => {
+    return withRecipientLock(treeId, treeId, async () => {
       const ledger = getLedger();
       if (!ledger || isStopped() || !modelsReady()) return false;
 
@@ -647,6 +689,7 @@ export function createMailboxController(deps: {
         return false;
       }
 
+      await reconcileRecipientBatches(ledger, treeId, treeId, parentHandle);
       // Collect ALL undelivered mailbox messages for `/root`, filter out ineligible rows durably (H3).
       const allUndelivered = ledger.listUndeliveredMailbox(treeId, treeId);
       let eligible: MailboxMessageRecord[];
@@ -660,7 +703,18 @@ export function createMailboxController(deps: {
 
       // Split into bounded chunks so nothing is truncated or dropped (M4); deliver first chunk now.
       const chunks = partitionMailboxMessagesForDelivery(eligible, MAX_MAILBOX_BATCH_CHARS);
-      const firstChunk = chunks[0]!;
+      const wakeIndex = chunks.findIndex(chunk => chunk.messages.some(message => message.wakeParent));
+      const prefix = chunks.slice(0, wakeIndex).flatMap(chunk => chunk.messages);
+      if (prefix.length) {
+        try {
+          await writePassiveChunks(ledger, treeId, treeId, parentHandle, prefix);
+        } catch {
+          scheduleRetry(treeId);
+          return false;
+        }
+      }
+      if (isStopped()) return false;
+      const firstChunk = chunks[wakeIndex]!;
       const chunkMessages = firstChunk.messages;
       const messageIds = chunkMessages.map(m => m.messageId);
       const singleFinal =
@@ -673,7 +727,7 @@ export function createMailboxController(deps: {
         ? reportRequestIdFor(singleFinal.senderAgentId, singleFinal.subagentTurnNumber!)
         : deterministicUuidV5(`mailbox-wake:${treeId}:${messageIds.join(',')}`);
       const batchId = deterministicUuidV5(`batch:wake:${batchRequestId}`);
-      const reportMeta = buildBatchReportMeta(chunkMessages);
+      const reportMeta = buildBatchReportMeta([...prefix, ...chunkMessages]);
 
       // Persist immutable delivery batch BEFORE calling Pi admission (H2).
       const { record: persistedBatch } = ledger.createMailboxBatch({
@@ -688,6 +742,7 @@ export function createMailboxController(deps: {
       });
 
       const outcome = await deliverParentWakeBatch(ledger, treeId, persistedBatch);
+      if (outcome !== 'retry' && ledger.listPendingParentWakeMessages(treeId).length) scheduleParentWake(treeId);
       return outcome === 'delivered' || outcome === 'retired';
     });
   }

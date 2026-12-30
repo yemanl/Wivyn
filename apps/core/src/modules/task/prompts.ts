@@ -28,7 +28,7 @@ export function childInstructions(params: {
     );
   } else if (params.mode === 'dry_run' && params.isolated) {
     lines.push(
-      'You are running in an isolated LayerFS `dry_run` workspace. Use relative paths inside your working directory; your edits will be staged on a branch without modifying the host project until the parent applies or discards them.',
+      'You are running in an isolated LayerFS `dry_run` workspace. Shell and background processes are unavailable. Use file tools with relative paths inside your working directory; your edits will be staged on a branch without modifying the host project until the parent applies or discards them.',
     );
   } else {
     lines.push(
@@ -55,7 +55,7 @@ export const ROOT_SUBAGENT_GUIDE = [
   '',
   'Workspace & concurrency:',
   '- Default `mode: "shared"` runs subagents directly in the shared project working directory so edits are immediately visible across agents. Prevent parallel write conflicts by assigning clear, non-overlapping file or module ownership and running final verification yourself.',
-  '- Use `mode: "dry_run"` when you want isolated LayerFS staging (e.g. comparing approaches, previewing risky edits, or running a `code_dry_run` routine). `dry_run` stages changes on a branch for explicit `agent_branch` apply or discard and fails loudly if LayerFS is unavailable.',
+  '- Use `mode: "dry_run"` when you want isolated LayerFS staging (e.g. comparing approaches, previewing risky edits, or running a `code_dry_run` routine). `dry_run` supports file tools without shell or background processes and stages changes on a branch for explicit `agent_branch` apply or discard and fails loudly if LayerFS is unavailable.',
   `- At most ${SUBAGENT_LIMITS.maxActiveSubagents} subagents may be actively running at once; idle (\`completed\`, \`interrupted\`, \`errored\`) subagents do not consume active slots and remain reusable via \`followup_task\`.`,
   '',
   'Tools (direct model calls only — never call inside `codemode` scripts):',

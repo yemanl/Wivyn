@@ -95,10 +95,16 @@ export default defineModule(ctx => {
       const taskSucceeded = turn.provenance.status === 'finished';
       const taskKind = taskSucceeded ? ('completed' as const) : ('failed' as const);
       if (ctx.has('proactivity')) {
+        const taskApi = ctx.has('task') ? ctx.use('task') : undefined;
+        const contributorTaskIds =
+          taskApi && typeof taskApi.taskIdsForReport === 'function'
+            ? taskApi.taskIdsForReport(conversationId, turn.requestId)
+            : undefined;
         ctx.use('proactivity').submit({
           dedupKey: `task:${taskId}`,
           sourceKind: 'task',
           sourceId: taskId,
+          ...(contributorTaskIds?.length ? { contributorTaskIds } : {}),
           topic: 'tasks',
           urgency: 'normal',
           title: taskSucceeded ? 'Background task completed' : 'Background task failed',
@@ -178,7 +184,7 @@ export default defineModule(ctx => {
     requestId: string;
     provenance: 'owner' | 'routine' | 'backgroundTask' | 'internalFeedback' | 'unknown';
     routine?: { automationId: string; runId: string; name: string } | undefined;
-    report?: { taskId: string; status: 'finished' | 'failed' } | undefined;
+    report?: { taskId: string; contributors?: readonly { taskId: string }[] | undefined } | undefined;
   };
 
   /** The root conversation, pending turn, and M3 provenance for a call in `native` (excluding children & pulse). */
@@ -248,6 +254,7 @@ export default defineModule(ctx => {
         dedupKey: eventId,
         sourceKind: 'task',
         sourceId: turn.report.taskId,
+        contributorTaskIds: turn.report.contributors?.map(c => c.taskId),
         topic: 'tasks',
         urgency: 'normal',
         title: kind === 'waiting_ask' ? 'Background task needs input' : 'Background task plan ready',

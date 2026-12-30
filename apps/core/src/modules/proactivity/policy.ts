@@ -195,11 +195,23 @@ export function resolveCandidate(
   let constraints: Route[] = [];
   if (candidate.sourceKind === 'task') {
     if (!candidate.conversationId || !ctx.has('task')) return unresolved;
-    const task = ctx.use('task').getTask(candidate.conversationId, candidate.sourceId);
-    const route = taskRoute(s, candidate.sourceId, task?.outreachOrigin);
-    if (!route) return unresolved;
-    constraints = [route];
-    candidate = { ...candidate, automationId: route.automationId, constraints };
+    const taskApi = ctx.use('task');
+    const reportIds =
+      candidate.requestId && typeof taskApi.taskIdsForReport === 'function'
+        ? taskApi.taskIdsForReport(candidate.conversationId, candidate.requestId)
+        : [];
+    const ids = new Set([candidate.sourceId, ...(candidate.contributorTaskIds ?? []), ...reportIds]);
+    for (const id of ids) {
+      const task = taskApi.getTask(candidate.conversationId, id);
+      const route = taskRoute(s, id, task?.outreachOrigin);
+      if (!route) return unresolved;
+      constraints.push(route);
+    }
+    // A single proactive delivery has one automation policy and audience. Mixed
+    // origins cannot inherit just the primary contributor's authority.
+    const automationId = constraints[0]!.automationId;
+    if (constraints.some(route => route.automationId !== automationId)) return unresolved;
+    candidate = { ...candidate, automationId, constraints };
   } else if (candidate.sourceKind === 'routine') {
     constraints = s.routes('run:' + candidate.sourceId);
   }

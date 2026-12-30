@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AgentStatus } from '@wivyn/protocol';
-import { createMailboxAndEvidenceStore } from './ledger-mailbox.js';
+import { createMailboxAndEvidenceStore, installMailboxClaims } from './ledger-mailbox.js';
 import {
   type ChildIdentity,
   type DbRow,
@@ -60,6 +60,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   migrateV1SchemaIfNeeded(db, now);
   db.exec(SUBAGENTS_V2_SCHEMA);
   db.exec(SUBAGENTS_V2_INDEXES);
+  installMailboxClaims(db);
   db.exec(
     "UPDATE subagents SET status='shutdown' WHERE initialized=0 AND status='errored' AND child_native_id IS NULL",
   );
@@ -67,6 +68,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   let closed = false;
 
   function inTransaction<T>(fn: () => T): T {
+    if (db.isTransaction) return fn();
     db.exec('BEGIN IMMEDIATE');
     try {
       const value = fn();
@@ -162,9 +164,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
             description, prompt, model_id, reasoning_effort,
             workspace_project_cwd, workspace_branch, workspace_handle, workspace_mount_path, workspace_home_dir,
             status, last_idle_status, last_agent_message, result_summary, error, workspace_report_json, staged_branch,
-            turn_count, report_request_id, reported_at, cleanup_pending, redirect_submission_id,
+            turn_count, report_request_id, reported_at, cleanup_pending,
             initialized, retired, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, NULL, 0, NULL, 0, 0, ?, NULL, NULL)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
@@ -352,7 +354,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
            AND (
              s.status IN ('pending_init', 'running')
              OR s.interrupt_pending = 1
-             OR s.redirect_submission_id IS NOT NULL
              OR sub.seq IS NOT NULL
            )
          ORDER BY s.created_at ASC, s.rowid ASC`,
@@ -540,6 +541,28 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
+  function enqueueFollowup(input: {
+    treeId: string;
+    agentId: string;
+    submissionId: string;
+    parentRequestId: string | null;
+    effectiveMessage: string;
+    mailboxInput: Parameters<typeof mailbox.enqueueMailboxMessage>[0];
+    batchId: string;
+  }, status: 'queued' | 'submitting' = 'queued') {
+    inTransaction(() => {
+      mailbox.enqueueMailboxMessage(input.mailboxInput);
+      aux.enqueueSubmission({ ...input, message: input.effectiveMessage, kind: 'follow_up', status });
+      mailbox.createMailboxBatch({
+        ...input,
+        recipientAgentId: input.agentId,
+        deliveryKind: 'child_turn',
+        messageIds: [input.mailboxInput.messageId],
+        renderedPayload: input.effectiveMessage,
+      });
+    });
+  }
+
   /**
    * Atomically checks active capacity for `treeId`, enqueues the `NEW_TASK` mailbox row,
    * records the `follow_up` submission and durable `child_turn` delivery batch, and reserves
@@ -554,7 +577,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     readonly effectiveMessage: string;
     readonly mailboxInput: Parameters<typeof mailbox.enqueueMailboxMessage>[0];
     readonly batchId: string;
-    readonly batchMessageIds: readonly string[];
   }):
     | { readonly ok: true; readonly row: SubagentRecord; readonly submission: ReturnType<typeof aux.getSubmission> }
     | { readonly ok: false; readonly reason: 'not_found' | 'already_active' | 'capacity_reached' | 'interrupt_pending' | 'cleanup_pending' } {
@@ -571,54 +593,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
       if (countActiveByTree(input.treeId) >= input.maxActiveSubagents) {
         return { ok: false as const, reason: 'capacity_reached' as const };
       }
-      const ts = now();
-      db.prepare(
-        `INSERT INTO subagent_mailbox (
-          message_id, tree_id, recipient_agent_id, recipient_path,
-          sender_agent_id, sender_path, kind, body,
-          trigger_turn, wake_parent, subagent_turn_number, origin_request_id,
-          provenance_json, delivered_at, submission_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-        ON CONFLICT(message_id) DO NOTHING`,
-      ).run(
-        input.mailboxInput.messageId,
-        input.mailboxInput.treeId,
-        input.mailboxInput.recipientAgentId,
-        input.mailboxInput.recipientPath,
-        input.mailboxInput.senderAgentId,
-        input.mailboxInput.senderPath,
-        input.mailboxInput.kind,
-        input.mailboxInput.body,
-        input.mailboxInput.triggerTurn ? 1 : 0,
-        input.mailboxInput.wakeParent ? 1 : 0,
-        input.mailboxInput.subagentTurnNumber ?? null,
-        input.mailboxInput.originRequestId ?? null,
-        input.mailboxInput.provenanceJson,
-        input.mailboxInput.submissionId ?? null,
-        ts,
-      );
-      db.prepare(
-        `INSERT INTO subagent_submissions (
-          agent_id, submission_id, parent_request_id, message, kind, status,
-          turn_number, pi_submitted, workspace_report_json, error, created_at, started_at, ended_at
-        ) VALUES (?, ?, ?, ?, 'follow_up', 'submitting', NULL, 0, NULL, NULL, ?, NULL, NULL)
-        ON CONFLICT(agent_id, submission_id) DO NOTHING`,
-      ).run(input.agentId, input.submissionId, input.parentRequestId, input.effectiveMessage, ts);
-      db.prepare(
-        `INSERT INTO subagent_mailbox_batches (
-          batch_id, tree_id, recipient_agent_id, delivery_kind, submission_id,
-          message_ids_json, rendered_payload, report_meta_json, status, created_at, delivered_at
-        ) VALUES (?, ?, ?, 'child_turn', ?, ?, ?, NULL, 'pending', ?, NULL)
-        ON CONFLICT(batch_id) DO NOTHING`,
-      ).run(
-        input.batchId,
-        input.treeId,
-        input.agentId,
-        input.submissionId,
-        JSON.stringify([...input.batchMessageIds]),
-        input.effectiveMessage,
-        ts,
-      );
+      enqueueFollowup(input, 'submitting');
       const reserved = reserveTurn(input.agentId, input.submissionId);
       return {
         ok: true as const,
@@ -755,7 +730,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
       db.prepare(
         `UPDATE subagents
          SET status = 'errored', last_idle_status = 'errored', error = ?,
-             workspace_report_json = NULL, redirect_submission_id = NULL, ended_at = ?, reported_at = NULL
+             workspace_report_json = NULL, ended_at = ?, reported_at = NULL
          WHERE id = ? AND status IN ${statusFilter}`,
       ).run(params.error, ts, params.agentId);
       db.prepare(
@@ -813,7 +788,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `UPDATE subagents
            SET status = 'shutdown', last_idle_status = ?, ended_at = COALESCE(ended_at, ?),
-               cleanup_pending = ?, interrupt_pending = 0, redirect_submission_id = NULL
+               cleanup_pending = ?, interrupt_pending = 0
            WHERE id = ? AND status != 'shutdown'`,
         )
         .run(idleFallback, ts, cleanup ? 1 : 0, id);
@@ -916,6 +891,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     failInit,
     setInterruptPending,
     markInterrupted,
+    enqueueFollowup,
     reserveIdleFollowupTurn,
     updateInitialSubmissionMessage,
     completeTurnAndEnqueueMailbox,

@@ -13,7 +13,7 @@ import {
   RegistrySchema,
   ROUTINE_TRIGGER_ENTRY_KIND,
 } from './registry.js';
-import { buildMessageContent, isRequestSubmitted } from './submit.js';
+import { buildMessageContent, drainBeforeOwnerInput, isRequestSubmitted } from './submit.js';
 
 export type LifecycleDependencies = {
   ctx: ModuleContext;
@@ -192,6 +192,7 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
         continue;
       }
       const images = await waiting.read(request.requestId);
+      await drainBeforeOwnerInput(ctx, entry, conversation);
       await conversation.submit(
         {
           type: 'input',

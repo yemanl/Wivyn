@@ -1,6 +1,6 @@
-import { realpath, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { ToolExecutionApi } from '@earendil-works/pi-durable';
 import { PROCESS_LIMITS, PROCESS_TOOLS, processes as contract, serve, ModuleError } from '@wivyn/protocol';
 import { defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
@@ -126,22 +126,17 @@ export default defineModule(ctx => {
         const folder = resolve(baseCwd, cwd ?? '.');
         if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`No folder at ${folder}.`);
         if (ctx.has('task') && ctx.use('task').isIsolatedWorkspace(call.env?.cwd)) {
-          const [realBase, realFolder] = await Promise.all([
-            realpath(baseCwd).catch(() => resolve(baseCwd)),
-            realpath(folder).catch(() => folder),
-          ]);
-          const rel = relative(realBase, realFolder);
-          if (rel === '..' || rel.startsWith('../') || rel.startsWith('/')) {
-            throw new Error(
-              `Dry-run isolation refused process_start: cwd "${folder}" escapes the isolated LayerFS workspace.`,
-            );
-          }
+          throw new Error('Dry-run isolation refused process_start. LayerFS cannot confine background processes.');
         }
+        const finish = ctx.has('task')
+          ? ctx.use('task').beginSharedShellObservation(call.conversationId, PROCESS_TOOLS.start)
+          : undefined;
         const job = table.start(turn.rootConversationId, command, folder, {
           childConversationId: turn.childConversationId,
           rootRequestId: turn.rootRequestId,
           taskCallId: call.callId,
         });
+        if (finish) void job.ended.then(finish).catch(() => {}); // Missing end keeps evidence conservative.
         await within(job.ended, GLANCE_MS);
         return result(job);
       },

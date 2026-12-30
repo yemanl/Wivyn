@@ -5,6 +5,7 @@ import type { EvidenceFileEdit, EvidenceSubagentConflict } from './evidence.js';
 export type SubagentMergeEventEvidence = {
   readonly applicationCallId?: string;
   readonly agentPath?: string;
+  readonly unknownEffects?: boolean;
   readonly source?: 'shared_workspace' | 'agent_branch' | 'merge';
   readonly agentId: string;
   readonly turnNumber: number;
@@ -55,6 +56,11 @@ export function ingestSubagentMergeEvents(params: {
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
     const effectiveEntryId = event.appliedAfterEntryId ?? firstEntryId;
+    if (event.unknownEffects) {
+      // A live or interrupted process has no proven last mutation boundary.
+      editOrders.push({ entryId: event.appliedAfterEntryId ?? Number.MAX_SAFE_INTEGER });
+      continue;
+    }
     const isSharedEdit = event.source === 'shared_workspace';
     const isBranchApply =
       !isSharedEdit && Boolean(event.applicationCallId) && event.source !== 'merge';

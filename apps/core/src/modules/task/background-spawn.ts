@@ -50,8 +50,6 @@ export type SubagentState = {
   workspaceProjectCwd?: string | null;
   workspaceMountPath?: string | null;
   workspaceBranch?: string | null;
-  /** Legacy V1 field read only during migration of pre-M12 conversations. */
-  role?: string | null;
 };
 
 export type SpawnAgentInput = {
@@ -245,7 +243,58 @@ export async function spawnSubagent(
 
     let childNativeId = current.childNativeId as Conversation['id'] | null;
     let childConversationId = current.childConversationId;
-    let inheritedParentContext = false;
+    const persistDelegation = (forkMode: 'native' | 'portable' | 'none') => {
+      const inheritedParentContext = forkMode !== 'none';
+      const initMsgId = deterministicUuidV5(`new-task:${input.agentId}:1`);
+      const initBatchId = deterministicUuidV5(`batch:child-turn:${input.childRequestId}`);
+      const basePrompt = renderInterAgentPlainText({
+        kind: 'NEW_TASK',
+        taskName: input.taskName,
+        senderPath: input.parentAgentPath || ROOT_AGENT_PATH,
+        payload: input.message,
+      });
+      const taskPrompt = inheritedParentContext
+        ? `${buildInheritedContextNote(input.taskName, agentPath)}\n\n${basePrompt}`
+        : basePrompt;
+
+      ledger.enqueueMailboxMessage({
+        messageId: initMsgId,
+        treeId: input.treeId,
+        recipientAgentId: input.agentId,
+        recipientPath: agentPath,
+        senderAgentId: input.treeId,
+        senderPath: input.parentAgentPath,
+        kind: 'NEW_TASK',
+        body: input.message,
+        triggerTurn: true,
+        wakeParent: false,
+        subagentTurnNumber: 1,
+        originRequestId: input.parentRequestId,
+        provenanceJson: JSON.stringify({
+          forkMode,
+          taskId: input.agentId,
+          status: 'finished',
+          kind: 'subagent',
+          description: current.description,
+          senderPath: input.parentAgentPath,
+          recipientPath: agentPath,
+          messageKind: 'NEW_TASK',
+          originRequestId: input.parentRequestId,
+          subagentTurnNumber: 1,
+        }),
+        submissionId: input.childRequestId,
+      });
+      ledger.updateInitialSubmissionMessage(input.agentId, input.childRequestId, taskPrompt);
+      ledger.createMailboxBatch({
+        batchId: initBatchId,
+        treeId: input.treeId,
+        recipientAgentId: input.agentId,
+        deliveryKind: 'child_turn',
+        submissionId: input.childRequestId,
+        messageIds: [initMsgId],
+        renderedPayload: taskPrompt,
+      });
+    };
     try {
       const lease = activeLeases.get(input.agentId);
 
@@ -281,7 +330,6 @@ export async function spawnSubagent(
             subDoc.workspaceProjectCwd = lease?.projectCwd ?? input.projectCwd ?? null;
             subDoc.workspaceBranch = lease?.branch ?? null;
             subDoc.workspaceMountPath = lease?.mountPath ?? null;
-            subDoc.role = null;
             if (ctx.has('plan')) {
               await ctx.use('plan').clearInTx(tx, native);
             }
@@ -323,7 +371,7 @@ export async function spawnSubagent(
               const parentView = await parentHandle.context(BACKGROUND_CONTEXT);
               const { forkAtEntryId, omitEntryIds } = planNativeForkPoint(parentView);
               if (forkAtEntryId !== undefined) {
-                inheritedParentContext = true;
+                persistDelegation('native');
                 created = await parentHandle.fork(
                   forkAtEntryId,
                   {
@@ -360,7 +408,7 @@ export async function spawnSubagent(
                 now: ctx.now(),
                 includeNote: false,
               });
-              inheritedParentContext = portableMessages.length > 0;
+              persistDelegation(portableMessages.length > 0 ? 'portable' : 'none');
               created = await ctx.harness().createConversation(
                 {
                   ownership: { kind: 'ownerless' },
@@ -386,6 +434,7 @@ export async function spawnSubagent(
           }
 
           if (!created) {
+            persistDelegation('none');
             created = await ctx.harness().createConversation(
               {
                 ownership: { kind: 'ownerless' },
@@ -431,57 +480,9 @@ export async function spawnSubagent(
         };
       }
 
-      // Build the exact initial submission envelope and persist BOTH mailbox identity and
-      // immutable delivery batch BEFORE calling Pi admission so recovery replays intact (M6 + H2).
-      const initMsgId = deterministicUuidV5(`new-task:${input.agentId}:1`);
-      const initBatchId = deterministicUuidV5(`batch:child-turn:${input.childRequestId}`);
-      const basePrompt = renderInterAgentPlainText({
-        kind: 'NEW_TASK',
-        taskName: input.taskName,
-        senderPath: input.parentAgentPath || ROOT_AGENT_PATH,
-        payload: input.message,
-      });
-      const taskPrompt = inheritedParentContext
-        ? `${buildInheritedContextNote(input.taskName, agentPath)}\n\n${basePrompt}`
-        : basePrompt;
-
-      const initialLedger = getLedger();
-      initialLedger?.enqueueMailboxMessage({
-        messageId: initMsgId,
-        treeId: input.treeId,
-        recipientAgentId: input.agentId,
-        recipientPath: agentPath,
-        senderAgentId: input.treeId,
-        senderPath: input.parentAgentPath,
-        kind: 'NEW_TASK',
-        body: input.message,
-        triggerTurn: true,
-        wakeParent: false,
-        subagentTurnNumber: 1,
-        originRequestId: input.parentRequestId,
-        provenanceJson: JSON.stringify({
-          taskId: input.agentId,
-          status: 'finished',
-          kind: 'subagent',
-          description: current.description,
-          senderPath: input.parentAgentPath,
-          recipientPath: agentPath,
-          messageKind: 'NEW_TASK',
-          originRequestId: input.parentRequestId,
-          subagentTurnNumber: 1,
-        }),
-        submissionId: input.childRequestId,
-      });
-      initialLedger?.updateInitialSubmissionMessage(input.agentId, input.childRequestId, taskPrompt);
-      initialLedger?.createMailboxBatch({
-        batchId: initBatchId,
-        treeId: input.treeId,
-        recipientAgentId: input.agentId,
-        deliveryKind: 'child_turn',
-        submissionId: input.childRequestId,
-        messageIds: [initMsgId],
-        renderedPayload: taskPrompt,
-      });
+      const initial = ledger.getMailboxBatchBySubmission(input.childRequestId);
+      if (!initial) throw new Error('Missing durable initial delegation');
+      const { renderedPayload: taskPrompt, batchId: initBatchId } = initial;
 
       const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
       if (!handle) throw new Error('Subagent conversation is unavailable.');

@@ -10,7 +10,6 @@ import type { AgentStatus } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import {
   abortAndDrainActiveTurnUnlocked,
-  type PendingFinalization,
 } from './background-execution.js';
 import type { SubagentState } from './background-spawn.js';
 import {
@@ -171,7 +170,6 @@ export async function interruptSubagentUnlocked(
     readonly activeSubmissions: Map<string, Submission>;
     readonly activeWatchers: Set<string>;
     readonly interruptedTurns: Set<string>;
-    readonly pendingFinalizations: Map<string, PendingFinalization>;
     readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
     readonly abortPiSubmissionsForRecords: (
       childConversationId: string | null,
@@ -198,7 +196,6 @@ export async function interruptSubagentUnlocked(
     activeSubmissions,
     activeWatchers,
     interruptedTurns,
-    pendingFinalizations,
     resetToCheckpoint,
     abortPiSubmissionsForRecords,
     scheduleReconcileRetry,
@@ -225,7 +222,7 @@ export async function interruptSubagentUnlocked(
   const watchKey = `${current.id}:${current.turnCount}`;
 
   try {
-    const abortedQueued = ledger.abortQueuedSubmissions(current.id, { reason: 'agent_interrupted' });
+    const abortedQueued = ledger.cancellationRecords(current.id);
     await abortPiSubmissionsForRecords(current.childConversationId, abortedQueued);
 
     if (current.childNativeId !== null && !isStopped()) {
@@ -269,8 +266,10 @@ export async function interruptSubagentUnlocked(
     await resetToCheckpoint(current);
 
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
-    pendingFinalizations.delete(current.id);
-    getLedger()?.markInterrupted(current.id);
+    await confirmWithdrawals(ctx, current.childConversationId, abortedQueued);
+    if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
+    ledger.abortQueuedSubmissions(current.id, { reason: 'agent_interrupted' });
+    ledger.markInterrupted(current.id);
     return { ok: true, previousStatus };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -290,7 +289,6 @@ export async function closeSubagentUnlocked(
     readonly isStopped: () => boolean;
     readonly activeWatchers: ReadonlySet<string>;
     readonly interruptedTurns: Set<string>;
-    readonly pendingFinalizations: Map<string, PendingFinalization>;
     readonly activeLeases: ReadonlyMap<string, WorkspaceLease>;
     readonly abortPiSubmissionsForRecords: (
       childConversationId: string | null,
@@ -308,7 +306,6 @@ export async function closeSubagentUnlocked(
     isStopped,
     activeWatchers,
     interruptedTurns,
-    pendingFinalizations,
     activeLeases,
     abortPiSubmissionsForRecords,
     cleanupShutdownAgentUnlocked,
@@ -324,8 +321,7 @@ export async function closeSubagentUnlocked(
   if (current.status !== 'shutdown') {
     const watchKey = `${current.id}:${current.turnCount}`;
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
-    pendingFinalizations.delete(target);
-    const abortedQueued = ledger.abortQueuedSubmissions(current.id, { reason: 'agent_shutdown' });
+    const abortedQueued = ledger.cancellationRecords(current.id);
     await abortPiSubmissionsForRecords(current.childConversationId, abortedQueued);
     ledger.shutdown(target, { cleanupPending: true });
   }
@@ -377,8 +373,26 @@ export async function abortPiSubmissionsForRecords(
   if (!childConversationId) return;
   const conversations = ctx.use('conversations');
   for (const rec of records) {
-    if (!rec.piSubmitted) continue;
+    // Pi may have committed just before a crash left pi_submitted unset.
     const sub = await conversations.submission(childConversationId, rec.submissionId);
     if (sub) await sub.abort(BACKGROUND_CONTEXT);
+  }
+}
+
+// 'already_placed' is not a successful withdrawal. Recheck after draining the
+// run, keeping every outstanding SQLite obligation retryable until then.
+export async function confirmWithdrawals(
+  ctx: ModuleContext,
+  childConversationId: string | null,
+  records: readonly SubagentSubmissionRecord[],
+): Promise<void> {
+  if (!childConversationId) return;
+  for (const record of records) {
+    const sub = await ctx.use('conversations').submission(childConversationId, record.submissionId);
+    if (!sub && !record.piSubmitted) continue;
+    const state = await sub?.status(BACKGROUND_CONTEXT);
+    if (state?.status !== 'done' && state?.status !== 'unanswered') {
+      throw new Error('Child submission has not settled.');
+    }
   }
 }

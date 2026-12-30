@@ -322,13 +322,7 @@ export async function submitConversationMessage(
   }
 
   if (!(await isRequestSubmitted(conversation, input.requestId))) {
-    // M1: Drain any queued root mailbox messages into the conversation right before the owner's turn.
-    if (!entry.parent && ctx.has('task')) {
-      await ctx
-        .use('task')
-        .drainRootMailboxBeforeTurn(input.conversationId, conversation)
-        .catch(() => {});
-    }
+    await drainBeforeOwnerInput(ctx, entry, conversation);
     for (const listener of workingListeners) {
       listener(input.conversationId, true, {
         origin: entry.origin ?? 'owner',
@@ -705,4 +699,10 @@ export async function appendChildRequestAdmission(
     }
     LedgerSchema.parse(doc);
   }, context);
+}
+
+export async function drainBeforeOwnerInput(ctx: ModuleContext, entry: Entry, conversation: Conversation) {
+  if (!entry.parent && ctx.has('task')) {
+    await ctx.use('task').drainRootMailboxBeforeTurn(entry.conversationId, conversation);
+  }
 }

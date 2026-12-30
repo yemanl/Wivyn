@@ -50,7 +50,6 @@ CREATE TABLE IF NOT EXISTS subagents (
   reported_at INTEGER,
   cleanup_pending INTEGER NOT NULL DEFAULT 0 CHECK(cleanup_pending IN (0, 1)),
   interrupt_pending INTEGER NOT NULL DEFAULT 0 CHECK(interrupt_pending IN (0, 1)),
-  redirect_submission_id TEXT,
   initialized INTEGER NOT NULL DEFAULT 0 CHECK(initialized IN (0, 1)),
   retired INTEGER NOT NULL DEFAULT 0 CHECK(retired IN (0, 1)),
   created_at INTEGER NOT NULL,
@@ -120,7 +119,7 @@ CREATE TABLE IF NOT EXISTS subagent_submissions (
   submission_id TEXT NOT NULL,
   parent_request_id TEXT,
   message TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK(kind IN ('initial', 'follow_up', 'interrupt')),
+  kind TEXT NOT NULL CHECK(kind IN ('initial', 'follow_up')),
   status TEXT NOT NULL CHECK(status IN ('queued', 'submitting', 'active', 'completed', 'failed', 'aborted')),
   turn_number INTEGER,
   pi_submitted INTEGER NOT NULL DEFAULT 0 CHECK(pi_submitted IN (0, 1)),
@@ -270,7 +269,7 @@ export type SubagentLedgerStatus =
   | 'shutdown';
 
 export type IdleSubagentStatus = 'interrupted' | 'completed' | 'errored';
-export type SubagentSubmissionKind = 'initial' | 'follow_up' | 'interrupt';
+export type SubagentSubmissionKind = 'initial' | 'follow_up';
 export type SubagentSubmissionStatus =
   | 'queued'
   | 'submitting'
@@ -360,7 +359,6 @@ export type SubagentRecord = {
   reportedAt: number | null;
   cleanupPending: boolean;
   interruptPending: boolean;
-  redirectSubmissionId: string | null;
   initialized: boolean;
   retired: boolean;
   createdAt: number;
@@ -460,6 +458,7 @@ export type StagedBranchSummary = {
 export type SubagentMergeEventRecord = {
   applicationCallId?: string;
   agentPath?: string;
+  unknownEffects?: boolean;
   source?: 'shared_workspace' | 'agent_branch' | 'merge';
   id: number;
   agentId: string;
@@ -617,7 +616,6 @@ export function toRecord(row: DbRow): SubagentRecord {
     reportedAt: optNum(row.reported_at),
     cleanupPending: Number(row.cleanup_pending) !== 0,
     interruptPending: Number(row.interrupt_pending ?? 0) !== 0,
-    redirectSubmissionId: optStr(row.redirect_submission_id),
     initialized: Number(row.initialized ?? 0) !== 0,
     retired: Number(row.retired ?? 0) !== 0,
     createdAt: Number(row.created_at),
@@ -833,9 +831,9 @@ export function migrateV1SchemaIfNeeded(db: DatabaseSync, now: () => number): vo
               description, prompt, model_id, reasoning_effort,
               workspace_project_cwd, workspace_branch, workspace_handle, workspace_mount_path, workspace_home_dir,
               status, last_idle_status, last_agent_message, result_summary, error, workspace_report_json, staged_branch,
-              turn_count, report_request_id, reported_at, cleanup_pending, redirect_submission_id,
+              turn_count, report_request_id, reported_at, cleanup_pending,
               initialized, retired, created_at, started_at, ended_at
-            ) VALUES (?, ?, ?, ?, '/root', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'shutdown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, '/root', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'shutdown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
             ON CONFLICT(id) DO NOTHING`,
           ).run(
             id,

@@ -577,7 +577,19 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                   call.conversationId,
                   shellTargets(command, call.env?.cwd),
                 );
-                if (!turn?.paths.length || !command) return tool.execute(args, call, callCtx);
+                // Command parsing only discovers extra file details. Every shared
+                // shell invocation invalidates older checks, including indirect scripts.
+                const execute = async () => {
+                  const finish = command && ctx.has('task')
+                    ? ctx.use('task').beginSharedShellObservation(call.conversationId, tool.name)
+                    : undefined;
+                  try {
+                    return await tool.execute(args, call, callCtx);
+                  } finally {
+                    await finish?.();
+                  }
+                };
+                if (!turn?.paths.length || !command) return execute();
                 const snapshot = () => shellSnapshot(turn.paths, call.env?.cwd ?? homedir());
                 const before = await snapshot();
                 const observe = async () => {
@@ -589,7 +601,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                 };
                 let result: Awaited<ReturnType<typeof tool.execute>>;
                 try {
-                  result = await tool.execute(args, call, callCtx);
+                  result = await execute();
                 } catch (error) {
                   // Pi constructs its own result on throw. Save observations separately
                   // so replay can join them by task ID without changing error semantics.

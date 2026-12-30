@@ -30,7 +30,7 @@ export async function migrateSubagentStorage(
     if (!handle) continue;
     const snap = await harness.snapshot(doc, id, context);
     if (!snap || snap.isSubagent) continue;
-    const legacyRole = snap.role;
+    const legacyRole = 'role' in snap ? snap.role : undefined;
     if (legacyRole === null || legacyRole === undefined) continue;
     await handle.commit(async tx => {
       const target = await tx.doc(doc, id);
@@ -38,7 +38,7 @@ export async function migrateSubagentStorage(
       if (legacyRole === 'explorer' || legacyRole === 'explore') {
         target.parentPlanning = true;
       }
-      target.role = null;
+      if ('role' in target) delete target.role;
     }, context);
   }
   ledger.finishStorageMigration();

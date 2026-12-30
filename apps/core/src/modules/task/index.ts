@@ -93,6 +93,7 @@ export type TaskApi = {
   taskIdsForReport(conversationId: string, requestId: string): string[];
   /** Drains queued `/root` mailbox updates passively before an admitted owner turn (M1). */
   drainRootMailboxBeforeTurn(treeId: string, parentHandle: Conversation): Promise<number>;
+  beginSharedShellObservation(nativeId: Conversation['id'], toolName: string): (() => Promise<void>) | undefined;
   /** Records shell-observed file mutations made by a shared-workspace subagent (including failed shell commands, H5). */
   recordSharedShellObservation(
     childNativeId: Conversation['id'],
@@ -265,9 +266,10 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       readonly required: boolean;
       readonly mount: { projectCwd: string; mountPath: string } | undefined;
     } => {
-      if (sub.workspaceMode !== 'dry_run' || !sub.workspaceProjectCwd) {
+      if (sub.workspaceMode !== 'dry_run') {
         return { required: false, mount: undefined };
       }
+      if (!sub.workspaceProjectCwd) return { required: true, mount: undefined };
       const live = childMounts.get(conversationId);
       if (live && workspaces.isManagedMountPath(live.mountPath)) {
         return { required: true, mount: live };
@@ -351,7 +353,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       const treeId = sub.treeId ?? ownerId;
       const agentPath = sub.agentPath ?? row?.agentPath ?? `/root/${agentId}`;
       const turnNumber = row?.turnCount ?? 1;
-      const originRequestId = row?.parentRequestId ?? null;
+      const originRequestId = ledger.turnOrigins(agentId, turnNumber).at(-1) ?? row?.parentRequestId ?? null;
 
       for (const filePath of new Set(filePaths)) {
         const trimmed = filePath.trim();
@@ -430,6 +432,26 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           return manager.drainMailboxToActiveConversation(treeId, treeId, parentHandle, {
             kinds: ['MESSAGE'],
           });
+        },
+        beginSharedShellObservation(nativeId, toolName) {
+          const row = ledger?.getByChildNativeId(nativeId as number);
+          if (!ledger || !row || row.workspaceMode !== 'shared') return;
+          // Empty path means possible effects, never a claim that a file was edited.
+          const event = ledger.recordSubagentFileChange({
+            treeId: row.treeId,
+            ownerConversationId: row.ownerConversationId,
+            agentId: row.id,
+            agentPath: row.agentPath,
+            turnNumber: row.turnCount,
+            originRequestId: row.parentRequestId,
+            filePath: '',
+            toolName,
+            parentEntryId: null,
+          });
+          return async () => {
+            const end = await manager.latestParentEntryId(row.ownerConversationId);
+            if (end !== null) ledger?.finishShellObservation(event.id, end);
+          };
         },
         async recordSharedShellObservation(childNativeId, observedChanges, toolName = 'bash') {
           if (!ledger || observedChanges.length === 0) return;

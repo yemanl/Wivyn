@@ -303,6 +303,7 @@ export type PendingBriefingCommitRecord = {
 };
 
 export type ProactiveCandidate = {
+  contributorTaskIds?: readonly string[] | undefined;
   constraints?: Route[];
   dedupKey: string;
   sourceKind: ProactivitySourceKind;

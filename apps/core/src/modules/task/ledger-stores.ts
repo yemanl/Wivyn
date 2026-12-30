@@ -45,6 +45,13 @@ export function createLedgerAuxiliaryStores(
     return rows.map(toSubmissionRecord);
   }
 
+  function turnOrigins(agentId: string, turnNumber: number): string[] {
+    return (db.prepare(`SELECT DISTINCT parent_request_id FROM subagent_submissions
+      WHERE agent_id = ? AND turn_number = ? AND parent_request_id IS NOT NULL
+        AND status != 'aborted' ORDER BY seq`).all(agentId, turnNumber) as Array<{parent_request_id: string}>)
+      .map(row => row.parent_request_id);
+  }
+
   function listPendingQueuedSubmissions(agentId: string): SubagentSubmissionRecord[] {
     const rows = db
       .prepare(
@@ -79,12 +86,6 @@ export function createLedgerAuxiliaryStores(
       throw new Error('Invalid submission promotion');
     }
     if (current.childRequestId === submissionId) return current;
-    if (sub.kind === 'interrupt') {
-      const prior = getSubmission(agentId, current.childRequestId);
-      if (prior?.status === 'active' || prior?.status === 'submitting') {
-        settleSubmission(agentId, current.childRequestId, 'aborted');
-      }
-    }
     const turn = current.turnCount + 1;
     const report = reportRequestIdFor(agentId, turn);
     db.prepare(
@@ -92,7 +93,7 @@ export function createLedgerAuxiliaryStores(
     ).run(turn, agentId, submissionId);
     db.prepare(
       "UPDATE subagents SET status='running', child_request_id=?, parent_request_id=?, prompt=?, turn_count=?, " +
-        'report_request_id=?, reported_at=NULL, workspace_report_json=NULL, staged_branch=NULL, redirect_submission_id=NULL, ended_at=NULL, error=NULL WHERE id=?',
+        'report_request_id=?, reported_at=NULL, workspace_report_json=NULL, staged_branch=NULL, ended_at=NULL, error=NULL WHERE id=?',
     ).run(submissionId, sub.parentRequestId, sub.message, turn, report, agentId);
     db.prepare(
       'INSERT INTO subagent_reports (report_request_id,agent_id,owner_conversation_id,turn_number) VALUES (?,?,?,?) ON CONFLICT(report_request_id) DO NOTHING',
@@ -105,7 +106,7 @@ export function createLedgerAuxiliaryStores(
     submissionId: string;
     parentRequestId: string | null;
     message: string;
-    kind: 'follow_up' | 'interrupt';
+    kind: 'follow_up';
     status: 'queued' | 'submitting';
   }): { record: SubagentSubmissionRecord; inserted: boolean } {
     const ts = now();
@@ -126,12 +127,6 @@ export function createLedgerAuxiliaryStores(
         input.status,
         ts,
       );
-      if (input.kind === 'interrupt') {
-        db.prepare('UPDATE subagents SET redirect_submission_id = ? WHERE id = ?').run(
-          input.submissionId,
-          input.agentId,
-        );
-      }
       return { record: getSubmission(input.agentId, input.submissionId)!, inserted: true };
     });
   }
@@ -145,7 +140,6 @@ export function createLedgerAuxiliaryStores(
   function activateSubmission(
     agentId: string,
     submissionId: string,
-    options?: { fromRunning?: boolean },
   ): SubagentRecord | undefined {
     const ts = now();
     return inTransaction(() => {
@@ -153,7 +147,7 @@ export function createLedgerAuxiliaryStores(
       const sub = getSubmission(agentId, submissionId);
       if (!current || !sub || current.status === 'shutdown') return undefined;
       if (sub.status === 'active' && current.childRequestId === submissionId) return current;
-      if (!options?.fromRunning && current.status === 'running' && current.childRequestId !== submissionId) {
+      if (current.status === 'running' && current.childRequestId !== submissionId) {
         return undefined;
       }
       const nextTurn = sub.turnNumber ?? current.turnCount + 1;
@@ -164,7 +158,6 @@ export function createLedgerAuxiliaryStores(
            SET status = 'running', initialized = 1, child_request_id = ?, parent_request_id = ?,
                prompt = ?, turn_count = ?, report_request_id = ?, reported_at = NULL,
                workspace_report_json = NULL, staged_branch = NULL, ended_at = NULL, error = NULL,
-               redirect_submission_id = CASE WHEN redirect_submission_id = ? THEN NULL ELSE redirect_submission_id END,
                started_at = COALESCE(started_at, ?)
            WHERE id = ? AND status != 'shutdown'`,
         )
@@ -174,7 +167,6 @@ export function createLedgerAuxiliaryStores(
           sub.message,
           nextTurn,
           nextReportId,
-          submissionId,
           ts,
           agentId,
         );
@@ -208,16 +200,9 @@ export function createLedgerAuxiliaryStores(
     ).run(status, reportJson, opts?.error ?? null, ts, agentId, submissionId);
   }
 
-  function settleRedirectSubmission(
-    agentId: string,
-    submissionId: string,
-    status: 'completed' | 'failed' | 'aborted',
-    opts?: { workspaceReport?: WorkspaceReport | null; error?: string | null },
-  ): void {
-    inTransaction(() => {
-      settleSubmission(agentId, submissionId, status, opts);
-      clearRedirectSubmission(agentId, submissionId);
-    });
+  function cancellationRecords(agentId: string, exclude?: string) {
+    return listSubmissions(agentId).filter(sub =>
+      sub.submissionId !== exclude && (sub.status === 'queued' || sub.status === 'submitting'));
   }
 
   function abortQueuedSubmissions(
@@ -226,24 +211,7 @@ export function createLedgerAuxiliaryStores(
   ): SubagentSubmissionRecord[] {
     const ts = now();
     return inTransaction(() => {
-      const rows = (
-        options?.excludeSubmissionId
-          ? db
-              .prepare(
-                `SELECT * FROM subagent_submissions
-                 WHERE agent_id = ? AND status IN ('queued', 'submitting') AND submission_id != ?
-                 ORDER BY seq ASC`,
-              )
-              .all(agentId, options.excludeSubmissionId)
-          : db
-              .prepare(
-                `SELECT * FROM subagent_submissions
-                 WHERE agent_id = ? AND status IN ('queued', 'submitting')
-                 ORDER BY seq ASC`,
-              )
-              .all(agentId)
-      ) as DbRow[];
-      const records = rows.map(toSubmissionRecord);
+      const records = cancellationRecords(agentId, options?.excludeSubmissionId);
       for (const rec of records) {
         const abortReason = options?.reason ?? 'aborted';
         db.prepare(
@@ -265,16 +233,6 @@ export function createLedgerAuxiliaryStores(
       }
       return records;
     });
-  }
-
-  function clearRedirectSubmission(agentId: string, submissionId?: string): void {
-    if (submissionId) {
-      db.prepare(
-        'UPDATE subagents SET redirect_submission_id = NULL WHERE id = ? AND redirect_submission_id = ?',
-      ).run(agentId, submissionId);
-    } else {
-      db.prepare('UPDATE subagents SET redirect_submission_id = NULL WHERE id = ?').run(agentId);
-    }
   }
 
   function listPendingOutboxReports(): SubagentReportOutboxRecord[] {
@@ -694,11 +652,15 @@ export function createLedgerAuxiliaryStores(
     const sharedChanges = (
       db
         .prepare(
-          `SELECT * FROM subagent_file_changes
-           WHERE owner_conversation_id = ? AND origin_request_id = ?
+          `SELECT * FROM subagent_file_changes AS c
+           WHERE owner_conversation_id = ? AND (origin_request_id = ? OR EXISTS (
+             SELECT 1 FROM subagent_submissions s WHERE s.agent_id = c.agent_id
+               AND s.turn_number = c.turn_number AND s.parent_request_id = ?
+               AND s.status != 'aborted'
+           ))
            ORDER BY id ASC`,
         )
-        .all(ownerConversationId, parentRequestId) as DbRow[]
+        .all(ownerConversationId, parentRequestId, parentRequestId) as DbRow[]
     ).map(toFileChangeRecord);
 
     const events: SubagentMergeEventRecord[] = rows.map(toMergeEventRecord);
@@ -731,7 +693,8 @@ export function createLedgerAuxiliaryStores(
         parentRequestId: change.originRequestId,
         appliedAfterEntryId: change.parentEntryId,
         appliedAt: change.changedAt,
-        changedFiles: [change.filePath],
+        changedFiles: change.filePath ? [change.filePath] : [],
+        unknownEffects: !change.filePath,
         mergedFiles: [],
         conflictFiles: [],
         stagedBranch: null,
@@ -743,6 +706,7 @@ export function createLedgerAuxiliaryStores(
   return {
     getSubmission,
     listSubmissions,
+    turnOrigins,
     listPendingQueuedSubmissions,
     getPendingSubmittingSubmission,
     reserveTurn,
@@ -751,9 +715,8 @@ export function createLedgerAuxiliaryStores(
     markSubmissionPiSubmitted,
     activateSubmission,
     settleSubmission,
-    settleRedirectSubmission,
+    cancellationRecords,
     abortQueuedSubmissions,
-    clearRedirectSubmission,
     listPendingOutboxReports,
     listOutboxByAgent,
     markOutboxReported,

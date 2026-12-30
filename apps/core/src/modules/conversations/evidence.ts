@@ -817,7 +817,7 @@ export function extractTurnCompletionEvidence(params: {
   const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
   const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
     ? Math.max(...passed.map(run => run.entryId)) : null;
-  const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects || codemodeUnknownEffects);
+  const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects || codemodeUnknownEffects || subagentMergeEvents?.some(event => event.unknownEffects));
   const staleVerification =
     editOrders.length > 0 &&
     passed.some(run => editOrders.some(edit => isVerificationStaleForEdit(run, edit)));
