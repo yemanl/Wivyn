@@ -313,7 +313,6 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
           agentPath: `/root/${taskName}`,
           taskName,
           parentPlanning: false,
-          workspaceMode: 'shared',
           delegatedTask: prompt,
           delegatedRequestId: reqId,
           childRequestId: reqId,

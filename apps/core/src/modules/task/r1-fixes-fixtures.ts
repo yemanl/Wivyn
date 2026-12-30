@@ -1,5 +1,4 @@
 import { gateway } from '../../testing/core.js';
-import type { WorkspaceLease } from './workspace.js';
 
 export function testGateway(handler: Parameters<typeof gateway>[0]) {
   return gateway((body, response, request) => {
@@ -27,22 +26,4 @@ export function turnToolsOf<T extends { role: string }>(messages: readonly T[]):
     }
   }
   return messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
-}
-
-export function makeFakeLease(projectCwd: string, mountPath: string, branch: string): WorkspaceLease {
-  return {
-    branch,
-    workspaceHandle: `fake-handle-${branch}`,
-    mountPath,
-    projectCwd,
-    warmStart: false,
-    syncedFiles: 0,
-    async finalize() {
-      return { changedFiles: [], mergedFiles: [], conflictFiles: [], conflictDetails: [] };
-    },
-    async resetToCheckpoint() {
-      return { workspaceHandle: `fake-handle-${branch}`, mountPath };
-    },
-    async release() {},
-  };
 }

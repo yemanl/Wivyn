@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openTasksLedger, reportRequestIdFor, toAgentStatus } from './ledger.js';
+import { openTasksLedger, reportRequestIdFor, toAgentStatus, toVisibleAgentStatus } from './ledger.js';
 
 function makeClock(start = 1_700_000_000_000) {
   let current = start;
@@ -30,7 +30,6 @@ test('insertPending is idempotent and derives deterministic UUIDv5 reportRequest
     agentPath: '/root/inspect_routing',
     taskName: 'inspect_routing',
     parentPlanning: false,
-    workspaceMode: 'shared',
     delegatedTask: 'Find where task actions route.',
     delegatedRequestId: 'child-req-1',
     parentRequestId: 'parent-req-1',
@@ -44,7 +43,6 @@ test('insertPending is idempotent and derives deterministic UUIDv5 reportRequest
   assert.equal(first.status, 'pending_init');
   assert.equal(first.agentPath, '/root/inspect_routing');
   assert.equal(first.taskName, 'inspect_routing');
-  assert.equal(first.workspaceMode, 'shared');
   assert.equal(first.modelId, 'offline');
   assert.equal(first.reasoningEffort, 'medium');
   assert.equal(first.turnCount, 1);
@@ -67,7 +65,6 @@ test('insertPending is idempotent and derives deterministic UUIDv5 reportRequest
     agentPath: '/root/other',
     taskName: 'other',
     parentPlanning: false,
-    workspaceMode: 'dry_run',
     delegatedTask: 'Overwritten',
     delegatedRequestId: 'child-req-2',
     childRequestId: 'child-req-2',
@@ -92,7 +89,6 @@ test('V2 ledger status transitions, tree-scoped active counts, mailbox, and dura
     agentPath: '/root/feature_work',
     taskName: 'feature_work',
     parentPlanning: false,
-    workspaceMode: 'shared',
     delegatedTask: 'Edit app.ts',
     delegatedRequestId: 'child-req-1',
     childRequestId: 'child-req-1',
@@ -111,6 +107,17 @@ test('V2 ledger status transitions, tree-scoped active counts, mailbox, and dura
   assert.equal(ledger1.countActiveByTree('owner-1'), 1);
 
   clock.advance(200);
+  ledger1.recordSubagentFileChange({
+    treeId: 'owner-1',
+    ownerConversationId: 'owner-1',
+    agentId: id,
+    agentPath: '/root/feature_work',
+    turnNumber: 1,
+    originRequestId: 'parent-req-1',
+    toolName: 'edit',
+    filePath: 'app.ts',
+    parentEntryId: 12,
+  });
   assert.equal(
     ledger1.completeTurnAndEnqueueMailbox({
       agentId: id,
@@ -118,7 +125,6 @@ test('V2 ledger status transitions, tree-scoped active counts, mailbox, and dura
       turnNumber: 1,
       lastAgentMessage: 'Updated app.ts cleanly.',
       resultSummary: 'Updated app.ts cleanly.',
-      workspaceReport: { changedFiles: ['app.ts'] },
       mailboxMessageId: 'msg-final-1',
       mailboxBody: 'Updated app.ts cleanly.',
       provenanceJson: '{}',
@@ -136,9 +142,10 @@ test('V2 ledger status transitions, tree-scoped active counts, mailbox, and dura
   const completed = ledger2.get(id)!;
   assert.equal(completed.status, 'completed');
   assert.equal(completed.agentPath, '/root/feature_work');
-  assert.deepEqual(toAgentStatus(completed), {
+  assert.deepEqual(toVisibleAgentStatus(ledger2, completed), {
     status: 'completed',
     last_agent_message: 'Updated app.ts cleanly.',
     changedFiles: ['app.ts'],
   });
+  assert.equal(ledger2.listSharedFileChangesByRequest('owner-1', 'parent-req-1').length, 1);
 });

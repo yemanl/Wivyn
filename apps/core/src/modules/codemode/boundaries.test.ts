@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
 import { NestedCallDoc, type TaskId } from '@earendil-works/pi-durable';
 import {
   commandDigestOf,
@@ -13,10 +9,7 @@ import {
   sanitizeCodemodeCallRow,
 } from '../../runtime/codemode-evidence.js';
 import { BACKGROUND_CONTEXT } from '../../runtime/module.js';
-import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
-import { TurnWorkspaceManager, remapHostPathToWorkspace } from '../task/workspace.js';
 import { collectNestedEvidence, IssuedDoc, safeStore, sanitizeToolResultFinal } from './helpers.js';
-import { type Body, lastUserText, submit, toolMsgsAfterLastUser } from './test-support.js';
 
 const redactors = { redactText: redactTierAText, redactValue: redactTierAValue };
 
@@ -106,139 +99,4 @@ test('sensitive store keys are omitted without aliasing and cut previews never e
   );
   assert.ok(row);
   assert.doesNotMatch(JSON.stringify(row), /partial-secret/);
-});
-
-test('dry_run maps host aliases and restart never forks over staged child edits', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'cm-stage-'));
-  const project = join(root, 'project');
-  const mount = join(root, 'mount');
-  const alias = join(root, 'alias');
-  await mkdir(project);
-  await mkdir(mount);
-  await symlink(project, alias);
-  const file = join(project, 'new file.txt');
-  const spellings = [
-    pathToFileURL(file).href,
-    '~/' + relative(homedir(), file),
-    project + '/sub/../new file.txt',
-    join(alias, 'new file.txt'),
-  ];
-  for (const path of spellings)
-    assert.equal(remapHostPathToWorkspace(path, project, mount), join(mount, 'new file.txt'));
-  let leases = 0;
-  t.mock.method(TurnWorkspaceManager.prototype, 'acquire', async ({ branch }: { branch: string }) => {
-    leases++;
-    return {
-      branch,
-      mountPath: mount,
-      projectCwd: project,
-      release: async () => {},
-      finalize: async () => {
-        throw Error('unexpected finalize');
-      },
-    };
-  });
-  t.mock.method(TurnWorkspaceManager.prototype, 'isManagedMountPath', (path: string) => path === mount);
-  let staged = false;
-  let parentResult = '';
-  const server = await gateway((body: Body, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const results = toolMsgsAfterLastUser(body);
-    if (lastUserText(body).includes('Message Type: FINAL_ANSWER')) {
-      parentResult = lastUserText(body);
-      response.end(streamed('Interrupted.'));
-      return;
-    }
-    if (lastUserText(body).includes('CHILD_STAGED')) {
-      if (!results.length) {
-        response.end(
-          toolCalls({
-            id: 'staged',
-            name: 'codemode',
-            arguments: {
-              code:
-                'for (const path of ' +
-                JSON.stringify(spellings) +
-                ') await tools.write({path,content:"staged"}); return "wrote";',
-            },
-          }),
-        );
-      } else {
-        staged = true;
-      }
-      return;
-    }
-    if (!results.length)
-      response.end(
-        toolCalls({
-          id: 'parent',
-          name: 'spawn_agent',
-          arguments: {
-            task_name: 'dry_staged',
-            mode: 'dry_run',
-            message: 'CHILD_STAGED',
-          },
-        }),
-      );
-    else if (results.length === 1) {
-      JSON.parse(results[0]!.content);
-      response.end(
-        toolCalls({
-          id: 'parent-wait',
-          name: 'wait_agent',
-          arguments: {},
-        }),
-      );
-    } else {
-      parentResult = results[1]!.content;
-      response.end(streamed('Interrupted.'));
-    }
-  });
-  let core = await openCore(root, { env: server.env() });
-  try {
-    const conversationId = await core.root();
-    await core.conversations.update({ action: 'project', conversationId, cwd: project });
-    await submit(core, conversationId, 'Run staged workflow.');
-    await until(() => staged);
-    assert.equal(await readFile(join(mount, 'new file.txt'), 'utf8'), 'staged');
-    await assert.rejects(readFile(file), { code: 'ENOENT' });
-    await core.close();
-    core = await openCore(root, { env: server.env() });
-    await settled(core, conversationId);
-    assert.equal(leases, 1);
-    assert.match(parentResult, /interrupted/i);
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('dry_run remaps Pi read/edit spelling variants of host project paths', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cm-spell-'));
-  try {
-    const mount = join(root, 'mount');
-    const spaced = join(root, 'my project');
-    const curly = join(root, 'Bob\u2019s Project');
-    const straight = join(root, "Ann's Project");
-    const accent = join(root, 'caf\u00e9');
-    const cases: Array<[string, string, string]> = [
-      [join(root, 'my\u00A0project', 'a.txt'), spaced, 'a.txt'],
-      [pathToFileURL(join(root, 'my\u00A0project', 'a.txt')).href, spaced, 'a.txt'],
-      [join(root, "Bob's Project", 'a.txt'), curly, 'a.txt'],
-      [join(root, 'Ann\u2019s Project', 'a.txt'), straight, 'a.txt'],
-      [join(root, 'cafe\u0301', 'a.txt'), accent, 'a.txt'],
-      [join(root, 'caf\u00e9', 'a.txt'), join(root, 'cafe\u0301'), 'a.txt'],
-    ];
-    for (const [path, project, rel] of cases)
-      assert.equal(remapHostPathToWorkspace(path, project, mount), join(mount, rel), JSON.stringify(path));
-    // Unrelated outside paths stay untouched, and a regular file used as a directory does not throw.
-    assert.equal(remapHostPathToWorkspace(join(root, 'other', 'a.txt'), spaced, mount), join(root, 'other', 'a.txt'));
-    const { writeFile } = await import('node:fs/promises');
-    const plain = join(root, 'plain.txt');
-    await writeFile(plain, 'x');
-    assert.equal(remapHostPathToWorkspace(join(plain, 'child.txt'), spaced, mount), join(plain, 'child.txt'));
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
 });

@@ -92,12 +92,15 @@ test('async spawn_agent delivers exactly-once backgroundTask completion notifica
     const evidenceBefore = await ctx.use('conversations').completionEvidence(convId, parentRequest);
     assert.ok(evidenceBefore);
     const later = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
-    later.prepare('INSERT INTO subagent_merge_events (agent_id, turn_number, owner_conversation_id, parent_request_id, applied_at, changed_files_json, merged_files_json, conflict_files_json) VALUES (?,?,?,?,?,?,?,?)')
-      .run(agentId, 1, convId, parentRequest, Date.now(), '["late.ts"]', '[]', '["conflict.ts"]');
+    later.prepare(
+      `INSERT INTO subagent_file_changes (
+        tree_id, owner_conversation_id, agent_id, agent_path, turn_number,
+        origin_request_id, file_path, tool_name, parent_entry_id, changed_at
+      ) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    ).run(convId, convId, agentId, '/root/async_worker', 1, parentRequest, 'late.ts', 'edit', 99, Date.now());
     later.close();
     const refreshed = await ctx.use('conversations').completionEvidence(convId, parentRequest);
     assert.ok(refreshed?.filesEdited.some(edit => edit.path === 'late.ts'));
-    assert.deepEqual(refreshed?.subagentConflicts[0]?.conflictFiles, ['conflict.ts']);
     releaseChild();
     await until(
       () => {

@@ -378,7 +378,6 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
           agentPath: `/root/${taskName}`,
           taskName,
           parentPlanning: false,
-          workspaceMode: 'shared',
           delegatedTask: prompt,
           delegatedRequestId: reqId,
           childRequestId: reqId,

@@ -8,13 +8,12 @@ import {
 import {
   SUBAGENT_LIMITS,
   type AgentStatus,
-  type AgentWorkspaceMode,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import {
   resolveStalePendingUnlocked,
 } from './background-execution.js';
-import { interruptSubagentUnlocked } from './background-leases.js';
+import { interruptSubagentUnlocked } from './background-control.js';
 import {
   renderInterAgentPlainText,
 } from './helpers.js';
@@ -60,7 +59,6 @@ export type MessagingHandlersDeps = {
   readonly mailbox: ReturnType<typeof createMailboxController>;
   readonly withOwnerLock: <T>(ownerId: string, fn: () => Promise<T>) => Promise<T>;
   readonly withAgentLock: <T>(agentId: string, fn: () => Promise<T>) => Promise<T>;
-  readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
   readonly abortPiSubmissionsForRecords: (
     childConversationId: string | null,
     records: readonly SubagentSubmissionRecord[],
@@ -102,7 +100,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     mailbox,
     withOwnerLock,
     withAgentLock,
-    resetToCheckpoint,
     abortPiSubmissionsForRecords,
     scheduleReconcileRetry,
     watchSubmission,
@@ -449,8 +446,8 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
 
         // Attempt TriggerTurn steer at a safe active tool-round boundary (`live.tools` active).
         // If the child is already in final generation, `yield`, or `afterRun`, keep the follow-up
-        // durably queued (unacknowledged) so turn 1 finishes finalization (including dry_run staging)
-        // cleanly before `launchNextQueuedSubmissionUnlocked` admits turn 2 (M2 + H2).
+        // durably queued (unacknowledged) so turn 1 finishes finalization cleanly before
+        // `launchNextQueuedSubmissionUnlocked` admits turn 2 (M2 + H2).
         let steerOutcome: 'steered' | 'idle' = 'idle';
         try {
           steerOutcome = await handle.commit(async tx => {
@@ -611,7 +608,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           activeSubmissions,
           activeWatchers,
           interruptedTurns,
-          resetToCheckpoint,
           abortPiSubmissionsForRecords,
           scheduleReconcileRetry,
           watchSubmission,
@@ -633,8 +629,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           agent_name: string;
           agent_path: string;
           agent_status: AgentStatus;
-          workspace_mode: AgentWorkspaceMode;
-          staged_branch?: string;
         }>;
       }
     | { ok: false; error: string } {
@@ -644,18 +638,11 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     if (!resolvedPrefix.ok) return { ok: false, error: resolvedPrefix.error };
 
     const rows = ledger.listByTree(params.treeId, { pathPrefix: resolvedPrefix.value });
-    const agents = rows.map(row => {
-      const visibleStatus = toVisibleAgentStatus(ledger, row);
-      const stagedBranch =
-        visibleStatus.status === 'completed' ? visibleStatus.stagedBranch : undefined;
-      return {
-        agent_name: row.taskName,
-        agent_path: row.agentPath,
-        agent_status: visibleStatus,
-        workspace_mode: row.workspaceMode,
-        ...(stagedBranch ? { staged_branch: stagedBranch } : {}),
-      };
-    });
+    const agents = rows.map(row => ({
+      agent_name: row.taskName,
+      agent_path: row.agentPath,
+      agent_status: toVisibleAgentStatus(ledger, row),
+    }));
     return { ok: true, agents };
   }
 

@@ -1,4 +1,3 @@
-import { confirmWithdrawals } from './background-leases.js';
 import { withAbortSignal } from '@earendil-works/chord/context';
 import {
   LiveDoc,
@@ -8,6 +7,7 @@ import {
 } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, type ModuleContext, ModuleError } from '../../runtime/module.js';
 import { abortConversationWhilePaused } from '../../runtime/paused-abort.js';
+import { confirmWithdrawals } from './background-control.js';
 import { abortAndDrainActiveTurnUnlocked } from './background-execution.js';
 import { buildFinalAnswerPayload, renderInterAgentPlainText } from './helpers.js';
 import {
@@ -17,7 +17,6 @@ import {
   type TasksLedger,
 } from './ledger.js';
 import { ROOT_AGENT_PATH } from './paths.js';
-import type { WorkspaceLease } from './workspace.js';
 
 export type SubagentRecoveryDeps = {
   ctx: ModuleContext;
@@ -28,14 +27,7 @@ export type SubagentRecoveryDeps = {
   interruptDrainTimeoutMs: number;
   activeSubmissions: Map<string, Submission>;
   activeWatchers: Set<string>;
-  activeLeases: ReadonlyMap<string, WorkspaceLease>;
   withAgentLock: <T>(agentId: string, fn: () => Promise<T>) => Promise<T>;
-  releaseLeaseFor: (
-    agentId: string,
-    childNativeId: Conversation['id'] | null,
-    row?: SubagentRecord,
-  ) => Promise<void>;
-  resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
   notifyMailbox: (treeId: string, recipientAgentId: string) => void;
   flushAllPendingParentWakes: () => Promise<void>;
   finalizeFromSubmissionUnlocked: (
@@ -69,10 +61,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     interruptDrainTimeoutMs,
     activeSubmissions,
     activeWatchers,
-    activeLeases,
     withAgentLock,
-    releaseLeaseFor,
-    resetToCheckpoint,
     notifyMailbox,
     flushAllPendingParentWakes,
     finalizeFromSubmissionUnlocked,
@@ -140,13 +129,11 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       await ctx.use('processes').killForChild(childConversationId);
     }
 
-    await releaseLeaseFor(row.id, childNativeId, row);
-
     if (isStopped() || stopSignal().aborted) return;
     getLedger()?.clearCleanupPending(row.id);
   }
 
-  /** Completes a durable `interrupt_pending` obligation (H4) either pre-resume or during live retry. */
+  /** Completes a durable `interrupt_pending` obligation either pre-resume or during live retry. */
   async function completePendingInterruptUnlocked(
     row: SubagentRecord,
     options?: { preResume?: boolean },
@@ -191,8 +178,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     if (childConversationId && ctx.has('processes')) {
       await ctx.use('processes').killForChild(childConversationId);
     }
-    if (isStopped() || stopSignal().aborted) return;
-    await resetToCheckpoint(row);
     if (isStopped() || stopSignal().aborted) return;
     if (childNativeId !== null) {
       const live = await ctx.harness().snapshot(LiveDoc, childNativeId, BACKGROUND_CONTEXT);
@@ -293,67 +278,9 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     });
   }
 
-  /**
-   * Aborts and cleans up an unrecoverable `dry_run` agent whose LayerFS workspace lease
-   * was lost across restart WHILE Pi scheduling is still paused.
-   */
-  async function abortLostWorkspaceAgentUnlocked(
-    row: SubagentRecord,
-    options: { preResume: boolean },
-  ): Promise<void> {
-    if (!getLedger() || isStopped() || stopSignal().aborted) return;
-
-    const { childNativeId, childConversationId } = await resolveChildIdentity(row);
-    if (isStopped() || stopSignal().aborted) return;
-
-    if (childNativeId !== null) {
-      await abortChildConversation(childNativeId, options.preResume);
-    }
-
-    if (isStopped() || stopSignal().aborted) return;
-
-    if (childConversationId && ctx.has('processes')) {
-      await ctx.use('processes').killForChild(childConversationId);
-    }
-
-    await releaseLeaseFor(row.id, childNativeId, row);
-
-    if (isStopped() || stopSignal().aborted) return;
-    const ledger = getLedger();
-    if (!ledger) return;
-
-    const latest = ledger.get(row.id) ?? row;
-    const errorText =
-      'Subagent interrupted. Its original LayerFS dry_run workspace could not be recovered.';
-    if (!latest.initialized && !childConversationId) {
-      ledger.failInit(latest.id, errorText);
-      return;
-    }
-    const previous = ledger.getSubmission(latest.id, latest.childRequestId);
-    const inFlight = previous?.status === 'active' || previous?.status === 'submitting';
-    const next =
-      ledger.getPendingSubmittingSubmission(latest.id) ??
-      ledger.listPendingQueuedSubmissions(latest.id)[0];
-    const targetSubId =
-      (inFlight ? latest.childRequestId : (next?.submissionId ?? latest.childRequestId));
-    if (targetSubId !== latest.childRequestId) {
-      ledger.markInterrupted(latest.id);
-      ledger.promoteSubmission(latest.id, targetSubId);
-    }
-    ledger.abortQueuedSubmissions(latest.id, {
-      excludeSubmissionId: targetSubId,
-      reason: 'workspace_lost_across_restart',
-    });
-    if (enqueueFailureMailbox(ledger, latest, targetSubId, errorText, true)) {
-      notifyMailbox(latest.treeId, latest.treeId);
-    }
-  }
-
   async function prepareRecovery(): Promise<void> {
     const ledger = getLedger();
     if (!ledger || isStopped()) return;
-
-    ledger.recoverInFlightStagedBranches();
 
     let firstCleanupError: unknown;
 
@@ -397,38 +324,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       }
     }
 
-    const pending = ledger.listAgentsWithPendingWork();
-    const pendingIds = new Set(pending.map(row => row.id));
-    for (const row of pending) {
-      if (isStopped()) return;
-      await withAgentLock(row.id, async () => {
-        const current = ledger.get(row.id);
-        if (!current || current.interruptPending || current.cleanupPending || current.status === 'shutdown') return;
-        const stillHasPendingWork =
-          current.status === 'pending_init' ||
-          current.status === 'running' ||
-          Boolean(ledger.getPendingSubmittingSubmission(row.id)) ||
-          ledger.listPendingQueuedSubmissions(row.id).length > 0;
-        if (!stillHasPendingWork) {
-          pendingIds.delete(row.id);
-          return;
-        }
-        if (
-          current.workspaceMode === 'dry_run' &&
-          current.workspaceProjectCwd &&
-          !activeLeases.has(row.id)
-        ) {
-          await abortLostWorkspaceAgentUnlocked(current, { preResume: true });
-          return;
-        }
-      });
-    }
-
-    for (const row of ledger.persistedLeases()) {
-      if (pendingIds.has(row.id) || activeLeases.has(row.id) || row.cleanupPending) continue;
-      await withAgentLock(row.id, () => cleanupShutdownAgentUnlocked(row, { preResume: true }));
-    }
-
     if (firstCleanupError !== undefined) throw firstCleanupError;
     if (!isStopped() && (getLedger()?.listCleanupPending().length ?? 0) > 0) {
       throw new Error('background_task_cleanup_pending');
@@ -437,7 +332,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
 
   async function reconcilePendingAgentUnlocked(
     rowId: string,
-    options: { readonly conversationsRecovered: boolean },
+    _options: { readonly conversationsRecovered: boolean },
   ): Promise<{ readonly unresolved: boolean }> {
     const currentLedger = getLedger();
     if (!currentLedger || isStopped()) return { unresolved: false };
@@ -475,20 +370,6 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         }
         return { unresolved: false };
       }
-    }
-
-
-    if (
-      current.workspaceMode === 'dry_run' &&
-      current.workspaceProjectCwd &&
-      !activeLeases.has(current.id) &&
-      (current.status === 'pending_init' ||
-        current.status === 'running' ||
-        Boolean(currentLedger.getPendingSubmittingSubmission(rowId)))
-    ) {
-      await abortLostWorkspaceAgentUnlocked(current, { preResume: false });
-      await flushAllPendingParentWakes();
-      return { unresolved: false };
     }
 
     const childConversationId = current.childConversationId!;

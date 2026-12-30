@@ -21,7 +21,7 @@ export const INTERNAL_CONTEXT_LABEL = '[internal_context]';
 export type WorkingStateTask = {
   readonly id: string;
   readonly status: string;
-  readonly kind: string;
+  readonly kind?: string | undefined;
   readonly description: string;
 };
 
@@ -170,7 +170,9 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   const hasFiles = input.recentFiles.length > 0;
   const hasDelegation = Boolean(input.originalDelegation?.trim());
 
-  const compactTasks = ['### Background Tasks', ...input.tasks.slice(0, 6).map(t => '- ' + t.id + ' [' + t.status + '] (' + t.kind + ')')].join('\n');
+  const formatCompactTask = (t: WorkingStateTask) =>
+    t.kind ? `- ${t.id} [${t.status}] (${t.kind})` : `- ${t.id} [${t.status}]`;
+  const compactTasks = ['### Background Tasks', ...input.tasks.slice(0, 6).map(formatCompactTask)].join('\n');
   const nonEmptyFlags = [hasTodos, hasPlan, hasTasks, hasProcesses, hasFiles, hasDelegation];
   const laterNonEmptyAfter = (idx: number): number => {
     let count = 0;
@@ -236,7 +238,10 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   if (hasTasks) {
     const fitsTaskBudget = fitsSectionWithReserve(2);
     const fullTaskLines = input.tasks.map(
-      t => `- ${t.id} [${t.status}] (${t.kind}) ${sliceUnicodePrefix(t.description, 120)}`,
+      t =>
+        t.kind
+          ? `- ${t.id} [${t.status}] (${t.kind}) ${sliceUnicodePrefix(t.description, 120)}`
+          : `- ${t.id} [${t.status}] ${sliceUnicodePrefix(t.description, 120)}`,
     );
     const renderedFull = fitListSection(
       '### Background Tasks',
@@ -252,7 +257,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       renderedFull === null ||
       (input.tasks.length > 0 && renderedFull.includes('more agent'));
     if (droppedWithDescriptions) {
-      const compactTaskLines = input.tasks.slice(0, 6).map(t => `- ${t.id} [${t.status}] (${t.kind})`);
+      const compactTaskLines = input.tasks.slice(0, 6).map(formatCompactTask);
       const renderedCompact = fitListSection(
         '### Background Tasks',
         compactTaskLines,

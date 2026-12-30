@@ -42,8 +42,9 @@ omitted or `false`, synchronous behavior stays unchanged. A background batch cre
 per item (independent lifecycles and reports) and returns all task IDs. Split `background: true`
 dispatch before LayerFS lease acquisition and the synchronous `callCtx.abortSignal` listener.
 
-In [`workspace.ts`](../../apps/core/src/modules/task/workspace.ts), `TurnWorkspaceManager` ties
-LayerFS leases and `childMounts` to a single parent turn and releases them in the tool call's
+In historical `workspace.ts` (later removed when LayerFS isolation was superseded by
+[ADR-0041](0041-subagents-v2.md)), `TurnWorkspaceManager` tied
+LayerFS leases and `childMounts` to a single parent turn and released them in the tool call's
 `finally` block ([ADR-0027](0027-layerfs-parallel-workspaces.md)). For this slice, allow
 `background: true` only for owner conversations (rejecting `pulse`-origin parents), for `explore`
 tasks, and for `general` tasks with no attached project. Reject invalid normalized inputs (such as

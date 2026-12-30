@@ -120,7 +120,7 @@ struct AutomationSheet: View {
       Labeled(label: "说明", note: "可选") { Field(prompt: "一句话说明这项托付的目的", text: $draft.descriptionText) }
       Labeled(label: "执行模式") {
         Choice(options: AutomationMode.allCases, selection: $draft.mode) { item in
-          Text(item == .scriptOnly ? "零Token脚本" : item == .agent ? "后台代理" : "LayerFS预演")
+          Text(item == .scriptOnly ? "零Token脚本" : "后台代理")
         }
       }
       HStack(alignment: .top, spacing: 10) {

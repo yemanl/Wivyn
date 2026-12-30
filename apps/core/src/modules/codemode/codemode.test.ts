@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
-import { join, relative } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { normalizeCodemodeSourceTimeout } from '../../runtime/codemode-evidence.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
-import { resolveLayerFSBinaries } from '../task/layerfs.js';
-import { remapSubagentToolArgs } from '../task/helpers.js';
 
 import { type Body, submit, lastUserText, toolMsgsAfterLastUser, systemTextOf } from './test-support.js';
 
@@ -84,7 +81,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
                 'if (load(key) !== undefined || load("[REDACTED]") !== "distinct") throw Error("key collision");',
                 'store(key, undefined);',
                 'store("saved_key", undefined);',
-                'const forbidden = ["ask_owner", "plan_ready", "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents", "agent_branch", "codemode"];',
+                'const forbidden = ["ask_owner", "plan_ready", "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents", "codemode"];',
                 'const results = {};',
                 'for (const name of forbidden) {',
                 '  const inAll = ALL_TOOLS.some(t => t.name === name);',
@@ -178,7 +175,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
     const loadBody = capturedBodies.at(-1)!;
     const loadRes = toolMsgsAfterLastUser(loadBody)[0]!.content;
     assert.match(loadRes, /"loaded":\{"sum":42\}/);
-    for (const forbidden of ['ask_owner', 'plan_ready', 'spawn_agent', 'send_message', 'followup_task', 'wait_agent', 'interrupt_agent', 'list_agents', 'agent_branch', 'codemode']) {
+    for (const forbidden of ['ask_owner', 'plan_ready', 'spawn_agent', 'send_message', 'followup_task', 'wait_agent', 'interrupt_agent', 'list_agents', 'codemode']) {
       assert.match(
         loadRes,
         new RegExp(`"${forbidden}":\\{"inAll":false,"callErr":".+?"\\}`),
@@ -283,7 +280,7 @@ test('(c) plan mode offers codemode, allows nested reads, and blocks nested writ
   }
 });
 
-test('(d) explore subagent allows read-only codemode and blocks mutations; general subagent runs codemode and remaps LayerFS paths', async () => {
+test('(d) explore subagent allows read-only codemode and blocks mutations; general subagent runs codemode in shared workspace', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-codemode-subagent-'));
   const workDir = join(root, 'work');
   await mkdir(workDir, { recursive: true });
@@ -432,151 +429,6 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
       'WRITTEN_BY_GENERAL_CM\n',
       'general subagent codemode write must succeed',
     );
-
-    // Verify remapSubagentToolArgs remaps nested host file paths into a LayerFS workspace mount
-    const remapped = remapSubagentToolArgs(
-      { path: '/host/project/src/app.ts', content: 'ok' },
-      { projectCwd: '/host/project', mountPath: '/tmp/layerfs-mnt' },
-    ) as { path: string; content: string };
-    assert.equal(remapped.path, '/tmp/layerfs-mnt/src/app.ts');
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from host until explicit apply', async t => {
-  try {
-    await resolveLayerFSBinaries();
-  } catch (err) {
-    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
-
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-codemode-layerfs-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  const hostWritePath = join(project, 'layerfs-cm-created.txt');
-  const spellings = [
-    pathToFileURL(join(project, 'file url.txt')).href,
-    '~/' + relative(homedir(), join(project, 'home.txt')),
-    project + '/sub/../normal.txt',
-  ];
-  const hostTargets = ['file url.txt', 'home.txt', 'normal.txt'].map(name => join(project, name));
-  let childReadCheck = '';
-  let stagedBranch = '';
-  let childMutationsCount = 0;
-
-  const server = await gateway((body: Body, response) => {
-    const prompt = lastUserText(body).trim();
-    const tools = toolMsgsAfterLastUser(body);
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-
-    // M6: Explicitly acknowledge completion reports BEFORE matching child prompts.
-    if (prompt.startsWith('[Subagent ')) {
-      response.end(streamed('Ack.'));
-      return;
-    }
-    if (prompt === 'CHILD_LAYERFS_CM') {
-      if (tools.length === 0) {
-        childMutationsCount++;
-        response.end(
-          toolCalls({
-            id: 'cm-lfs-1',
-            name: 'codemode',
-            arguments: {
-              code: [
-                `await tools.write({ path: ${JSON.stringify(hostWritePath)}, content: "WRITTEN_IN_LAYERFS\\n" });`,
-                'for (const path of ' +
-                  JSON.stringify(spellings) +
-                  ') await tools.write({path, content:"staged"});',
-                'for (const path of ' +
-                  JSON.stringify(hostTargets) +
-                  ') if (!(await tools.read({path})).includes("staged")) throw Error(path);',
-                `const check = await tools.read({ path: ${JSON.stringify(hostWritePath)} });`,
-                'return { check: check.trim() };',
-              ].join('\n'),
-            },
-          }),
-        );
-        return;
-      }
-      childReadCheck = tools[0]?.content ?? '';
-      response.end(streamed('LayerFS child done.'));
-      return;
-    }
-    if (prompt === 'APPLY_LAYERFS_BRANCH') {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'task-lfs-apply',
-            name: 'agent_branch',
-            arguments: { action: 'apply', branch: stagedBranch },
-          }),
-        );
-        return;
-      }
-      response.end(streamed('Applied staged branch.'));
-      return;
-    }
-    if (prompt.includes('Message Type: FINAL_ANSWER')) {
-      const match = /staged on branch `([^`]+)`/.exec(prompt);
-      if (match?.[1]) stagedBranch = match[1];
-      response.end(streamed('LayerFS dry_run staged.'));
-      return;
-    }
-    if (prompt === 'Run LayerFS dry_run general subagent.') {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'task-lfs',
-            name: 'spawn_agent',
-            arguments: {
-              task_name: 'dry_cm',
-              mode: 'dry_run',
-              message: 'CHILD_LAYERFS_CM',
-            },
-          }),
-        );
-        return;
-      }
-      if (tools.length === 1) {
-        JSON.parse(tools[0]!.content);
-        response.end(
-          toolCalls({
-            id: 'task-lfs-wait',
-            name: 'wait_agent',
-            arguments: {},
-          }),
-        );
-        return;
-      }
-      response.end(streamed('LayerFS dry_run staged.'));
-      return;
-    }
-    response.end(streamed('Ack.'));
-  });
-
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const conversationId = await core.root();
-    await core.conversations.update({ action: 'project', conversationId, cwd: project });
-    await submit(core, conversationId, 'Run LayerFS dry_run general subagent.');
-    await settled(core, conversationId);
-
-    assert.equal(childMutationsCount, 1, 'only the worker child (never the parent) may execute codemode writes');
-    // Child read its own staged modification inside LayerFS.
-    assert.match(childReadCheck, /WRITTEN_IN_LAYERFS/);
-    assert.ok(stagedBranch, 'dry_run task must return a staged branch ID');
-    // Host MUST remain unchanged prior to explicit apply (proves true isolation, not direct host writes).
-    for (const path of hostTargets) await assert.rejects(stat(path), { code: 'ENOENT' });
-    await assert.rejects(stat(hostWritePath), { code: 'ENOENT' });
-
-    await submit(core, conversationId, 'APPLY_LAYERFS_BRANCH');
-    await settled(core, conversationId);
-    for (const path of hostTargets) assert.equal(await readFile(path, 'utf8'), 'staged');
-    assert.equal(await readFile(hostWritePath, 'utf8'), 'WRITTEN_IN_LAYERFS\n');
   } finally {
     await core.close();
     await server.close();

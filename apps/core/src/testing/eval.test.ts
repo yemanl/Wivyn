@@ -190,7 +190,6 @@ test('collectTaskMetrics counts child subagent tool calls via SpawnAgentDetailsS
         task_name: 'inspector',
         agent_path: '/root/inspector',
         conversationId: childId,
-        mode: 'shared',
         fork_turns: 'all',
       },
       contentType: 'json',

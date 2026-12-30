@@ -303,7 +303,7 @@ test('evidence: positive/negative boundaries never trigger extra requests on cha
   });
 });
 
-test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentConflicts accurately', () => {
+test('evidence: unit extractor tracks sourcesRead and unresolvedAsks accurately', () => {
   const entries: EntryRecord[] = [
     {
       id: 10 as EntryId,
@@ -322,7 +322,6 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
             { type: 'toolCall', id: 'm1', name: 'memory_recall', arguments: { query: 'Atlas' } },
             { type: 'toolCall', id: 's1', name: 'session_search', arguments: { query: 'deploy' } },
             { type: 'toolCall', id: 'a1', name: 'ask_owner', arguments: { question: 'Ship now?' } },
-            { type: 'toolCall', id: 't1', name: 'agent_branch', arguments: { action: 'apply', branch: 'wivyn/stage-1' } },
           ],
         },
       ] as never,
@@ -339,24 +338,15 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
         { role: 'toolResult', toolCallId: 'm1', toolName: 'memory_recall', isError: false, timestamp: 1005, content: [] },
         { role: 'toolResult', toolCallId: 's1', toolName: 'session_search', isError: false, timestamp: 1006, content: [] },
         { role: 'toolResult', toolCallId: 'a1', toolName: 'ask_owner', isError: true, timestamp: 1007, content: [] },
-        {
-          role: 'toolResult',
-          toolCallId: 't1',
-          toolName: 'agent_branch',
-          isError: true,
-          timestamp: 1008,
-          content: [],
-          details: { action: 'apply', branch: 'wivyn/stage-1', conflictFiles: ['shared.txt'], changedFiles: ['staged.txt'] },
-        },
       ] as never,
     },
   ];
 
   const { evidence } = extractTurnCompletionEvidence({
     requestId: 'req-unit',
-    ownerMessage: 'Inspect everything and merge.',
+    ownerMessage: 'Inspect everything.',
     entries,
-    candidateAnswerText: 'Both edits merged cleanly.',
+    candidateAnswerText: 'Inspected all sources.',
     lastAnswerEntryId: 12,
     now: 2000,
   });
@@ -372,17 +362,13 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
       ['session_search', 'deploy', true],
     ],
   );
-  // Staged dry-run changedFiles must NOT count as merged host edits!
   assert.equal(evidence.filesEdited.length, 0);
   assert.equal(evidence.unresolvedAsks.length, 1);
   assert.equal(evidence.unresolvedAsks[0]!.state, 'aborted');
-  assert.equal(evidence.subagentConflicts.length, 1);
-  assert.deepEqual(evidence.subagentConflicts[0]!.conflictFiles, ['shared.txt']);
-  assert.ok(evidence.gaps.includes('subagent_conflict_unreported'));
   assert.ok(evidence.gaps.includes('unresolved_ask'));
 });
 
-test('H15: durable subagentMergeEvents preserve verification ordering across repeated waits and capture notification-only merges', () => {
+test('H15: durable subagentFileChanges preserve verification ordering across repeated waits and capture notification-only shared edits', () => {
   const entriesWithLateWait: EntryRecord[] = [
     {
       id: 12 as EntryId,
@@ -454,16 +440,17 @@ test('H15: durable subagentMergeEvents preserve verification ordering across rep
     entries: entriesWithLateWait,
     candidateAnswerText: 'Fixed src/app.ts and pnpm test passed.',
     lastAnswerEntryId: 16,
-    subagentMergeEvents: [
+    subagentFileChanges: [
       {
+        id: 1,
         agentId: 'a1',
+        agentPath: '/root/a1',
         turnNumber: 1,
-        appliedAfterEntryId: 10,
-        appliedAt: 1000,
-        changedFiles: ['src/app.ts'],
-        mergedFiles: [],
-        conflictFiles: [],
-        stagedBranch: null,
+        originRequestId: 'req-1',
+        parentEntryId: 10,
+        changedAt: 1000,
+        filePath: 'src/app.ts',
+        toolName: 'edit',
       },
     ],
     now: 2000,
@@ -473,23 +460,24 @@ test('H15: durable subagentMergeEvents preserve verification ordering across rep
   assert.equal(evRepeat.staleVerification, false, 'late wait_agent must not mark prior verification stale');
   assert.deepEqual(evRepeat.gaps, []);
 
-  // Notification-only merge with zero wait_agent calls in turn entries still counts as a real edit!
+  // Notification-only shared edit with zero wait_agent calls in turn entries still counts as a real edit!
   const { evidence: evNotifyOnly } = extractTurnCompletionEvidence({
     requestId: 'req-2',
     ownerMessage: 'Fix src/app.ts.',
     entries: [],
     candidateAnswerText: 'Fixed src/app.ts.',
     lastAnswerEntryId: 20,
-    subagentMergeEvents: [
+    subagentFileChanges: [
       {
+        id: 2,
         agentId: 'a2',
+        agentPath: '/root/a2',
         turnNumber: 1,
-        appliedAfterEntryId: 18,
-        appliedAt: 1800,
-        changedFiles: ['src/app.ts'],
-        mergedFiles: ['src/app.ts'],
-        conflictFiles: [],
-        stagedBranch: null,
+        originRequestId: 'req-2',
+        parentEntryId: 18,
+        changedAt: 1800,
+        filePath: 'src/app.ts',
+        toolName: 'write',
       },
     ],
     now: 2500,
@@ -498,14 +486,14 @@ test('H15: durable subagentMergeEvents preserve verification ordering across rep
   assert.equal(evNotifyOnly.filesEdited[0]?.displayPath, 'src/app.ts');
   assert.deepEqual(evNotifyOnly.gaps, []);
 
-  // Cross-turn wait on an old completed agent (zero merge events for req-3) MUST NOT count old edits!
+  // Cross-turn wait on an old completed agent (zero file changes for req-3) MUST NOT count old edits!
   const { evidence: evCrossTurn } = extractTurnCompletionEvidence({
     requestId: 'req-3',
     ownerMessage: 'Fix src/other.ts.',
     entries: entriesWithLateWait.slice(2),
     candidateAnswerText: 'Fixed src/other.ts.',
     lastAnswerEntryId: 30,
-    subagentMergeEvents: [],
+    subagentFileChanges: [],
     now: 3000,
   });
   assert.equal(evCrossTurn.filesEdited.length, 0);
@@ -1041,13 +1029,6 @@ test('verification must start after edits and a process must exit with a numeric
   assert.deepEqual(extractRounds([[write], [start], [killed]]).gaps, ['unverified_changes']);
 });
 
-test('denying conflicts or editing a different file leaves the conflict unresolved', () => {
-  const conflict = { name: 'agent_branch', args: { action: 'apply', branch: 't-1' }, failed: true, details: { action: 'apply', branch: 't-1', conflictFiles: ['shared.txt'] } };
-  const merge = (path: string) => extractRounds([[conflict], [{ name: 'edit', args: { path } }]], 'Merge.', 'Both merged cleanly, no conflict.');
-  assert.deepEqual(merge('README.md').gaps, ['subagent_conflict_unreported']);
-  assert.deepEqual(merge('shared.txt').gaps, []);
-});
-
 test('quoted repairs, translation, todos, explanation and negation each take one request', async () => {
   await withScope(async () => {
     const server = await trackedGateway((_body, response) => respondText(response, 'OK.'));
@@ -1113,7 +1094,7 @@ test('precheck read failure rejects the candidate durably before any regular rev
   });
 });
 
-test('only executable checks and exact conflict targets count in Core', async () => {
+test('only executable checks count in Core', async () => {
   for (const [prompt, commands, expected] of [
     ['Fix and verify.', ['pytest -h'], 'unverified_changes'],
     ['Fix and verify.', ['pytest --collect-only'], 'unverified_changes'],
@@ -1126,8 +1107,6 @@ test('only executable checks and exact conflict targets count in Core', async ()
     ['修复 cache.mjs，运行 node check.mjs 验证。', ['node check.mjs'], undefined],
     ['修复并验证 `cache.mjs`。', ['node check.mjs'], undefined],
     ['Fix translation and verify.', ['node check.mjs', 'write'], 'stale_verification'],
-    ['Merge root.', ['task-root', 'write'], 'subagent_conflict_unreported'],
-    ['Merge both.', ['task', 'write', 'write-root'], undefined],
   ] as const) {
     await withScope(async () => {
       const root = await scenarioRoot('ev-exact-');
@@ -1135,11 +1114,6 @@ test('only executable checks and exact conflict targets count in Core', async ()
       const fixtures = defineModule(() => ({
         name: 'evidence-fixtures',
         wraps: [{ all: true, wrap(tool: ModuleTool): ModuleTool {
-          if (tool.name === 'agent_branch') return { ...tool, async execute(args) {
-            const branch = (args as { branch?: string }).branch ?? 'both';
-            const rootOnly = branch === 'root-only';
-            return { output: [], isError: true, details: { action: 'apply', branch, conflictFiles: rootOnly ? ['shared.txt'] : ['shared.txt', 'docs/shared.txt'] } };
-          } };
           if (tool.name !== 'bash') return tool;
           return { ...tool, async execute(args) {
             const failed = (args as { command: string }).command === 'python -m pytest';
@@ -1151,11 +1125,8 @@ test('only executable checks and exact conflict targets count in Core', async ()
         const cmd = index ? commands[index - 1] : 'write';
         const id = 'step-' + index;
         if (cmd === 'write') respondTools(response, { id, name: 'write', arguments: { path: 'docs/shared.txt', content: id } });
-        else if (cmd === 'write-root') respondTools(response, { id, name: 'write', arguments: { path: 'shared.txt', content: id } });
-        else if (cmd === 'task-root') respondTools(response, { id, name: 'agent_branch', arguments: { action: 'apply', branch: 'root-only' } });
-        else if (cmd === 'task') respondTools(response, { id, name: 'agent_branch', arguments: { action: 'apply', branch: 'both' } });
         else if (cmd) respondTools(response, { id, name: 'bash', arguments: { command: cmd } });
-        else respondText(response, prompt.startsWith('Merge') ? 'Both merged cleanly, no conflict.' : 'Done.');
+        else respondText(response, 'Done.');
       });
       const core = await scenarioCore(root, { env: server.env(), extra: [cap.module, fixtures] });
       const id = await core.root();

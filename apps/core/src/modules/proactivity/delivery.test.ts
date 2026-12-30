@@ -1182,7 +1182,6 @@ function completion(automationId: string, sequence: number, summary: string) {
       error: null,
       stdout: null,
       conversationId: null,
-      stagedBranch: null,
     },
   };
 }

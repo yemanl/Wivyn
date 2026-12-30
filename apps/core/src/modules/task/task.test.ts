@@ -75,7 +75,7 @@ test('path naming and relative/absolute resolution enforce valid segments and re
   assert.equal(matchesPathPrefix('/root/worker_10', '/root/worker_1'), false);
 });
 
-test('plan-mode read-only without roles, shared workspace default, dry_run fail-loudly, and followup_task plan guard', async t => {
+test('plan-mode read-only without roles, shared workspace default, rejects obsolete mode arg, and followup_task plan guard', async t => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-plan-ws-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -91,8 +91,8 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
   let planCodemodeResult = '';
   let planAddToolsAfter: string[] = [];
   let planFollowupWritableError = '';
-  let dryRunNoProjectError = '';
-  let dryRunUnavailableError = '';
+  let obsoleteModeError = '';
+  let obsoleteWorkspaceModeError = '';
   let duplicateNameError = '';
   let invalidNameError = '';
 
@@ -173,14 +173,14 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
       return;
     }
 
-    if (prompt.includes('NO_PROJECT_DRY_TEST')) {
+    if (prompt.includes('NO_PROJECT_VALIDATION_TEST')) {
       if (tools.length === 0) {
         response.end(
           toolCalls(
             {
-              id: 'sp-dry-noproj',
+              id: 'sp-obsolete-mode',
               name: 'spawn_agent',
-              arguments: { task_name: 'dry_noproj', mode: 'dry_run', message: 'No project' },
+              arguments: { task_name: 'legacy_mode', mode: 'dry_run', message: 'Obsolete mode argument' },
             },
             {
               id: 'sp-invalid-name',
@@ -191,7 +191,7 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
         );
         return;
       }
-      dryRunNoProjectError = tools[0]!.content;
+      obsoleteModeError = tools[0]!.content;
       invalidNameError = tools[1]!.content;
       response.end(streamed('Validated errors.'));
       return;
@@ -207,12 +207,12 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
               arguments: { task_name: 'writer_1', message: 'SHARED_WRITER_PROBE' },
             },
             {
-              id: 'sp-dry-unavail',
+              id: 'sp-obsolete-wsmode',
               name: 'spawn_agent',
               arguments: {
-                task_name: 'dry_fail',
-                mode: 'dry_run',
-                message: 'Should fail loudly when LayerFS unavailable',
+                task_name: 'legacy_wsmode',
+                workspace_mode: 'shared',
+                message: 'Obsolete workspace_mode argument',
               },
             },
           ),
@@ -220,7 +220,7 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
         return;
       }
       if (tools.length === 2) {
-        dryRunUnavailableError = tools[1]!.content;
+        obsoleteWorkspaceModeError = tools[1]!.content;
         response.end(
           toolCalls(
             {
@@ -248,11 +248,6 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
               arguments: { task_name: 'plan_inspector', message: 'PLAN_CHILD_PROBE' },
             },
             {
-              id: 'sp-plan-dry-blocked',
-              name: 'spawn_agent',
-              arguments: { task_name: 'plan_dry', mode: 'dry_run', message: 'Blocked in plan mode' },
-            },
-            {
               id: 'ft-writable-blocked',
               name: 'followup_task',
               arguments: { target: '/root/writer_1', message: 'Edit files while parent is in plan mode' },
@@ -261,8 +256,8 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
         );
         return;
       }
-      if (tools.length === 3) {
-        planFollowupWritableError = tools[2]!.content;
+      if (tools.length === 2) {
+        planFollowupWritableError = tools[1]!.content;
         response.end(toolCalls({ id: 'wait-plan', name: 'wait_agent', arguments: {} }));
         return;
       }
@@ -297,21 +292,21 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
 
   const convId = await core.root();
 
-  // 1. Without project attached: dry_run fails loudly and reserved task_name `root` is rejected.
+  // 1. Obsolete `mode` argument and reserved task_name `root` are rejected at the tool boundary.
   await core.conversations.submit(
     SubmissionSchema.parse({
       schemaVersion: 1,
       conversationId: convId,
       requestId: randomUUID(),
-      message: 'NO_PROJECT_DRY_TEST',
+      message: 'NO_PROJECT_VALIDATION_TEST',
     }),
   );
   await settled(core, convId);
-  assert.match(dryRunNoProjectError, /dry_run.*project/i);
+  assert.match(obsoleteModeError, /mode|unexpected|additional|unrecognized|invalid/i);
   assert.match(invalidNameError, /reserved/i);
 
-  // 2. With project attached: default `shared` writes directly to host; duplicate task_name fails;
-  //    `dry_run` fails loudly on Linux without LayerFS (never silently falls back to host!).
+  // 2. With project attached: shared workspace writes directly to host; duplicate task_name and
+  //    obsolete `workspace_mode` argument are rejected.
   await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectDir });
   await core.conversations.submit(
     SubmissionSchema.parse({
@@ -327,18 +322,18 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
 
   assert.equal(await readFile(outPath, 'utf8'), 'written-by-shared-subagent\n');
   assert.match(duplicateNameError, /already exists/i);
-  assert.match(dryRunUnavailableError, /LayerFS|dry_run|unavailable/i);
+  assert.match(obsoleteWorkspaceModeError, /workspace_mode|unexpected|additional|unrecognized|invalid/i);
 
   const sharedTools = childToolSets.sharedChild ?? [];
   assert.ok(sharedTools.includes('write') && sharedTools.includes('bash') && sharedTools.includes('codemode'));
   assert.ok(sharedTools.includes('send_message') && sharedTools.includes('list_agents') && sharedTools.includes('wait_agent'));
-  for (const forbidden of ['spawn_agent', 'followup_task', 'interrupt_agent', 'agent_branch', 'ask_owner', 'session_search', 'memory_write']) {
+  for (const forbidden of ['spawn_agent', 'followup_task', 'interrupt_agent', 'ask_owner', 'session_search', 'memory_write']) {
     assert.equal(sharedTools.includes(forbidden), false, `shared child must not receive ${forbidden}`);
   }
   assert.match(childSystems.sharedChild ?? '', /share the project working directory/i);
 
   // 3. Switch to Plan Mode: newly spawned child is read-only (blocks write, codemode write, addTools write),
-  //    dry_run is rejected, and followup_task to the existing writable `writer_1` child is BLOCKED!
+  //    and followup_task to the existing writable `writer_1` child is BLOCKED!
   await core.plan.set({ conversationId: convId, on: true });
   await core.conversations.submit(
     SubmissionSchema.parse({
@@ -348,11 +343,11 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
       message: 'PLAN_MODE_TEST',
     }),
   );
-  const planSnap = await settled(core, convId);
+  await settled(core, convId);
 
   const planTools = childToolSets.planChild ?? [];
   assert.ok(planTools.includes('read') && planTools.includes('grep') && planTools.includes('codemode'));
-  for (const forbidden of ['write', 'edit', 'bash', 'spawn_agent', 'followup_task', 'interrupt_agent', 'agent_branch', 'ask_owner', 'session_search']) {
+  for (const forbidden of ['write', 'edit', 'bash', 'spawn_agent', 'followup_task', 'interrupt_agent', 'ask_owner', 'session_search']) {
     assert.equal(planTools.includes(forbidden), false, `plan-mode child must not receive ${forbidden}`);
   }
   assert.match(planCodemodeResult, /not permitted|blocked|not available|not defined|error/i);
@@ -361,8 +356,6 @@ test('plan-mode read-only without roles, shared workspace default, dry_run fail-
   assert.equal(planAddToolsAfter.includes('bash'), false, 'control.addTools must not leak bash into plan-mode child');
   await assert.rejects(readFile(blockedOutPath), { code: 'ENOENT' });
 
-  const planDryCall = planSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-plan-dry-blocked');
-  assert.ok(planDryCall?.type === 'tool' && planDryCall.status === 'error');
   assert.match(planFollowupWritableError, /Not while planning|writable subagent/i);
 
   // Children never leak into conversations.list or session_search.
@@ -472,11 +465,11 @@ test('PR 1 depth limit rejects child spawn_agent even if forced while allowing s
   await until(() => ctx.use('task').listTasks(convId)[0]?.status === 'completed', 'depth child did not finish');
   await settled(core, convId);
 
-  // Child is offered send_message, list_agents, wait_agent; NOT spawn_agent / followup_task / interrupt_agent / agent_branch.
+  // Child is offered send_message, list_agents, wait_agent; NOT spawn_agent / followup_task / interrupt_agent.
   for (const allowed of ['send_message', 'list_agents', 'wait_agent']) {
     assert.equal(childOfferedTools.includes(allowed), true, `child must be offered ${allowed}`);
   }
-  for (const blocked of ['spawn_agent', 'followup_task', 'interrupt_agent', 'agent_branch']) {
+  for (const blocked of ['spawn_agent', 'followup_task', 'interrupt_agent']) {
     assert.equal(childOfferedTools.includes(blocked), false, `child must not be offered ${blocked}`);
   }
   assert.match(unavailableResult, /not available/i);

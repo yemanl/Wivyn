@@ -423,15 +423,15 @@ enum DesignFixtures {
         participant Core as Wivyn Core (Pi Durable)
         participant Mind as Mind SQLite (记忆/脉络)
         participant Hooks as Lifecycle Hooks
-        participant Tools as LayerFS / MCP 工具层
+        participant Tools as Subagent / MCP 工具层
 
         Owner->>App: 发起长程任务托付
         App->>Core: JSON-RPC turn.start
         Core->>Mind: recall() 注入长期记忆与挂念
         Mind-->>Core: 返回高置信度节点
         Core->>Hooks: beforeToolCall 护栏校验
-        Hooks->>Tools: 启动隔离 LayerFS 沙箱执行
-        Tools-->>Core: 返回 diff 与实测日志
+        Hooks->>Tools: 在共享工作区调度子代理与工具执行
+        Tools-->>Core: 返回改动记录与实测日志
         Core-->>App: 流式推送正文与工具轨迹
         App-->>Owner: 原生桌面渲染 + 离桌通知触达
       ```

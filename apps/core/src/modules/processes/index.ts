@@ -125,9 +125,6 @@ export default defineModule(ctx => {
         const baseCwd = call.env?.cwd ?? homedir();
         const folder = resolve(baseCwd, cwd ?? '.');
         if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`No folder at ${folder}.`);
-        if (ctx.has('task') && ctx.use('task').isIsolatedWorkspace(call.env?.cwd)) {
-          throw new Error('Dry-run isolation refused process_start. LayerFS cannot confine background processes.');
-        }
         const finish = ctx.has('task')
           ? ctx.use('task').beginSharedShellObservation(call.conversationId, PROCESS_TOOLS.start)
           : undefined;

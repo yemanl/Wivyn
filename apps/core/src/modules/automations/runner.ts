@@ -10,13 +10,11 @@ import {
   buildAgentPrompt,
   buildDeletedRunFallback,
   buildEventPromptBlock,
-  CODE_DRY_RUN_INSTRUCTION,
   createConversationWaitGraph,
   createRunReconciler,
   DEFAULT_SCRIPT_TIMEOUT_MS,
   execFileWithOptionalStdin,
   extractSilentFromTools,
-  resolveStagedBranchForRun,
   formatExecError,
   MAX_SCRIPT_BUFFER_BYTES,
   MAX_SCRIPT_STDIN_BYTES,
@@ -29,7 +27,7 @@ import {
   serializeBoundedEventJson,
   summarizeOutput,
 } from './runner-helpers.js';
-import type { AutomationMode, AutomationRun, AutomationRunTriggerKind } from './schema.js';
+import type { AutomationRun, AutomationRunTriggerKind } from './schema.js';
 import {
   type AutomationRecord,
   type AutomationsStore,
@@ -43,10 +41,8 @@ import type { RoutineEvent } from './webhook.js';
 export {
   buildAgentPrompt,
   buildEventPromptBlock,
-  CODE_DRY_RUN_INSTRUCTION,
   DEFAULT_SCRIPT_TIMEOUT_MS,
   extractSilentFromTools,
-  resolveStagedBranchForRun,
   resolveSafeScriptPath,
   ROUTINE_SILENT_INSTRUCTION,
   sanitizeScriptEnv,
@@ -56,7 +52,6 @@ export type AgentExecutionResult = {
   summary?: string | null;
   stdout?: string | null;
   conversationId?: string | null;
-  stagedBranch?: string | null;
   silent?: boolean;
   silentReason?: string | null;
 };
@@ -65,7 +60,6 @@ export type AgentExecutionHandler = (params: {
   automation: AutomationRecord;
   prompt: string;
   runId: string;
-  dryRun: boolean;
   event?: RoutineEvent;
 }) => Promise<AgentExecutionResult>;
 
@@ -184,7 +178,6 @@ export function createAutomationRunner(
         summary: null,
         stdout: null,
         conversationId: null,
-        stagedBranch: null,
         startedAt: new Date(ctx.now()).toISOString(),
         finishedAt: null,
         error: null,
@@ -301,7 +294,6 @@ export function createAutomationRunner(
     conversationId: string,
     text: string,
     error: string,
-    stagedBranch: string | null = null,
   ): AutomationRun {
     return finalizeAndNotify(runId, {
       status: 'failed',
@@ -309,7 +301,6 @@ export function createAutomationRunner(
       summary: text ? summarizeOutput(text) : null,
       stdout: text ? text.slice(0, MAX_STDOUT_CHARS) : null,
       conversationId,
-      stagedBranch,
       error,
     });
   }
@@ -333,46 +324,9 @@ export function createAutomationRunner(
           automation,
           prompt,
           runId,
-          dryRun: automation.mode === 'code_dry_run',
           ...(event ? { event } : {}),
         });
         if (stopped) return stoppedRunSnapshot(runId, automation.id, reason);
-        const stagedBranch =
-          automation.mode === 'code_dry_run'
-            ? (result.stagedBranch?.trim().slice(0, 200) || null)
-            : (result.stagedBranch ?? null);
-        if (automation.mode === 'code_dry_run') {
-          if (stagedBranch) {
-            return finalizeAndNotify(runId, {
-              status: 'succeeded',
-              reason,
-              summary: result.summary ? result.summary.slice(0, MAX_SUMMARY_CHARS) : 'Completed',
-              stdout: result.stdout ? result.stdout.slice(0, MAX_STDOUT_CHARS) : null,
-              conversationId: result.conversationId ?? automation.conversationId ?? null,
-              stagedBranch,
-            });
-          }
-          if (result.silent) {
-            return finalizeAndNotify(runId, {
-              status: 'silent',
-              reason,
-              summary: null,
-              stdout: null,
-              conversationId: result.conversationId ?? automation.conversationId ?? null,
-              stagedBranch: null,
-              silentReason: result.silentReason?.trim() || 'no_changes',
-            });
-          }
-          return finalizeAndNotify(runId, {
-            status: 'failed',
-            reason,
-            summary: result.summary ? result.summary.slice(0, MAX_SUMMARY_CHARS) : null,
-            stdout: result.stdout ? result.stdout.slice(0, MAX_STDOUT_CHARS) : null,
-            conversationId: result.conversationId ?? automation.conversationId ?? null,
-            stagedBranch: null,
-            error: 'dry_run_no_staged_branch',
-          });
-        }
         if (result.silent) {
           return finalizeAndNotify(runId, {
             status: 'silent',
@@ -380,7 +334,6 @@ export function createAutomationRunner(
             summary: null,
             stdout: null,
             conversationId: result.conversationId ?? automation.conversationId ?? null,
-            stagedBranch: null,
             silentReason: result.silentReason?.trim() || 'no_changes',
           });
         }
@@ -390,7 +343,6 @@ export function createAutomationRunner(
           summary: result.summary ? result.summary.slice(0, MAX_SUMMARY_CHARS) : 'Completed',
           stdout: result.stdout ? result.stdout.slice(0, MAX_STDOUT_CHARS) : null,
           conversationId: result.conversationId ?? automation.conversationId ?? null,
-          stagedBranch,
         });
       } catch (error) {
         if (stopped) return stoppedRunSnapshot(runId, automation.id, reason);
@@ -494,7 +446,6 @@ export function createAutomationRunner(
           : false;
       if (stopped) return stoppedRunSnapshot(runId, automation.id, reason);
       return settleFromAgentRequestResult(
-        automation.mode,
         runId,
         reason,
         targetConversationId,
@@ -511,7 +462,6 @@ export function createAutomationRunner(
           summary: null,
           stdout: null,
           conversationId: targetConversationId as AutomationRun['conversationId'],
-          stagedBranch: null,
           startedAt: new Date(ctx.now()).toISOString(),
           finishedAt: null,
           error: null,
@@ -528,17 +478,12 @@ export function createAutomationRunner(
   }
 
   function settleFromAgentRequestResult(
-    mode: AutomationMode,
     runId: string,
     reason: string | null,
     conversationId: string,
     result: RequestResult,
     reviewAborted = false,
   ): AutomationRun {
-    const stagedBranch =
-      mode === 'code_dry_run'
-        ? resolveStagedBranchForRun(ctx, conversationId, result.requestId, result.toolResults)
-        : null;
     const silentOutcome = extractSilentFromTools(result.toolResults);
 
     if (reviewAborted) {
@@ -548,7 +493,6 @@ export function createAutomationRunner(
         conversationId,
         '',
         'agent_turn_review_aborted',
-        stagedBranch,
       );
     }
 
@@ -556,42 +500,11 @@ export function createAutomationRunner(
       const error = result.truncation
         ? `agent_turn_truncated_${result.truncation}`
         : `agent_turn_${result.status}`;
-      return finishFailedAgentTurn(runId, reason, conversationId, '', error, stagedBranch);
+      return finishFailedAgentTurn(runId, reason, conversationId, '', error);
     }
 
     // Strict final-answer-only delivery (ADR-0032 / ADR-0033).
     const finalText = (result.finalAnswer ?? '').trim();
-
-    if (mode === 'code_dry_run') {
-      if (stagedBranch) {
-        return finalizeAndNotify(runId, {
-          status: 'succeeded',
-          reason,
-          summary: finalText ? summarizeOutput(finalText) : 'Completed',
-          stdout: finalText ? finalText.slice(0, MAX_STDOUT_CHARS) : null,
-          conversationId,
-          stagedBranch,
-        });
-      }
-      if (silentOutcome) {
-        return finalizeAndNotify(runId, {
-          status: 'silent',
-          reason,
-          summary: null,
-          stdout: null,
-          conversationId,
-          stagedBranch: null,
-          silentReason: silentOutcome.reason ?? 'no_changes',
-        });
-      }
-      return finishFailedAgentTurn(
-        runId,
-        reason,
-        conversationId,
-        finalText,
-        'dry_run_no_staged_branch',
-      );
-    }
 
     if (silentOutcome) {
       return finalizeAndNotify(runId, {
@@ -600,7 +513,6 @@ export function createAutomationRunner(
         summary: null,
         stdout: null,
         conversationId,
-        stagedBranch: null,
         silentReason: silentOutcome.reason ?? 'no_changes',
       });
     }
@@ -611,7 +523,6 @@ export function createAutomationRunner(
       summary: finalText ? summarizeOutput(finalText) : 'Completed',
       stdout: finalText ? finalText.slice(0, MAX_STDOUT_CHARS) : null,
       conversationId,
-      stagedBranch: null,
     });
   }
 
@@ -645,7 +556,6 @@ export function createAutomationRunner(
         eventType: opts.event?.type ?? null,
         eventId: opts.event?.eventId ?? null,
         requestId,
-        mode: automation.mode,
       });
       if (opts.emitChange !== false) emitChanged();
       return running;

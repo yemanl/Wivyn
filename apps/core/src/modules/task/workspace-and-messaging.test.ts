@@ -212,8 +212,7 @@ test('M1 + M2 + M3 + M4 + M5 + L1-L4: root drain, busy followup steer, coalesced
     kind: 'FINAL_ANSWER',
     body: buildFinalAnswerPayload({
       status: 'completed',
-      answer: `AGENT_${i}_BODY_` + 'x'.repeat(3_000),
-      workspaceReport: { stagedBranch: `t-br-${i}`, stagedPreview: 'diff' },
+      answer: `AGENT_${i}_BODY_` + 'x'.repeat(3_000) + `_MARKER_${i}`,
     }),
     triggerTurn: false,
     wakeParent: true,
@@ -228,7 +227,7 @@ test('M1 + M2 + M3 + M4 + M5 + L1-L4: root drain, busy followup steer, coalesced
   assert.ok(chunks.length >= 2, 'M4: oversized batch must split into multiple independent deliveries');
   const allRendered = chunks.map(c => c.rendered).join('\n');
   for (let i = 0; i < 4; i++) {
-    assert.ok(allRendered.includes(`t-br-${i}`), `M4: stagedBranch t-br-${i} must be preserved without truncation`);
+    assert.ok(allRendered.includes(`_MARKER_${i}`), `M4: marker _MARKER_${i} must be preserved without truncation`);
   }
 
   // M5: planNativeForkPoint asymmetric child_retention: false after compaction (BOTH directions!)
@@ -281,7 +280,6 @@ test('M1 + M2 + M3 + M4 + M5 + L1-L4: root drain, busy followup steer, coalesced
       agentPath: `/root/hist_${i}`,
       taskName: `hist_${i}`,
       parentPlanning: false,
-      workspaceMode: 'shared',
       delegatedTask: 'task',
       delegatedRequestId: `req-${i}`,
       childRequestId: `req-${i}`,

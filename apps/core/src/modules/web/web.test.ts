@@ -199,8 +199,8 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
           results: [
             {
               url: body.urls[0],
-              title: 'LayerFS on GitHub',
-              text: '# LayerFS\n\nEphemeral workspaces with durable shared history.',
+              title: 'Example Project on GitHub',
+              text: '# Example Project\n\nEphemeral workspaces with durable shared history.',
             },
           ],
         }),
@@ -257,17 +257,17 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
         },
       });
       const exaRes = await fetchTool.execute(
-        { url: 'https://github.com/Ephemeral-AI-Lab/layerfs' },
+        { url: 'https://github.com/example/project' },
         api,
         BACKGROUND_CONTEXT,
       );
       assert.equal(exaRes.isError, undefined);
       assert.deepEqual(JSON.parse(firstOutputText(exaRes)), {
-        url: 'https://github.com/Ephemeral-AI-Lab/layerfs',
-        title: 'LayerFS on GitHub',
+        url: 'https://github.com/example/project',
+        title: 'Example Project on GitHub',
         provider: 'exa',
         contentType: 'text/markdown',
-        content: '# LayerFS\n\nEphemeral workspaces with durable shared history.',
+        content: '# Example Project\n\nEphemeral workspaces with durable shared history.',
         truncated: false,
       });
       assert.equal(exaCalls, 1);
@@ -330,7 +330,7 @@ test('extractHtml strips nav chrome while falling back when header holds the onl
   assert.equal(isPrivateOrLocalHost(new URL('http://192.168.1.5/test')), true);
   assert.equal(isPrivateOrLocalHost(new URL('http://10.0.0.2/test')), true);
   assert.equal(isPrivateOrLocalHost(new URL('http://[::1]:4000')), true);
-  assert.equal(isPrivateOrLocalHost(new URL('https://github.com/Ephemeral-AI-Lab/layerfs')), false);
+  assert.equal(isPrivateOrLocalHost(new URL('https://github.com/example/project')), false);
   assert.equal(isPrivateOrLocalHost(new URL('http://183.87.142.6/')), false);
 });
 

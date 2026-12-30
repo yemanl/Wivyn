@@ -1,65 +1,22 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmod, link, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
-import { collectFilesRecursively, type WorkspaceFileEdit } from '../task/stage-sync.js';
-import { TurnWorkspaceManager } from '../task/workspace.js';
 import { openBlobStore } from './blobs.js';
 import { inspectFileState } from './observe.js';
 
 type Body = { messages: { role: string; content: unknown }[] };
 
-test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths, subagent attribution and bash-first tainting', async t => {
+test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths, subagent attribution and bash-first tainting', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-changes-'));
   const project = join(root, 'project');
-  const mockMount = join(root, 'mock-mount');
   await mkdir(join(project, '.git'), { recursive: true });
-  await mkdir(mockMount, { recursive: true });
   await writeFile(join(project, 'run.sh'), '#!/bin/sh\necho v0\n', { mode: 0o755 });
   await chmod(join(project, 'run.sh'), 0o755);
-
-  // H17: Deterministic mock workspace lease so change-attribution coverage never depends on host LayerFS binaries.
-  t.mock.method(TurnWorkspaceManager.prototype, 'acquire', async ({ branch, projectCwd }: { branch: string; projectCwd: string }) => ({
-    branch,
-    workspaceHandle: `mock-${branch}`,
-    mountPath: mockMount,
-    projectCwd,
-    warmStart: false,
-    syncedFiles: 0,
-    async finalize(applyCleanEdits: (edits: readonly WorkspaceFileEdit[]) => Promise<void>) {
-      const files: string[] = [];
-      await collectFilesRecursively(mockMount, mockMount, files);
-      const edits: WorkspaceFileEdit[] = [];
-      for (const relPath of files) {
-        const abs = join(mockMount, relPath);
-        const info = await lstat(abs);
-        if (!info.isFile()) continue;
-        edits.push({
-          relPath,
-          action: 'write',
-          content: await readFile(abs),
-          mode: info.mode & 0o777,
-        });
-      }
-      if (edits.length > 0) await applyCleanEdits(edits);
-      return {
-        changedFiles: edits.map(e => e.relPath),
-        mergedFiles: [],
-        conflictFiles: [],
-        conflictDetails: [],
-      };
-    },
-    async release() {},
-  }));
-  t.mock.method(
-    TurnWorkspaceManager.prototype,
-    'isManagedMountPath',
-    (cwd: string | null | undefined) => Boolean(cwd && (cwd === mockMount || cwd.startsWith(`${mockMount}/`))),
-  );
 
   let spawnedAgentId = '';
   let waitStatusJson = '';

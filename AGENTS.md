@@ -24,8 +24,7 @@ and the implementation. Implementation alone cannot retire a decision.
 - Identity starts with neutral code constants. Core owns learned self, memory, emotion and pulse in module
   databases. Skills and extension files belong in the channel home. Respect project Skill lookup.
 - Never commit secrets, transcripts, private prompts, private memories or local databases.
-- Pin dependencies except [LayerFS](docs/DECISIONS/0027-layerfs-parallel-workspaces.md), which tracks
-  its upstream development branch. Obtain owner approval for new frameworks, databases, process managers
+- Pin dependencies. Obtain owner approval for new frameworks, databases, process managers
   and each third-party Swift package.
 - Build native components from system controls and shared color, size and motion tokens.
   Only the owner's experience in the running app constitutes UI acceptance.

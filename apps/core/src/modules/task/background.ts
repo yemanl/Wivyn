@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { withAbortSignal } from '@earendil-works/chord/context';
 import type {
   Conversation,
@@ -10,16 +9,16 @@ import type {
 import { SUBAGENT_LIMITS } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import {
+  abortPiSubmissionsForRecords as abortPiSubmissions,
+  closeSubagentUnlocked,
+  latestParentEntryId as readLatestParentEntryId,
+  withMapLock,
+} from './background-control.js';
+import {
   createReconcileRetry,
   executeRecordedSubmissionUnlocked as executeSubmissionUnlocked,
   failTurnWithCleanupHelper,
 } from './background-execution.js';
-import {
-  abortPiSubmissionsForRecords as abortPiSubmissions,
-  closeSubagentUnlocked,
-  createLeaseController,
-  withMapLock,
-} from './background-leases.js';
 import { createMessagingHandlers } from './background-messaging.js';
 import {
   type SpawnAgentInput,
@@ -34,12 +33,9 @@ import {
   type SubagentSubmissionRecord,
   type TaskBriefingOptions,
   type TasksLedger,
-  type WorkspaceReport,
 } from './ledger.js';
 import { createMailboxController, createMailboxWaiters } from './mailbox.js';
 import { createSubagentRecovery } from './recovery.js';
-import { recoverFinalizations } from './storage-recovery.js';
-import type { TurnWorkspaceManager, WorkspaceFileEdit, WorkspaceLease } from './workspace.js';
 
 const STOP_DRAIN_TIMEOUT_MS = 2_000;
 const INTERRUPT_DRAIN_TIMEOUT_MS = 3_000;
@@ -51,15 +47,6 @@ export type SubagentManagerDeps = {
   ctx: ModuleContext;
   getLedger: () => TasksLedger | undefined;
   subagentDoc: ConversationDocToken<SubagentState>;
-  workspaces: TurnWorkspaceManager;
-  childMounts: Map<Conversation['id'], { projectCwd: string; mountPath: string }>;
-  applyHostEdits: (
-    parent: string,
-    rootRequestId: string | null,
-    projectCwd: string,
-    edits: readonly WorkspaceFileEdit[],
-    options?: { alreadyLocked?: boolean },
-  ) => Promise<void>;
   toolsFor: (
     parentPlanning: boolean,
     offered: readonly ToolRegistration[],
@@ -71,7 +58,7 @@ export type SubagentManagerDeps = {
 };
 
 export function createSubagentManager(deps: SubagentManagerDeps) {
-  const { ctx, getLedger, subagentDoc, workspaces, childMounts, applyHostEdits, toolsFor } = deps;
+  const { ctx, getLedger, subagentDoc, toolsFor } = deps;
   const minWaitTimeoutMs = deps.minWaitTimeoutMs ?? SUBAGENT_LIMITS.minWaitTimeoutMs;
   const interruptDrainTimeoutMs = deps.interruptDrainTimeoutMs ?? INTERRUPT_DRAIN_TIMEOUT_MS;
   const conversations = () => ctx.use('conversations');
@@ -91,7 +78,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
   const agentLocks = new Map<string, Promise<unknown>>();
   const activeWatchers = new Set<string>();
   const activeSubmissions = new Map<string, Submission>();
-  const activeLeases = new Map<string, WorkspaceLease>();
   const interruptedTurns = new Set<string>();
   const mailboxWaiters = createMailboxWaiters();
   const inFlightReconciles = new Set<Promise<unknown>>();
@@ -111,87 +97,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     coalesceMs: deps.coalesceMs,
   });
 
-  const leases = createLeaseController({
-    ctx,
-    getLedger,
-    subagentDoc,
-    workspaces,
-    activeLeases,
-    childMounts,
-  });
-
-  /** Finalizes LayerFS edits ONLY for `mode: "dry_run"` subagents (staging edits without modifying host). */
-  async function finalizeDryRunLayerFSForTurn(
-    row: SubagentRecord,
-    effectiveParentRequestId: string | null,
-  ): Promise<WorkspaceReport | null> {
-    if (row.workspaceMode !== 'dry_run') return null;
-    const lease = activeLeases.get(row.id);
-    if (!lease && row.workspaceProjectCwd) throw new Error('Missing LayerFS dry_run workspace lease');
-    if (!lease) return null;
-    const ledger = getLedger();
-    const stagedBranchId = `${lease.branch}-t${row.turnCount}-${randomBytes(2).toString('hex')}`;
-    const applied = await lease.finalize(
-      async (edits, opts) => {
-        const entry = await leases.latestParentEntryId(row.ownerConversationId);
-        if (!ledger || stopped) throw new Error('Subagent storage unavailable');
-        ledger.beginFinalization(row, effectiveParentRequestId, lease.projectCwd, entry, edits);
-        await applyHostEdits(
-          row.ownerConversationId,
-          effectiveParentRequestId,
-          lease.projectCwd,
-          edits,
-          opts,
-        );
-      },
-      {
-        dryRun: true,
-        label: row.taskName,
-        stagedBranchId,
-        onStage: payload => {
-          ledger?.insertStagedBranch({
-            branch: payload.branch,
-            agentId: row.id,
-            ownerConversationId: row.ownerConversationId,
-            parentRequestId: effectiveParentRequestId,
-            turnNumber: row.turnCount,
-            projectCwd: payload.projectCwd,
-            description: payload.description,
-            edits: payload.edits,
-            baselines: payload.baselines,
-          });
-        },
-      },
-    );
-    const hasData =
-      applied.changedFiles.length > 0 ||
-      applied.mergedFiles.length > 0 ||
-      applied.conflictFiles.length > 0 ||
-      Boolean(applied.stagedBranch);
-    if (!hasData) return null;
-
-    const appliedAfterEntryId = await leases.latestParentEntryId(row.ownerConversationId);
-    ledger?.finishFinalization({
-      agentId: row.id,
-      turnNumber: row.turnCount,
-      ownerConversationId: row.ownerConversationId,
-      parentRequestId: effectiveParentRequestId,
-      appliedAfterEntryId,
-      changedFiles: applied.changedFiles,
-      mergedFiles: applied.mergedFiles,
-      conflictFiles: applied.conflictFiles,
-      stagedBranch: applied.stagedBranch ?? null,
-    });
-
-    return {
-      ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
-      ...(applied.mergedFiles.length ? { mergedFiles: applied.mergedFiles } : {}),
-      ...(applied.conflictFiles.length ? { conflictFiles: applied.conflictFiles } : {}),
-      ...(applied.conflictDetails.length ? { conflictDetails: applied.conflictDetails } : {}),
-      ...(applied.stagedBranch ? { stagedBranch: applied.stagedBranch } : {}),
-      ...(applied.stagedPreview ? { stagedPreview: applied.stagedPreview } : {}),
-    };
-  }
+  const latestParentEntryId = (ownerConversationId: string) =>
+    readLatestParentEntryId(ctx, ownerConversationId);
 
   const withOwnerLock = <T>(ownerId: string, fn: () => Promise<T>) =>
     withMapLock(ownerLocks, ownerId, fn);
@@ -252,15 +159,12 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     childConversationId: string;
     childRequestId: string;
     errorText: string;
-    discardLease?: boolean;
   }): Promise<void> {
     return failTurnWithCleanupHelper(
       {
         ctx,
         getLedger,
         isStopped: () => stopped,
-        releaseLeaseFor: leases.releaseLeaseFor,
-        resetToCheckpoint: leases.resetToCheckpoint,
         abortPiSubmissionsForRecords,
         notifyMailbox: mailboxWaiters.notify,
         scheduleParentWake: mailbox.scheduleParentWake,
@@ -286,8 +190,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     if (!current || current.status === 'shutdown' || current.turnCount !== turnNumber) {
       return { status: 'skip' };
     }
-    // H4: While an explicit interrupt obligation is pending, never let the turn watcher
-    // clear `interrupt_pending` or free the slot before killForChild + checkpoint reset finish.
+    // While an explicit interrupt obligation is pending, never let the turn watcher
+    // clear `interrupt_pending` or free the slot before killForChild finishes.
     if (current.interruptPending) {
       return { status: 'skip' };
     }
@@ -367,39 +271,9 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     const origins = ledger.turnOrigins(agentId, turnNumber);
     const effectiveParentRequestId = origins.at(-1) ?? current.parentRequestId;
 
-    let workspaceReport: WorkspaceReport | null = null;
-    try {
-      workspaceReport = await finalizeDryRunLayerFSForTurn(current, effectiveParentRequestId);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      try {
-        await recoverFinalizations(ledger, agentId);
-      } catch {
-        ledger.setCleanupPending(agentId);
-      }
-      await failTurnWithCleanupUnlocked({
-        agentId,
-        current,
-        turnNumber,
-        childConversationId,
-        childRequestId,
-        discardLease: true,
-        errorText: `LayerFS dry_run finalization failed: ${message}`,
-      });
-      return 'resolved';
-    }
-
     if (stopped) return 'resolved';
     const postFinalizeLedger = getLedger();
     if (!postFinalizeLedger) return 'resolved';
-
-    if (current.workspaceMode === 'shared') {
-      const sharedEdits = postFinalizeLedger.listFileChangesByAgentTurn(agentId, turnNumber);
-      if (sharedEdits.some(edit => edit.filePath)) {
-        const changedFiles = [...new Set(sharedEdits.map(e => e.filePath).filter(Boolean))];
-        workspaceReport = { ...(workspaceReport ?? {}), changedFiles };
-      }
-    }
 
     const answer =
       childResult.finalAnswer || childResult.reply || 'The subagent finished without an answer.';
@@ -407,7 +281,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     const mailboxBody = buildFinalAnswerPayload({
       status: 'completed',
       answer,
-      workspaceReport,
     });
     const provenanceJson = JSON.stringify({
       taskId: current.id,
@@ -429,7 +302,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       turnNumber,
       lastAgentMessage: answer,
       resultSummary: boundSummary(answer),
-      workspaceReport,
       mailboxMessageId,
       mailboxBody,
       provenanceJson,
@@ -533,16 +405,12 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         getLedger,
         isStopped: () => stopped,
         subagentDoc,
-        workspaces,
-        activeLeases,
-        childMounts,
         toolsFor,
         withOwnerLock,
         withAgentLock,
         notifyDispatch,
         notifyMailbox: mailboxWaiters.notify,
         scheduleParentWake: mailbox.scheduleParentWake,
-        releaseLeaseFor: leases.releaseLeaseFor,
         watchSubmission,
       },
       input,
@@ -559,8 +427,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         ctx,
         getLedger,
         isStopped: () => stopped,
-        resetToCheckpoint: leases.resetToCheckpoint,
-        ensureLiveLeaseForResume: leases.ensureLiveLeaseForResume,
         scheduleReconcileRetry,
         watchSubmission,
         finalizeFromSubmissionUnlocked,
@@ -582,7 +448,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
           isStopped: () => stopped,
           activeWatchers,
           interruptedTurns,
-          activeLeases,
           abortPiSubmissionsForRecords,
           cleanupShutdownAgentUnlocked: recovery.cleanupShutdownAgentUnlocked,
         },
@@ -611,10 +476,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     interruptDrainTimeoutMs,
     activeSubmissions,
     activeWatchers,
-    activeLeases,
     withAgentLock,
-    releaseLeaseFor: leases.releaseLeaseFor,
-    resetToCheckpoint: leases.resetToCheckpoint,
     notifyMailbox: mailboxWaiters.notify,
     flushAllPendingParentWakes: mailbox.flushAllPendingParentWakes,
     finalizeFromSubmissionUnlocked,
@@ -644,7 +506,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     mailbox,
     withOwnerLock,
     withAgentLock,
-    resetToCheckpoint: leases.resetToCheckpoint,
     abortPiSubmissionsForRecords,
     scheduleReconcileRetry,
     watchSubmission,
@@ -718,20 +579,11 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
-    const active = [...activeLeases.entries()];
-    activeLeases.clear();
-    childMounts.clear();
     activeSubmissions.clear();
     activeWatchers.clear();
     interruptedTurns.clear();
     ownerLocks.clear();
     mailboxWaiters.clear();
-    await Promise.allSettled(
-      active.map(async ([id, lease]) => {
-        await lease.release();
-        getLedger()?.clearWorkspaceRuntime(id);
-      }),
-    );
   }
 
   return {
@@ -744,7 +596,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     stopTask,
     onParentRunEnd,
     drainMailboxToActiveConversation: mailbox.drainMailboxToActiveConversation,
-    latestParentEntryId: leases.latestParentEntryId,
+    latestParentEntryId,
     onDispatch(listener: (task: SubagentRecord) => void) {
       dispatchListeners.add(listener);
       return () => dispatchListeners.delete(listener);

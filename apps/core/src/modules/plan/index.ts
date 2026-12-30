@@ -78,7 +78,7 @@ const PlanDoc = defineDoc<{
 });
 
 const PLANNING = [
-  'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only subagents (`spawn_agent` with default `mode: "shared"` spawns read-only subagents while planning; `mode: "dry_run"` and `followup_task` to writable subagents are blocked).',
+  'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only subagents (`spawn_agent` spawns read-only subagents while planning; `followup_task` to writable subagents is blocked).',
   "Understand the task first. Then call plan_ready with the plan, in Markdown and in the owner's language: what you will change, where, and how you will check it. Give its steps too; they become the task list.",
   'Then stop. The owner either asks for changes, and you revise the plan and call plan_ready again, or starts the work.',
 ].join('\n');

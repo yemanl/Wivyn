@@ -275,12 +275,6 @@ export type FailTurnCleanupDeps = {
   readonly ctx: ModuleContext;
   readonly getLedger: () => TasksLedger | undefined;
   readonly isStopped: () => boolean;
-  readonly releaseLeaseFor: (
-    agentId: string,
-    childNativeId: Conversation['id'] | null,
-    row?: SubagentRecord,
-  ) => Promise<void>;
-  readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
   readonly abortPiSubmissionsForRecords: (
     childConversationId: string | null,
     records: readonly SubagentSubmissionRecord[],
@@ -298,21 +292,11 @@ export async function failTurnWithCleanupHelper(
     childConversationId: string;
     childRequestId: string;
     errorText: string;
-    discardLease?: boolean;
   },
 ): Promise<void> {
   const { agentId, current, turnNumber, childConversationId, childRequestId, errorText } = params;
   try {
     if (deps.ctx.has('processes')) await deps.ctx.use('processes').killForChild(childConversationId);
-    if (params.discardLease) {
-      await deps.releaseLeaseFor(
-        agentId,
-        current.childNativeId as Conversation['id'] | null,
-        current,
-      );
-    } else {
-      await deps.resetToCheckpoint(current);
-    }
   } catch {
     deps.getLedger()?.setCleanupPending(agentId);
   }
@@ -358,8 +342,6 @@ export type ExecuteSubmissionDeps = {
   readonly ctx: ModuleContext;
   readonly getLedger: () => TasksLedger | undefined;
   readonly isStopped: () => boolean;
-  readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
-  readonly ensureLiveLeaseForResume: (row: SubagentRecord) => Promise<void>;
   readonly scheduleReconcileRetry: () => void;
   readonly watchSubmission: (
     agentId: string,
@@ -382,7 +364,6 @@ export type ExecuteSubmissionDeps = {
     childConversationId: string;
     childRequestId: string;
     errorText: string;
-    discardLease?: boolean;
   }) => Promise<void>;
 };
 
@@ -419,16 +400,9 @@ export async function executeRecordedSubmissionUnlocked(
     }
     if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
     accepted = Boolean(submission);
-    if (!submission && (row.status === 'errored' || row.status === 'interrupted')) {
-      await deps.resetToCheckpoint(row);
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    }
-    if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
-    const reserved = ledger.promoteSubmission(row.id, sub.submissionId);
+    ledger.promoteSubmission(row.id, sub.submissionId);
     if (!submission) {
       launchAttempted = true;
-      await deps.ensureLiveLeaseForResume(reserved);
-      if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
       await conversations().appendChildRequest(row.childConversationId, {
         requestId: sub.submissionId,
         message: sub.message,

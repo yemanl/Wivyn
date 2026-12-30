@@ -1,19 +1,13 @@
 import { resolveSubagentModelAndThinking } from './schemas.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
-import {
-  BACKGROUND_CONTEXT,
-  defineModule,
-  type ModuleContext,
-  type ModuleTool,
-} from '../../runtime/module.js';
+import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
-import { resolveLayerFSBinaries } from './layerfs.js';
 
 type Body = {
   model?: string;
@@ -204,138 +198,6 @@ test('model override precedence (explicit > subagentDefault > parent), any confi
     .find(r => r.taskName === 'effort_child');
   assert.equal(effortRow?.modelId, 'other/custom-worker');
   assert.equal(effortRow?.reasoningEffort, 'high');
-});
-
-test('LayerFS opt-in dry_run stages branch for agent_branch and cleans up mounts on stopTask', async t => {
-  try {
-    await resolveLayerFSBinaries();
-  } catch (err) {
-    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
-
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-layerfs-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'shared.txt'), 'line1\nline2\nline3\nline4\nline5\n');
-
-  let stagedBranch = '';
-  const mutations = new Map<string, number[]>();
-  const mounts = new Map<string, string>();
-  const server = await gateway((body: Body, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const prompt = lastUserText(body).trim();
-    const tools = toolMsgsSinceLastUser(body);
-
-    if (prompt.includes('Message Type: FINAL_ANSWER')) {
-      const match = /staged on branch `([^`]+)`/.exec(prompt);
-      if (match?.[1]) stagedBranch = match[1];
-      if (stagedBranch && tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'br-apply',
-            name: 'agent_branch',
-            arguments: { action: 'apply', branch: stagedBranch },
-          }),
-        );
-        return;
-      }
-      response.end(streamed('All LayerFS workflows verified.'));
-      return;
-    }
-    if (prompt.includes('LFS_DRY_RUN')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'w-dry',
-            name: 'write',
-            arguments: { path: 'staged.txt', content: 'staged-only\n' },
-          }),
-        );
-        return;
-      }
-      response.end(streamed('Dry run staged.'));
-      return;
-    }
-    if (prompt.includes('RUN_LFS_DRY_RUN')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'sp-dry',
-            name: 'spawn_agent',
-            arguments: { task_name: 'dry_worker', mode: 'dry_run', message: 'LFS_DRY_RUN' },
-          }),
-        );
-        return;
-      }
-      if (tools.length === 1) {
-        response.end(toolCalls({ id: 'wt-dry', name: 'wait_agent', arguments: {} }));
-        return;
-      }
-      response.end(streamed('All LayerFS workflows verified.'));
-      return;
-    }
-    response.end(streamed('Ack'));
-  });
-  t.after(() => server.close());
-
-  let ctx!: ModuleContext;
-  const core = await openCore(root, {
-    env: server.env(),
-    extra: [
-      defineModule(c => {
-        ctx = c;
-        return {
-          name: 'capture-lfs-test',
-          wraps: [
-            {
-              all: true,
-              wrap: (tool: ModuleTool): ModuleTool => ({
-                ...tool,
-                async execute(args, call, callCtx) {
-                  if (tool.name === 'write' || tool.name === 'edit') {
-                    const executions = mutations.get(call.callId) ?? [];
-                    executions.push(call.conversationId);
-                    mutations.set(call.callId, executions);
-                  }
-                  return tool.execute(args, call, callCtx);
-                },
-              }),
-            },
-          ],
-        };
-      }),
-    ],
-  });
-  t.after(() => core.close());
-
-  const convId = await core.root();
-  ctx.use('task').onDispatch(row => {
-    if (row.workspaceMountPath) mounts.set(row.id, row.workspaceMountPath);
-  });
-  await core.conversations.update({ action: 'project', conversationId: convId, cwd: project });
-  await core.conversations.submit(
-    SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: randomUUID(),
-      message: 'RUN_LFS_DRY_RUN',
-    }),
-  );
-  await settled(core, convId);
-
-  const row = ctx.use('task').listTasks(convId).find(r => r.taskName === 'dry_worker')!;
-  assert.equal(mounts.size, 1);
-  assert.deepEqual(mutations.get('w-dry'), [row.childNativeId]);
-  assert.notEqual(row.childNativeId, (await ctx.harness().root(BACKGROUND_CONTEXT)).id);
-  assert.ok(stagedBranch, 'dry_run must produce a staged branch');
-  assert.equal(await readFile(join(project, 'staged.txt'), 'utf8'), 'staged-only\n');
-  const stopped = await ctx.use('task').stopTask(convId, row.id);
-  assert.equal(stopped?.status, 'shutdown');
-  assert.equal(stopped?.cleanupPending, false);
-  assert.equal(stopped?.workspaceMountPath, null);
-  await assert.rejects(lstat(mounts.get(row.id)!), { code: 'ENOENT' });
 });
 
 test('explicit and subagentDefault slot use any available configured model and reject unknown or unavailable models', () => {

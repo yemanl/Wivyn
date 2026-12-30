@@ -22,35 +22,32 @@ const forkTurnsParam = Type.Union([Type.Literal('all'), Type.Literal('none')], {
     'Context inheritance mode: `"all"` (default, inherits parent effective context — native full fork when same model/compatible format, portable context across providers) or `"none"` (fresh context with only `message`).',
 });
 
-const modeParam = Type.Union([Type.Literal('shared'), Type.Literal('dry_run')], {
-  description:
-    'Workspace mode: `"shared"` (default, edits project files directly in the shared working directory) or `"dry_run"` (isolated LayerFS workspace staging edits on a branch for explicit `agent_branch` apply/discard; fails loudly if LayerFS is unavailable).',
-});
-
-export const spawnParameters = Type.Object({
-  task_name: Type.String({
-    minLength: 1,
-    maxLength: SUBAGENT_LIMITS.taskNameMaxLength,
-    description:
-      'Short unique identifier for this subagent under `/root/<task_name>` (lowercase ASCII letters, digits, underscores only; rejects `root`, `.`, `..`, `/`).',
-  }),
-  message: Type.String({
-    minLength: 1,
-    maxLength: SUBAGENT_LIMITS.message,
-    description: 'Initial task prompt, file/module ownership boundaries, and deliverables for the subagent.',
-  }),
-  fork_turns: Type.Optional(forkTurnsParam),
-  model: Type.Optional(
-    Type.String({
+export const spawnParameters = Type.Object(
+  {
+    task_name: Type.String({
       minLength: 1,
-      maxLength: 200,
+      maxLength: SUBAGENT_LIMITS.taskNameMaxLength,
       description:
-        'Optional stable model ID from the user model configuration. Precedence: explicit `model` > configured `subagentDefault` > parent model.',
+        'Short unique identifier for this subagent under `/root/<task_name>` (lowercase ASCII letters, digits, underscores only; rejects `root`, `.`, `..`, `/`).',
     }),
-  ),
-  reasoning_effort: Type.Optional(thinkingEffortParam),
-  mode: Type.Optional(modeParam),
-});
+    message: Type.String({
+      minLength: 1,
+      maxLength: SUBAGENT_LIMITS.message,
+      description: 'Initial task prompt, file/module ownership boundaries, and deliverables for the subagent.',
+    }),
+    fork_turns: Type.Optional(forkTurnsParam),
+    model: Type.Optional(
+      Type.String({
+        minLength: 1,
+        maxLength: 200,
+        description:
+          'Optional stable model ID from the user model configuration. Precedence: explicit `model` > configured `subagentDefault` > parent model.',
+      }),
+    ),
+    reasoning_effort: Type.Optional(thinkingEffortParam),
+  },
+  { additionalProperties: false },
+);
 
 export const sendMessageParameters = Type.Object({
   target: Type.String({
@@ -106,42 +103,6 @@ export const listAgentsParameters = Type.Object({
     }),
   ),
 });
-
-export const agentBranchParameters = Type.Object({
-  action: Type.Union([Type.Literal('apply'), Type.Literal('discard')], {
-    description: 'Whether to apply the staged LayerFS branch to the host project or discard it.',
-  }),
-  branch: Type.String({
-    minLength: 1,
-    maxLength: 64,
-    description: 'The staged LayerFS branch ID produced by a `dry_run` subagent.',
-  }),
-});
-
-export function formatBranchRejection(
-  branch: string,
-  reason:
-    | 'not_found'
-    | 'forbidden'
-    | 'already_applied'
-    | 'already_discarded'
-    | 'expired'
-    | 'in_progress',
-): string {
-  switch (reason) {
-    case 'not_found':
-    case 'forbidden':
-      return `Staged LayerFS branch \`${branch}\` was not found in this conversation.`;
-    case 'already_applied':
-      return `Staged LayerFS branch \`${branch}\` has already been applied.`;
-    case 'already_discarded':
-      return `Staged LayerFS branch \`${branch}\` has already been discarded.`;
-    case 'expired':
-      return `Staged LayerFS branch \`${branch}\` has expired.`;
-    case 'in_progress':
-      return `Staged LayerFS branch \`${branch}\` is currently being applied by another call.`;
-  }
-}
 
 /**
  * Resolves subagent model and thinking level with strict precedence:

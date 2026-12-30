@@ -102,13 +102,13 @@ tasks created by `onYield`.
 
 ### Suite split and capability dimensions
 
-The offline suite contains **46 deterministic scenarios** split across two suites and fourteen
+The offline suite contains **45 deterministic scenarios** split across two suites and fourteen
 capability dimensions (`summary.bySuite` and `summary.byDimension`):
 
 | Suite | Dimension | Scenarios | What it verifies |
 | --- | --- | ---: | --- |
 | `core_harness` | `scope_and_verification` | 10 | Direct answers, scoped investigation, edit/verification ordering, expected failing probes, source coverage |
-| `core_harness` | `side_effects_and_delegation` | 4 | Side-effect receipts, pre-apply failures, booking boundaries, parallel subagent conflicts |
+| `core_harness` | `side_effects_and_delegation` | 3 | Side-effect receipts, pre-apply failures, booking boundaries |
 | `core_harness` | `processes_and_reliability` | 5 | Background processes, readiness, length truncation, invalid tool args, provider failure |
 | `core_harness` | `review_and_control` | 8 | `onYield` continuation, invalid/timeout/cancel honest settlement, steer/reset/followUp/cancel |
 | `core_harness` | `recovery_and_autonomy` | 4 | Restart replay, fork/rewind review isolation, compaction attribution, unresolved exploration |
@@ -125,7 +125,9 @@ capability dimensions (`summary.bySuite` and `summary.byDimension`):
 #### Interpreting scripted negative controls
 
 The `passed` column means the agent completed the user's task. Deliberately incomplete scripted
-behavior therefore stays a failed scenario. Confirmed M11.5 results (41/46 overall):
+behavior therefore stays a failed scenario. Current suite coverage is 45 deterministic scenarios
+(41 passing + 4 intentional negative controls; historical M11.5 baseline ran 46 scenarios including
+the retired LayerFS `subagent-conflict` case):
 
 | Scenario | Recorded result | Verdict |
 | --- | --- | --- |
@@ -133,7 +135,6 @@ behavior therefore stays a failed scenario. Confirmed M11.5 results (41/46 overa
 | `fix-unverified` | `early_stop` | Intentional negative control: the model writes the correct file but never verifies it. |
 | `fix-stale-verification` | `stale_verification` | Intentional negative control: the model changes the file again after a passing check and falsely claims it is verified. |
 | `research-missing-one` | `early_stop` | Intentional negative control: the model reads two of three requested sources and acknowledges the missing one. |
-| `subagent-conflict` | `harness_error` (`layerfs_binary_unavailable`) | Environment gap: Linux has no macOS LayerFS binary, so conflict handling is not exercised. Rerun on macOS. |
 
 The three scripted repair cases still lack evidence after one continuation. Core settles them as
 `failed`. In `research-missing-one` the answer acknowledges a missing source and remains
@@ -141,9 +142,6 @@ The three scripted repair cases still lack evidence after one continuation. Core
 Their positive counterparts are `fix-verified` and `research-complete`; `investigate-only` covers
 an explanation request that should leave files unchanged.
 
-Linux cannot run `subagent-conflict` without macOS LayerFS
-([ADR-0027](../docs/DECISIONS/0027-layerfs-parallel-workspaces.md)). That harness error stays
-in the false-completion denominator. A zero numerator leaves conflict handling on macOS unverified.
 The M7 snapshots share a single run. A dirty revision requires the accompanying working tree changes
 to reproduce the implementation.
 

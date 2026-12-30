@@ -1,164 +1,37 @@
-import { randomBytes } from 'node:crypto';
 import {
-  configure,
   LiveDoc,
   type Conversation,
-  type ConversationDocToken,
   type Submission,
 } from '@earendil-works/pi-durable';
 import type { AgentStatus } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
-import {
-  abortAndDrainActiveTurnUnlocked,
-} from './background-execution.js';
-import type { SubagentState } from './background-spawn.js';
+import { abortAndDrainActiveTurnUnlocked } from './background-execution.js';
 import {
   type SubagentRecord,
   type SubagentSubmissionRecord,
   type TasksLedger,
   toVisibleAgentStatus,
 } from './ledger.js';
-import type { TurnWorkspaceManager, WorkspaceLease } from './workspace.js';
 
-export function createLeaseController(deps: {
-  readonly ctx: ModuleContext;
-  readonly getLedger: () => TasksLedger | undefined;
-  readonly subagentDoc: ConversationDocToken<SubagentState>;
-  readonly workspaces: TurnWorkspaceManager;
-  readonly activeLeases: Map<string, WorkspaceLease>;
-  readonly childMounts: Map<Conversation['id'], { projectCwd: string; mountPath: string }>;
-}) {
-  const { ctx, getLedger, subagentDoc, workspaces, activeLeases, childMounts } = deps;
-  const conversations = () => ctx.use('conversations');
-
-  async function releaseLeaseFor(
-    agentId: string,
-    childNativeId: Conversation['id'] | null,
-    row?: SubagentRecord,
-  ): Promise<void> {
-    const lease = activeLeases.get(agentId);
-    if (lease) {
-      await lease.release();
-      activeLeases.delete(agentId);
-      if (childNativeId !== null) childMounts.delete(childNativeId);
-      getLedger()?.clearWorkspaceRuntime(agentId);
-      return;
-    }
-
-    const persisted = row ?? getLedger()?.get(agentId);
-    if (
-      persisted &&
-      (persisted.workspaceHomeDir ||
-        persisted.workspaceHandle ||
-        persisted.workspaceBranch ||
-        persisted.workspaceMountPath)
-    ) {
-      await workspaces.cleanupPersistedLease({
-        homeDir: persisted.workspaceHomeDir,
-        workspaceHandle: persisted.workspaceHandle,
-        branch: persisted.workspaceBranch,
-        mountPath: persisted.workspaceMountPath,
-      });
-      if (childNativeId !== null) childMounts.delete(childNativeId);
-      getLedger()?.clearWorkspaceRuntime(agentId);
-      return;
-    }
-
-    if (childNativeId !== null) childMounts.delete(childNativeId);
+export async function latestParentEntryId(
+  ctx: ModuleContext,
+  ownerConversationId: string,
+): Promise<number | null> {
+  try {
+    const parentConv = await ctx.use('conversations').resolve(ownerConversationId);
+    const page = await parentConv.entries({ order: 'descending' }, 1, undefined, BACKGROUND_CONTEXT);
+    const latest = page.items[0];
+    return latest ? (latest.id as number) : null;
+  } catch {
+    return null;
   }
-
-  async function resetToCheckpoint(row: SubagentRecord): Promise<void> {
-    if (row.workspaceMode !== 'dry_run' || !row.workspaceProjectCwd) return;
-    const lease = activeLeases.get(row.id);
-    if (!lease) return;
-    const childNativeId = row.childNativeId as Conversation['id'] | null;
-
-    if (lease.resetToCheckpoint) {
-      const remounted = await lease.resetToCheckpoint();
-      if (childNativeId !== null) {
-        await ctx.harness().commit(async tx => {
-          await configure(tx, childNativeId, { cwd: remounted.mountPath });
-          const subDoc = await tx.doc(subagentDoc, childNativeId);
-          subDoc.workspaceProjectCwd = lease.projectCwd;
-          subDoc.workspaceBranch = lease.branch;
-          subDoc.workspaceMountPath = remounted.mountPath;
-        }, BACKGROUND_CONTEXT);
-        childMounts.set(childNativeId, {
-          projectCwd: lease.projectCwd,
-          mountPath: remounted.mountPath,
-        });
-      }
-      getLedger()?.setWorkspace(row.id, lease.projectCwd, lease.branch, {
-        workspaceHandle: remounted.workspaceHandle,
-        workspaceMountPath: remounted.mountPath,
-        workspaceHomeDir: lease.homeDir ?? null,
-      });
-      return;
-    }
-
-    await releaseLeaseFor(row.id, childNativeId, row);
-  }
-
-  async function ensureLiveLeaseForResume(row: SubagentRecord): Promise<void> {
-    if (row.workspaceMode !== 'dry_run' || !row.workspaceProjectCwd) return;
-    if (activeLeases.has(row.id)) return;
-    if (row.childNativeId === null) throw new Error('Child workspace is not initialized');
-    if (row.workspaceBranch || row.workspaceHandle || row.workspaceHomeDir || row.workspaceMountPath) {
-      await releaseLeaseFor(row.id, row.childNativeId as Conversation['id'], row);
-    }
-    const childNativeId = row.childNativeId as Conversation['id'];
-    const turnKey = `${row.ownerConversationId}:${row.parentRequestId ?? 'session'}`;
-    const branch = `t-${randomBytes(4).toString('hex')}`;
-    const lease = await workspaces.acquire({
-      turnKey,
-      projectCwd: row.workspaceProjectCwd,
-      branch,
-    });
-    try {
-      await ctx.harness().commit(async tx => {
-        await configure(tx, childNativeId, { cwd: lease.mountPath });
-        const subDoc = await tx.doc(subagentDoc, childNativeId);
-        subDoc.workspaceProjectCwd = lease.projectCwd;
-        subDoc.workspaceBranch = lease.branch;
-        subDoc.workspaceMountPath = lease.mountPath;
-      }, BACKGROUND_CONTEXT);
-      getLedger()?.setWorkspace(row.id, lease.projectCwd, lease.branch, {
-        workspaceHandle: lease.workspaceHandle,
-        workspaceMountPath: lease.mountPath,
-        workspaceHomeDir: lease.homeDir ?? null,
-      });
-    } catch (error) {
-      await lease.release().catch(() => {});
-      throw error;
-    }
-    activeLeases.set(row.id, lease);
-    childMounts.set(childNativeId, { projectCwd: lease.projectCwd, mountPath: lease.mountPath });
-  }
-
-  async function latestParentEntryId(ownerConversationId: string): Promise<number | null> {
-    try {
-      const parentConv = await conversations().resolve(ownerConversationId);
-      const page = await parentConv.entries({ order: 'descending' }, 1, undefined, BACKGROUND_CONTEXT);
-      const latest = page.items[0];
-      return latest ? (latest.id as number) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  return {
-    releaseLeaseFor,
-    resetToCheckpoint,
-    ensureLiveLeaseForResume,
-    latestParentEntryId,
-  };
 }
 
 /**
  * Interrupts a running subagent cleanly without closing it or emitting `FINAL_ANSWER`
  * (ADR-0041 / Codex V2 spec). Retains a durable `interrupt_pending` obligation until Pi
- * confirms the run has drained, child processes have stopped, and any dry-run checkpoint
- * reset succeeds (H4). Surfaces failures and keeps the active slot occupied until cleanup completes.
+ * confirms the run has drained and child processes have stopped. Surfaces failures and
+ * keeps the active slot occupied until cleanup completes.
  */
 export async function interruptSubagentUnlocked(
   deps: {
@@ -170,7 +43,6 @@ export async function interruptSubagentUnlocked(
     readonly activeSubmissions: Map<string, Submission>;
     readonly activeWatchers: Set<string>;
     readonly interruptedTurns: Set<string>;
-    readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
     readonly abortPiSubmissionsForRecords: (
       childConversationId: string | null,
       records: readonly SubagentSubmissionRecord[],
@@ -196,7 +68,6 @@ export async function interruptSubagentUnlocked(
     activeSubmissions,
     activeWatchers,
     interruptedTurns,
-    resetToCheckpoint,
     abortPiSubmissionsForRecords,
     scheduleReconcileRetry,
     watchSubmission,
@@ -205,7 +76,7 @@ export async function interruptSubagentUnlocked(
   if (!ledger) return { ok: false, error: 'Subagent ledger is not open.' };
   const current = ledger.get(agentId);
   if (!current || current.ownerConversationId !== ownerConversationId || current.retired) {
-    return { ok: false, error: `Agent not found.` };
+    return { ok: false, error: 'Agent not found.' };
   }
 
   const previousStatus = toVisibleAgentStatus(ledger, current);
@@ -217,7 +88,7 @@ export async function interruptSubagentUnlocked(
     return { ok: true, previousStatus };
   }
 
-  // Persist durable interruption obligation BEFORE attempting abort so crash/failure keeps slot occupied (H4).
+  // Persist durable interruption obligation BEFORE attempting abort so crash/failure keeps slot occupied.
   ledger.setInterruptPending(current.id);
   const watchKey = `${current.id}:${current.turnCount}`;
 
@@ -263,8 +134,6 @@ export async function interruptSubagentUnlocked(
       return { ok: false, error: 'Subagent manager is stopped.' };
     }
 
-    await resetToCheckpoint(current);
-
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
     await confirmWithdrawals(ctx, current.childConversationId, abortedQueued);
     if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
@@ -289,7 +158,6 @@ export async function closeSubagentUnlocked(
     readonly isStopped: () => boolean;
     readonly activeWatchers: ReadonlySet<string>;
     readonly interruptedTurns: Set<string>;
-    readonly activeLeases: ReadonlyMap<string, WorkspaceLease>;
     readonly abortPiSubmissionsForRecords: (
       childConversationId: string | null,
       records: readonly SubagentSubmissionRecord[],
@@ -306,7 +174,6 @@ export async function closeSubagentUnlocked(
     isStopped,
     activeWatchers,
     interruptedTurns,
-    activeLeases,
     abortPiSubmissionsForRecords,
     cleanupShutdownAgentUnlocked,
   } = deps;
@@ -327,7 +194,7 @@ export async function closeSubagentUnlocked(
   }
 
   const after = ledger.get(target)!;
-  if (after.status === 'shutdown' && (after.cleanupPending || activeLeases.has(target))) {
+  if (after.status === 'shutdown' && after.cleanupPending) {
     try {
       await cleanupShutdownAgentUnlocked(after);
     } catch (error) {

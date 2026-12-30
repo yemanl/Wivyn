@@ -20,7 +20,7 @@ public enum StepKind: Equatable, Sendable {
     case "todo_write": self = .todo
     case "ask_owner": self = .ask
     case "plan_ready": self = .plan
-    case "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents", "agent_branch": self = .task
+    case "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents": self = .task
     case "tool_search", "connector_status", "connector_discover", "connector_call": self = .mcp
     default: self = .other
     }
@@ -169,10 +169,6 @@ public struct Step: Sendable {
         ("Interrupt agent", "Interrupting agent")
       case "list_agents":
         ("List agents", "Listing agents")
-      case "agent_branch":
-        tool.arguments["action"]?.string == "apply"
-          ? ("Apply branch", "Applying branch")
-          : ("Discard branch", "Discarding branch")
       default:
         ("Delegate", "Delegating")
       }
@@ -216,9 +212,6 @@ public struct Step: Sendable {
       }
       return arguments["query"]?.string ?? ""
     case .task:
-      if tool.name == "agent_branch", let branch = arguments["branch"]?.string, !branch.isEmpty {
-        return branch
-      }
       if tool.name == "spawn_agent" {
         if let path = tool.details?["agent_path"]?.string, !path.isEmpty {
           return path
@@ -298,17 +291,8 @@ public struct Step: Sendable {
       if tool.name == "wait_agent", tool.details?["timed_out"]?.bool == true {
         items.append(StepMeta("timed out"))
       }
-      if tool.details?["mode"]?.string == "dry_run" || tool.arguments["mode"]?.string == "dry_run" {
-        items.append(StepMeta("dry run"))
-      }
       if let changed = tool.details?["changedFiles"]?.array, !changed.isEmpty {
         items.append(StepMeta(Step.counted(changed.count, "file")))
-      }
-      if let merged = tool.details?["mergedFiles"]?.array, !merged.isEmpty {
-        items.append(StepMeta("\(merged.count) merged", .added))
-      }
-      if let conflicts = tool.details?["conflictFiles"]?.array, !conflicts.isEmpty {
-        items.append(StepMeta(Step.counted(conflicts.count, "conflict"), .failed))
       }
       return items
     default:
@@ -404,8 +388,6 @@ public struct Step: Sendable {
       case .task:
         if tool.name == "spawn_agent" {
           count("delegated", "agent", key)
-        } else if tool.name == "agent_branch" {
-          count(tool.arguments["action"]?.string == "apply" ? "applied" : "discarded", "branch", key)
         } else {
           count("managed", "agent", key)
         }

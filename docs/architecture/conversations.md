@@ -53,7 +53,7 @@ exploration conversations:
   additive `provenance: { kind: 'backgroundTask', ... }`).
 
 All delivery consumers read settled replies and structured tool results strictly for the admitted `requestId` through
-`conversations.requestResult` (with `code_dry_run` routines querying persisted staged branches from the task ledger), which returns an empty `reply` while pending and excludes rejected, cancelled and superseded
+`conversations.requestResult`, which returns an empty `reply` while pending and excludes rejected, cancelled and superseded
 `onYield` candidate answers while preserving ordinary-turn narration before tool calls. Committed
 assistant answers carry optional additive `answer: 'candidate' | 'final'` stage metadata on the wire
 ([ADR-0032](../DECISIONS/0032-feedback-provenance.md)).
@@ -97,29 +97,24 @@ See [file evidence](../../apps/core/src/modules/changes/index.ts) and [rewind co
 
 Subagents run as independent asynchronous child conversations controlled through Codex Multi-Agent V2
 tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`)
-plus `agent_branch` ([ADR-0041](../DECISIONS/0041-subagents-v2.md)).
+([ADR-0041](../DECISIONS/0041-subagents-v2.md)).
 
 - Subagents are addressed by hierarchical paths under `/root/<task_name>` in a tree-ready SQLite
   ledger (`tasks.sqlite`) and communicate through a tree-scoped durable mailbox (`subagent_mailbox`).
   PR 1 enforces single-level spawning (`/root` only); up to 3 subagents may be actively running per
   conversation tree while idle subagents remain reusable via `followup_task`.
-- **Shared workspace default (`mode: "shared"`)**: subagents work directly in the parent's project
-  working directory so edits are immediately visible across agents. Core records actual shared-workspace
-  file modifications in `subagent_file_changes` and feeds them into turn completion evidence so later
+- **Shared workspace**: subagents work directly in the parent's project working directory so edits
+  are immediately visible across agents. Core records actual shared-workspace file modifications and
+  shell observations in `subagent_file_changes` and feeds them into turn completion evidence so later
   edits invalidate earlier parent verifications.
-- **Opt-in dry run (`mode: "dry_run"`)**: requires an attached project and LayerFS isolation, staging
-  edits on an immutable conversation-owned branch in `subagent_staged_branches` for explicit apply or
-  discard via `agent_branch`. If LayerFS is unavailable, `spawn_agent` fails loudly and never falls
-  back to direct host writes.
 - **Plan-mode read-only**: inherited independently via `SubagentDoc.parentPlanning` and live parent
   plan-mode checks across direct tools, `codemode`, dynamic `addTools`, and `followup_task`.
 - **Conditional full fork (`fork_turns: "all" | "none"`)**: defaults to `"all"` — native Pi Durable
   history forking when parent and child share the same compatible model, portable sanitized context
   across providers, and explicit persisted `delegated_task` identity surviving compaction.
 - **Waking & coalescing**: plain `send_message` never wakes an idle agent (using atomic `LiveDoc`
-  checks and `whenBusy: "steer", whenIdle: "reject"`), while `FINAL_ANSWER` completions and errors
-  wake an idle parent once via `admitInternalReport`, coalescing simultaneous completions.
+  checks and passive writes), while `FINAL_ANSWER` completions and errors wake an idle parent once
+  via `admitInternalReport`, coalescing simultaneous completions.
   `interrupt_agent` aborts cleanly without emitting `FINAL_ANSWER`.
 
-See [subagents V2 decision](../DECISIONS/0041-subagents-v2.md) and
-[merge properties](../../apps/core/src/modules/task/merge.property.test.ts).
+See [subagents V2 decision](../DECISIONS/0041-subagents-v2.md).

@@ -16,7 +16,7 @@ import { BACKGROUND_CONTEXT, defineModule, isExploreSafe, type ModuleContext } f
 import { openRuntime } from '../../runtime/runtime.js';
 import { lastCronAtOrBefore, nextCronAfter, parseCron, planCatchUp, SEVEN_DAYS_MS } from './cron.js';
 import { automationsModule } from './index.js';
-import { CODE_DRY_RUN_INSTRUCTION, resolveSafeScriptPath, sanitizeScriptEnv } from './runner.js';
+import { resolveSafeScriptPath, sanitizeScriptEnv } from './runner.js';
 import type { AutomationRun } from './schema.js';
 
 function localTime(year: number, month: number, day: number, hour: number, minute: number): number {
@@ -158,11 +158,11 @@ test('missed-run catch-up runs at most once within 7 days, logs collapsed slots,
   }
 });
 
-test('quiet hours (pulse), active hours, idleOnly gating, and code_dry_run prompt isolation', async () => {
+test('quiet hours (pulse), active hours, and idleOnly gating control agent runs', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-auto-gates-'));
   let now = localTime(2026, 11, 24, 2, 0); // 02:00 -> inside default pulse quiet hours (23:00-08:00)
   let systemIdle = false;
-  const captured: Array<{ prompt: string; dryRun: boolean }> = [];
+  const captured: Array<{ prompt: string }> = [];
   let ctx!: ModuleContext;
 
   const home = join(root, 'home');
@@ -179,11 +179,10 @@ test('quiet hours (pulse), active hours, idleOnly gating, and code_dry_run promp
       automationsModule({
         pollIntervalMs: 0,
         isIdle: () => systemIdle,
-        agentHandler: async ({ prompt, dryRun }) => {
-          captured.push({ prompt, dryRun });
+        agentHandler: async ({ prompt }) => {
+          captured.push({ prompt });
           return {
-            summary: dryRun ? 'Staged refactor' : 'Agent completed',
-            stagedBranch: dryRun ? 'dry-run-branch-1' : null,
+            summary: 'Agent completed',
           };
         },
       }),
@@ -209,8 +208,8 @@ test('quiet hours (pulse), active hours, idleOnly gating, and code_dry_run promp
     });
 
     const gated = api.create({
-      name: 'Nightly code dry-run',
-      mode: 'code_dry_run',
+      name: 'Nightly cleanup check',
+      mode: 'agent',
       scheduleKind: 'interval',
       intervalMinutes: 60,
       prompt: 'Clean up unused imports',
@@ -244,17 +243,16 @@ test('quiet hours (pulse), active hours, idleOnly gating, and code_dry_run promp
     assert.match(drained[0]!.reason ?? '', /not_idle/);
     assert.equal(captured.length, 0);
 
-    // 11:00 -> inside activeHours and idle -> executes with LayerFS dry_run instructions!
+    // 11:00 -> inside activeHours and idle -> executes cleanly
     systemIdle = true;
     now = localTime(2026, 11, 24, 11, 0);
     drained = await api.drainDue();
     assert.equal(drained.length, 1);
     assert.equal(drained[0]!.automationId, gated.id);
     assert.equal(drained[0]!.status, 'succeeded');
-    assert.equal(drained[0]!.stagedBranch, 'dry-run-branch-1');
     assert.equal(captured.length, 1);
-    assert.equal(captured[0]!.dryRun, true);
-    assert.ok(captured[0]!.prompt.includes(CODE_DRY_RUN_INSTRUCTION));
+    assert.ok(captured[0]!.prompt.includes('Clean up unused imports'));
+    assert.equal(captured[0]!.prompt.includes('code_dry_run'), false);
   } finally {
     await host.close();
     await rm(root, { recursive: true, force: true });
@@ -501,7 +499,8 @@ test('standing orders, prompt section, run history, tools metadata, and protocol
     assert.ok(
       typeof guideText === 'string' &&
         guideText.includes('script_only') &&
-        guideText.includes('code_dry_run') &&
+        guideText.includes('`agent`') &&
+        !guideText.includes('code_dry_run') &&
         guideText.includes(`${home}/scripts/`),
     );
     assert.equal(ext?.sections?.find(s => s.key === 'standing_orders'), undefined);

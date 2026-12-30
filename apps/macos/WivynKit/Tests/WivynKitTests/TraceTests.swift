@@ -124,7 +124,6 @@ private func tool(
       "task_name": .string("schema_audit"),
       "agent_path": .string("/root/schema_audit"),
       "conversationId": .string("00000000-0000-0000-0000-000000000011"),
-      "mode": .string("shared"),
       "fork_turns": .string("all"),
     ])
   ))
@@ -144,7 +143,6 @@ private func tool(
       "task_name": .string("docs_update"),
       "agent_path": .string("/root/docs_update"),
       "conversationId": .string("00000000-0000-0000-0000-000000000012"),
-      "mode": .string("shared"),
       "fork_turns": .string("all"),
     ]),
     seq: 1
@@ -211,50 +209,7 @@ private func tool(
   #expect(list.verb == "List agents")
   #expect(list.doing == "Listing agents")
   #expect(list.target == "/root")
-
-  let dryRunSpawn = Step(tool(
-    "spawn_agent",
-    ["task_name": .string("try_refactor"), "mode": .string("dry_run"), "message": .string("Try refactor")],
-    status: .done,
-    details: .object([
-      "agent_id": .string("00000000-0000-0000-0000-000000000020"),
-      "task_name": .string("try_refactor"),
-      "agent_path": .string("/root/try_refactor"),
-      "conversationId": .string("00000000-0000-0000-0000-000000000021"),
-      "mode": .string("dry_run"),
-      "fork_turns": .string("all"),
-    ]),
-    seq: 8
-  ))
-  #expect(dryRunSpawn.meta == [StepMeta("dry run")])
-
-  let applyBranch = Step(tool(
-    "agent_branch",
-    ["action": .string("apply"), "branch": .string("t-a1b2c3d4-t1-ab12")],
-    status: .done,
-    output: "Applied",
-    details: .object([
-      "action": .string("apply"),
-      "branch": .string("t-a1b2c3d4-t1-ab12"),
-      "changedFiles": .array([.string("a.ts")]),
-      "mergedFiles": .array([.string("b.ts")]),
-    ]),
-    seq: 9
-  ))
-  #expect(applyBranch.verb == "Apply branch")
-  #expect(applyBranch.doing == "Applying branch")
-  #expect(applyBranch.target == "t-a1b2c3d4-t1-ab12")
-  #expect(applyBranch.meta == [StepMeta("1 file"), StepMeta("1 merged", .added)])
-
-  let discardBranch = Step(tool(
-    "agent_branch",
-    ["action": .string("discard"), "branch": .string("t-a1b2c3d4-t1-ab12")],
-    status: .done,
-    seq: 10
-  ))
-  #expect(discardBranch.verb == "Discard branch")
-  #expect(discardBranch.doing == "Discarding branch")
-  #expect(Step.summary([.tool(applyBranch.tool), .tool(discardBranch.tool)]) == "Applied 1 branch, discarded 1 branch")
+  #expect(Step.summary([.tool(sendMsg.tool), .tool(followup.tool), .tool(interrupt.tool), .tool(list.tool)]) == "Managed 4 agents")
 }
 
 @Test func transcriptBlockGroupingSeparatesBackgroundReportsFromOwnerMessages() {

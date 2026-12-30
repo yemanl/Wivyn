@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import type {
   Agent,
@@ -10,7 +10,6 @@ import type {
 } from '@earendil-works/pi-durable';
 import {
   SUBAGENT_LIMITS,
-  type AgentWorkspaceMode,
   type ForkTurns,
   type ThinkingLevel,
 } from '@wivyn/protocol';
@@ -33,7 +32,6 @@ import {
 } from './ledger.js';
 import { joinAgentPath, ROOT_AGENT_PATH } from './paths.js';
 import { childInstructions, deriveShortDescription } from './prompts.js';
-import type { TurnWorkspaceManager, WorkspaceLease } from './workspace.js';
 
 /** Independent child identity persisted in Pi Durable (`wivyn.subagent`, fork: 'initial'). */
 export type SubagentState = {
@@ -44,12 +42,9 @@ export type SubagentState = {
   parentConversationId: string | null;
   parentNativeId: number | null;
   parentPlanning: boolean;
-  workspaceMode: AgentWorkspaceMode;
   delegatedTask: string | null;
   delegatedRequestId: string | null;
-  workspaceProjectCwd?: string | null;
-  workspaceMountPath?: string | null;
-  workspaceBranch?: string | null;
+  projectCwd?: string | null;
 };
 
 export type SpawnAgentInput = {
@@ -67,7 +62,6 @@ export type SpawnAgentInput = {
   taskName: string;
   message: string;
   forkTurns: ForkTurns;
-  mode: AgentWorkspaceMode;
   resolvedModel: { provider: string; modelId: string } | undefined;
   resolvedThinking: ThinkingLevel;
   parentApi?: string | undefined;
@@ -87,9 +81,6 @@ export async function spawnSubagent(
     readonly getLedger: () => TasksLedger | undefined;
     readonly isStopped: () => boolean;
     readonly subagentDoc: ConversationDocToken<SubagentState>;
-    readonly workspaces: TurnWorkspaceManager;
-    readonly activeLeases: Map<string, WorkspaceLease>;
-    readonly childMounts: Map<Conversation['id'], { projectCwd: string; mountPath: string }>;
     readonly toolsFor: (
       parentPlanning: boolean,
       offered: readonly ToolRegistration[],
@@ -99,11 +90,6 @@ export async function spawnSubagent(
     readonly notifyDispatch: (row: SubagentRecord) => void;
     readonly notifyMailbox: (treeId: string, recipientAgentId: string) => void;
     readonly scheduleParentWake: (treeId: string) => void;
-    readonly releaseLeaseFor: (
-      agentId: string,
-      childNativeId: Conversation['id'] | null,
-      row?: SubagentRecord,
-    ) => Promise<void>;
     readonly watchSubmission: (
       agentId: string,
       turnNumber: number,
@@ -119,16 +105,12 @@ export async function spawnSubagent(
     getLedger,
     isStopped,
     subagentDoc,
-    workspaces,
-    activeLeases,
-    childMounts,
     toolsFor,
     withOwnerLock,
     withAgentLock,
     notifyDispatch,
     notifyMailbox,
     scheduleParentWake,
-    releaseLeaseFor,
     watchSubmission,
   } = deps;
   const conversations = () => ctx.use('conversations');
@@ -136,15 +118,6 @@ export async function spawnSubagent(
   if (!getLedger()) throw new Error('Subagent ledger is not open.');
 
   const agentPath = joinAgentPath(input.parentAgentPath, input.taskName);
-  const needsLayerFS = input.mode === 'dry_run';
-  if (needsLayerFS && !input.projectCwd) {
-    throw new Error('`mode: "dry_run"` requires an attached project directory.');
-  }
-  if (needsLayerFS && input.parentPlanning) {
-    throw new Error('Not while planning: cannot spawn a `dry_run` subagent until the owner starts your plan.');
-  }
-
-  let acquiredLease: WorkspaceLease | null = null;
   let pendingRow!: SubagentRecord;
 
   await withOwnerLock(input.treeId, async () => {
@@ -172,60 +145,27 @@ export async function spawnSubagent(
       );
     }
 
-    if (needsLayerFS && input.projectCwd) {
-      const turnKey = `${input.ownerConversationId}:${input.parentRequestId ?? 'session'}`;
-      const branch = `t-${randomBytes(4).toString('hex')}`;
-      try {
-        acquiredLease = await workspaces.acquire({
-          turnKey,
-          projectCwd: input.projectCwd,
-          branch,
-        });
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(
-          `LayerFS dry_run isolation is unavailable (${detail}); refusing to fall back to direct host writes.`,
-        );
-      }
-    }
-
-    try {
-      const description = deriveShortDescription(input.message, input.taskName);
-      pendingRow = ledger.insertPending({
-        id: input.agentId,
-        treeId: input.treeId,
-        ownerConversationId: input.ownerConversationId,
-        agentPath,
-        parentAgentPath: input.parentAgentPath,
-        taskName: input.taskName,
-        parentPlanning: input.parentPlanning,
-        workspaceMode: input.mode,
-        delegatedTask: input.message,
-        delegatedRequestId: input.childRequestId,
-        parentRequestId: input.parentRequestId,
-        outreachOrigin: input.outreachOrigin,
-        childRequestId: input.childRequestId,
-        description,
-        prompt: input.message,
-        modelId: input.resolvedModel?.modelId ?? null,
-        reasoningEffort: input.resolvedThinking,
-        workspaceProjectCwd: acquiredLease?.projectCwd ?? null,
-        workspaceBranch: acquiredLease?.branch ?? null,
-        workspaceHandle: acquiredLease?.workspaceHandle ?? null,
-        workspaceMountPath: acquiredLease?.mountPath ?? null,
-        workspaceHomeDir: acquiredLease?.homeDir ?? null,
-      });
-    } catch (error) {
-      if (acquiredLease) {
-        await acquiredLease.release().catch(() => {});
-        acquiredLease = null;
-      }
-      throw error;
-    }
+    const description = deriveShortDescription(input.message, input.taskName);
+    pendingRow = ledger.insertPending({
+      id: input.agentId,
+      treeId: input.treeId,
+      ownerConversationId: input.ownerConversationId,
+      agentPath,
+      parentAgentPath: input.parentAgentPath,
+      taskName: input.taskName,
+      parentPlanning: input.parentPlanning,
+      delegatedTask: input.message,
+      delegatedRequestId: input.childRequestId,
+      parentRequestId: input.parentRequestId,
+      outreachOrigin: input.outreachOrigin,
+      childRequestId: input.childRequestId,
+      description,
+      prompt: input.message,
+      modelId: input.resolvedModel?.modelId ?? null,
+      reasoningEffort: input.resolvedThinking,
+    });
     notifyDispatch(pendingRow);
   });
-
-  if (acquiredLease) activeLeases.set(input.agentId, acquiredLease);
 
   return withAgentLock(input.agentId, async () => {
     const ledger = getLedger();
@@ -296,8 +236,6 @@ export async function spawnSubagent(
       });
     };
     try {
-      const lease = activeLeases.get(input.agentId);
-
       if (childNativeId === null || !childConversationId) {
         const existing = await conversations().findBackgroundChild(input.agentId);
         if (existing) {
@@ -305,13 +243,11 @@ export async function spawnSubagent(
           childConversationId = existing.conversationId;
         } else {
           const offeredTools = toolsFor(input.parentPlanning, input.parentAgent.tools);
-          const childCwd = lease?.mountPath ?? input.projectCwd ?? undefined;
+          const childCwd = input.projectCwd ?? undefined;
           const childModel = input.resolvedModel ?? input.parentAgent.model;
           const instructions = childInstructions({
             taskName: input.taskName,
             agentPath,
-            mode: input.mode,
-            isolated: Boolean(lease),
             parentPlanning: input.parentPlanning,
           });
 
@@ -324,12 +260,9 @@ export async function spawnSubagent(
             subDoc.parentConversationId = input.ownerConversationId;
             subDoc.parentNativeId = input.parentNativeId as number;
             subDoc.parentPlanning = input.parentPlanning;
-            subDoc.workspaceMode = input.mode;
             subDoc.delegatedTask = input.message;
             subDoc.delegatedRequestId = input.childRequestId;
-            subDoc.workspaceProjectCwd = lease?.projectCwd ?? input.projectCwd ?? null;
-            subDoc.workspaceBranch = lease?.branch ?? null;
-            subDoc.workspaceMountPath = lease?.mountPath ?? null;
+            subDoc.projectCwd = input.projectCwd ?? null;
             if (ctx.has('plan')) {
               await ctx.use('plan').clearInTx(tx, native);
             }
@@ -463,13 +396,6 @@ export async function spawnSubagent(
         postChildLedger.setChild(input.agentId, childConversationId, childNativeId);
       }
 
-      if (lease && childNativeId !== null) {
-        childMounts.set(childNativeId, {
-          projectCwd: lease.projectCwd,
-          mountPath: lease.mountPath,
-        });
-      }
-
       const afterChild = getLedger()?.get(input.agentId);
       if (!afterChild || afterChild.status !== 'pending_init') {
         return {
@@ -519,18 +445,11 @@ export async function spawnSubagent(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const latestRow = getLedger()?.get(input.agentId) ?? current;
-      let leaseCleanupFailed = false;
-      try {
-        await releaseLeaseFor(input.agentId, childNativeId, latestRow);
-      } catch {
-        leaseCleanupFailed = true;
-      }
       const errLedger = getLedger();
       if (errLedger && !isStopped()) {
         if (!latestRow.initialized) {
-          errLedger.failInit(input.agentId, message, leaseCleanupFailed);
+          errLedger.failInit(input.agentId, message, false);
         } else {
-          if (leaseCleanupFailed) errLedger.setCleanupPending(input.agentId);
           const msgId = deterministicUuidV5(`final:${latestRow.id}:${latestRow.turnCount}:${randomUUID()}`);
           const body = buildFinalAnswerPayload({ status: 'errored', error: message });
           if (

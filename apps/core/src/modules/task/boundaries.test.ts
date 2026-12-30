@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { until } from '../../testing/core.js';
 import { createSubagentManager, type SubagentManagerDeps } from './background.js';
 import { openTasksLedger, reportRequestIdFor } from './ledger.js';
-import { recoverApplications, recoverFinalizations } from './storage-recovery.js';
 
 const initial = {
   id: 'agent',
@@ -14,7 +13,6 @@ const initial = {
   agentPath: '/root/work',
   taskName: 'work',
   parentPlanning: false,
-  workspaceMode: 'shared' as const,
   delegatedTask: 'one',
   delegatedRequestId: 'one',
   childRequestId: 'one',
@@ -89,36 +87,9 @@ async function fixture(
     harness: () => harness,
     now: Date.now,
   };
-  const workspaces = {
-    async acquire({ branch, projectCwd }: { branch: string; projectCwd: string }) {
-      return {
-        branch,
-        workspaceHandle: `ws-${branch}`,
-        mountPath: dir,
-        projectCwd,
-        warmStart: false,
-        syncedFiles: 0,
-        finalize: async () => ({
-          changedFiles: [],
-          mergedFiles: [],
-          conflictFiles: [],
-          conflictDetails: [],
-        }),
-        resetToCheckpoint: async () => ({ workspaceHandle: `ws-${branch}`, mountPath: dir }),
-        release: async () => {
-          log.push('release');
-        },
-      };
-    },
-    async cleanupPersistedLease() {
-      log.push('unmount');
-    },
-  };
   const manager = createSubagentManager({
     ctx,
     getLedger: () => ledger,
-    workspaces,
-    childMounts: new Map(),
     interruptDrainTimeoutMs: options?.interruptDrainTimeoutMs,
     reconcileRetryDelays: options?.reconcileRetryDelays,
     coalesceMs: 0,
@@ -146,7 +117,6 @@ async function fixture(
     harness,
     conversations,
     processes,
-    workspaces,
   };
 }
 
@@ -204,50 +174,4 @@ test('interrupt_agent transitions to interrupted without emitting FINAL_ANSWER',
   if (res.ok) assert.deepEqual(res.previousStatus, { status: 'running' });
   assert.equal(ledger.get('agent')?.status, 'interrupted');
   assert.equal(ledger.listPendingParentWakeMessages('owner').length, 0);
-});
-
-test('staged branch finalization and application recovery verifies host bytes', async t => {
-  const f = await fixture(t);
-  const { ledger, dir } = f;
-  ledger.insertPending({ ...initial, workspaceMode: 'dry_run' });
-  const filePath = join(dir, 'sample.txt');
-  await writeFile(filePath, 'hello', { mode: 0o644 });
-
-  ledger.beginFinalization(
-    ledger.get('agent')!,
-    'req-1',
-    dir,
-    10,
-    [{ relPath: 'sample.txt', action: 'write', content: Buffer.from('hello'), mode: 0o644 }],
-  );
-  await recoverFinalizations(ledger);
-  assert.equal(ledger.pendingFinalizations().length, 0);
-  const events = ledger.listMergeEventsByRequest('owner', 'req-1');
-  assert.equal(events.length, 1);
-  assert.deepEqual(events[0]?.changedFiles, ['sample.txt']);
-
-  ledger.insertStagedBranch({
-    branch: 'branch-1',
-    agentId: 'agent',
-    ownerConversationId: 'owner',
-    parentRequestId: 'req-2',
-    turnNumber: 1,
-    projectCwd: dir,
-    description: 'staged',
-    edits: [{ relPath: 'sample.txt', action: 'write', content: Buffer.from('hello'), mode: 0o644 }],
-    baselines: new Map(),
-  });
-  const claimed = ledger.claimStagedBranchForApply('branch-1', 'owner');
-  assert.equal(claimed.ok, true);
-  ledger.prepareApplication(
-    'branch-1',
-    'owner',
-    JSON.stringify(['owner', 1, 'call-1']),
-    'req-2',
-    12,
-    { changedFiles: ['sample.txt'], mergedFiles: [] },
-    [{ relPath: 'sample.txt', action: 'write', content: Buffer.from('hello'), mode: 0o644 }],
-  );
-  await recoverApplications(ledger);
-  assert.equal(ledger.getStagedBranch('branch-1')?.status, 'applied');
 });

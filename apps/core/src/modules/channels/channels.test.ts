@@ -538,7 +538,7 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
         isInQuietHours: () => false,
         agentHandler: async () => {
           if (shouldFail) throw new Error('disk_full');
-          return { summary: 'All 42 checks passed', stagedBranch: 'layerfs/auto-1' };
+          return { summary: 'All 42 checks passed' };
         },
       }),
       channelsModule({ pollTimeoutSeconds: 5, initialBackoffMs: 25 }),

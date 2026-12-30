@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AgentStatus } from '@wivyn/protocol';
 import { createMailboxAndEvidenceStore, installMailboxClaims } from './ledger-mailbox.js';
+import { migrateTasksLedgerIfNeeded } from './ledger-migration.js';
 import {
   type ChildIdentity,
   type DbRow,
   type IdleSubagentStatus,
   type InsertPendingAgentInput,
-  migrateV1SchemaIfNeeded,
   reportRequestIdFor,
   SUBAGENTS_V2_INDEXES,
   SUBAGENTS_V2_SCHEMA,
@@ -16,7 +16,6 @@ import {
   type TaskBriefingOptions,
   toAgentStatus,
   toRecord,
-  type WorkspaceReport,
 } from './ledger-schema.js';
 import { createLedgerAuxiliaryStores } from './ledger-stores.js';
 import { normalizeCanonicalPath, ROOT_AGENT_PATH } from './paths.js';
@@ -34,13 +33,9 @@ export {
   type MailboxMessageKind,
   type MailboxMessageRecord,
   reportRequestIdFor,
-  type StagedBranchRecord,
-  type StagedBranchStatus,
-  type StagedBranchSummary,
   SUBAGENTS_V2_SCHEMA,
   type SubagentFileChangeRecord,
   type SubagentLedgerStatus,
-  type SubagentMergeEventRecord,
   type SubagentRecord,
   type SubagentReportOutboxRecord,
   type SubagentSubmissionKind,
@@ -49,7 +44,6 @@ export {
   type TaskBriefingOptions,
   type TaskOrigin,
   toAgentStatus,
-  type WorkspaceReport,
 } from './ledger-schema.js';
 export type { CreateMailboxBatchInput, EnqueueMailboxInput, RecordFileChangeInput } from './ledger-mailbox.js';
 
@@ -57,7 +51,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, 'tasks.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  migrateV1SchemaIfNeeded(db, now);
+  migrateTasksLedgerIfNeeded(db, now);
   db.exec(SUBAGENTS_V2_SCHEMA);
   db.exec(SUBAGENTS_V2_INDEXES);
   installMailboxClaims(db);
@@ -159,14 +153,13 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `INSERT INTO subagents (
             id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-            parent_planning, workspace_mode, delegated_task, delegated_request_id,
+            parent_planning, delegated_task, delegated_request_id,
             parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
             description, prompt, model_id, reasoning_effort,
-            workspace_project_cwd, workspace_branch, workspace_handle, workspace_mount_path, workspace_home_dir,
-            status, last_idle_status, last_agent_message, result_summary, error, workspace_report_json, staged_branch,
+            status, last_idle_status, last_agent_message, result_summary, error,
             turn_count, report_request_id, reported_at, cleanup_pending,
             initialized, retired, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
@@ -177,7 +170,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
           parentAgentPath,
           input.taskName,
           input.parentPlanning ? 1 : 0,
-          input.workspaceMode,
           input.delegatedTask,
           input.delegatedRequestId,
           input.parentRequestId ?? null,
@@ -189,11 +181,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
           input.prompt,
           input.modelId ?? null,
           input.reasoningEffort ?? null,
-          input.workspaceProjectCwd ?? null,
-          input.workspaceBranch ?? null,
-          input.workspaceHandle ?? null,
-          input.workspaceMountPath ?? null,
-          input.workspaceHomeDir ?? null,
           reportRequestId,
           ts,
         );
@@ -206,8 +193,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
         db.prepare(
           `INSERT INTO subagent_submissions (
             agent_id, submission_id, parent_request_id, message, kind, status,
-            turn_number, pi_submitted, workspace_report_json, error, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, 'initial', 'submitting', 1, 0, NULL, NULL, ?, NULL, NULL)
+            turn_number, pi_submitted, error, created_at, started_at, ended_at
+          ) VALUES (?, ?, ?, ?, 'initial', 'submitting', 1, 0, NULL, ?, NULL, NULL)
           ON CONFLICT(agent_id, submission_id) DO NOTHING`,
         ).run(input.id, input.childRequestId, input.parentRequestId ?? null, input.prompt, ts);
       }
@@ -395,51 +382,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return Number(result.changes) > 0;
   }
 
-  function setWorkspace(
-    id: string,
-    workspaceProjectCwd: string | null,
-    workspaceBranch: string | null,
-    extra?: {
-      workspaceHandle?: string | null;
-      workspaceMountPath?: string | null;
-      workspaceHomeDir?: string | null;
-    },
-  ): boolean {
-    const result = db
-      .prepare(
-        `UPDATE subagents
-         SET workspace_project_cwd = ?,
-             workspace_branch = ?,
-             workspace_handle = COALESCE(?, workspace_handle),
-             workspace_mount_path = COALESCE(?, workspace_mount_path),
-             workspace_home_dir = COALESCE(?, workspace_home_dir)
-         WHERE id = ?`,
-      )
-      .run(
-        workspaceProjectCwd,
-        workspaceBranch,
-        extra?.workspaceHandle ?? null,
-        extra?.workspaceMountPath ?? null,
-        extra?.workspaceHomeDir ?? null,
-        id,
-      );
-    return Number(result.changes) > 0;
-  }
-
-  function clearWorkspaceRuntime(id: string): boolean {
-    const result = db
-      .prepare(
-        `UPDATE subagents
-         SET workspace_branch = NULL,
-             workspace_handle = NULL,
-             workspace_mount_path = NULL,
-             workspace_home_dir = NULL
-         WHERE id = ?`,
-      )
-      .run(id);
-    return Number(result.changes) > 0;
-  }
-
   function markRunning(id: string, child?: ChildIdentity): boolean {
     const ts = now();
     return inTransaction(() => {
@@ -482,7 +424,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `UPDATE subagents
            SET status = 'shutdown', last_idle_status = 'errored', error = ?,
-               workspace_report_json = NULL, staged_branch = NULL,
                cleanup_pending = ?, ended_at = ?
            WHERE id = ? AND status = 'pending_init' AND initialized = 0`,
         )
@@ -525,7 +466,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
           `UPDATE subagents
            SET status = 'interrupted', last_idle_status = 'interrupted',
                interrupt_pending = 0,
-               workspace_report_json = NULL, ended_at = COALESCE(ended_at, ?)
+               ended_at = COALESCE(ended_at, ?)
            WHERE id = ? AND (status IN ('pending_init', 'running') OR interrupt_pending = 1)`,
         )
         .run(ts, id);
@@ -541,15 +482,18 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
-  function enqueueFollowup(input: {
-    treeId: string;
-    agentId: string;
-    submissionId: string;
-    parentRequestId: string | null;
-    effectiveMessage: string;
-    mailboxInput: Parameters<typeof mailbox.enqueueMailboxMessage>[0];
-    batchId: string;
-  }, status: 'queued' | 'submitting' = 'queued') {
+  function enqueueFollowup(
+    input: {
+      treeId: string;
+      agentId: string;
+      submissionId: string;
+      parentRequestId: string | null;
+      effectiveMessage: string;
+      mailboxInput: Parameters<typeof mailbox.enqueueMailboxMessage>[0];
+      batchId: string;
+    },
+    status: 'queued' | 'submitting' = 'queued',
+  ) {
     inTransaction(() => {
       mailbox.enqueueMailboxMessage(input.mailboxInput);
       aux.enqueueSubmission({ ...input, message: input.effectiveMessage, kind: 'follow_up', status });
@@ -579,7 +523,10 @@ export async function openTasksLedger(directory: string, now: () => number) {
     readonly batchId: string;
   }):
     | { readonly ok: true; readonly row: SubagentRecord; readonly submission: ReturnType<typeof aux.getSubmission> }
-    | { readonly ok: false; readonly reason: 'not_found' | 'already_active' | 'capacity_reached' | 'interrupt_pending' | 'cleanup_pending' } {
+    | {
+        readonly ok: false;
+        readonly reason: 'not_found' | 'already_active' | 'capacity_reached' | 'interrupt_pending' | 'cleanup_pending';
+      } {
     return inTransaction(() => {
       const current = get(input.agentId);
       if (!current || current.status === 'shutdown' || current.retired) {
@@ -621,7 +568,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     turnNumber: number;
     lastAgentMessage: string;
     resultSummary: string;
-    workspaceReport?: WorkspaceReport | null;
     mailboxMessageId: string;
     mailboxBody: string;
     provenanceJson: string;
@@ -629,8 +575,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     keepRunning?: boolean;
   }): boolean {
     const ts = now();
-    const reportJson = params.workspaceReport ? JSON.stringify(params.workspaceReport) : null;
-    const stagedBranch = params.workspaceReport?.stagedBranch ?? null;
     return inTransaction(() => {
       const current = get(params.agentId);
       if (!current || current.status === 'shutdown') return false;
@@ -640,9 +584,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
       const reportRequestId = reportRequestIdFor(params.agentId, params.turnNumber);
       db.prepare(
         `UPDATE subagent_submissions
-         SET status = 'completed', workspace_report_json = ?, ended_at = ?
+         SET status = 'completed', ended_at = ?
          WHERE agent_id = ? AND submission_id = ?`,
-      ).run(reportJson, ts, params.agentId, params.submissionId);
+      ).run(ts, params.agentId, params.submissionId);
       db.prepare(
         `INSERT INTO subagent_reports (report_request_id, agent_id, owner_conversation_id, turn_number, reported_at)
          VALUES (?, ?, ?, ?, NULL) ON CONFLICT(report_request_id) DO NOTHING`,
@@ -672,24 +616,20 @@ export async function openTasksLedger(directory: string, now: () => number) {
       if (params.keepRunning) {
         db.prepare(
           `UPDATE subagents
-           SET last_agent_message = ?, result_summary = ?, workspace_report_json = ?,
-               staged_branch = COALESCE(?, staged_branch), error = NULL
+           SET last_agent_message = ?, result_summary = ?, error = NULL
            WHERE id = ?`,
-        ).run(params.lastAgentMessage, params.resultSummary, reportJson, stagedBranch, params.agentId);
+        ).run(params.lastAgentMessage, params.resultSummary, params.agentId);
         const next = aux.listPendingQueuedSubmissions(params.agentId)[0];
         if (next) reserveTurn(params.agentId, next.submissionId);
       } else {
         db.prepare(
           `UPDATE subagents
            SET status = 'completed', last_idle_status = 'completed', last_agent_message = ?,
-               result_summary = ?, workspace_report_json = ?,
-               staged_branch = COALESCE(?, staged_branch), error = NULL, ended_at = ?, reported_at = NULL
+               result_summary = ?, error = NULL, ended_at = ?, reported_at = NULL
            WHERE id = ? AND status IN ('pending_init', 'running')`,
         ).run(
           params.lastAgentMessage,
           params.resultSummary,
-          reportJson,
-          stagedBranch,
           ts,
           params.agentId,
         );
@@ -730,7 +670,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
       db.prepare(
         `UPDATE subagents
          SET status = 'errored', last_idle_status = 'errored', error = ?,
-             workspace_report_json = NULL, ended_at = ?, reported_at = NULL
+             ended_at = ?, reported_at = NULL
          WHERE id = ? AND status IN ${statusFilter}`,
       ).run(params.error, ts, params.agentId);
       db.prepare(
@@ -780,10 +720,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
             : 'interrupted';
       const cleanup =
         options?.cleanupPending ??
-        (current.status === 'pending_init' ||
-          current.status === 'running' ||
-          Boolean(current.workspaceHandle) ||
-          Boolean(current.workspaceBranch));
+        (current.status === 'pending_init' || current.status === 'running');
       const result = db
         .prepare(
           `UPDATE subagents
@@ -885,8 +822,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     listInterruptPending,
     listCleanupPending,
     setChild,
-    setWorkspace,
-    clearWorkspaceRuntime,
     markRunning,
     failInit,
     setInterruptPending,
@@ -902,43 +837,26 @@ export async function openTasksLedger(directory: string, now: () => number) {
     clearCleanupPending,
     ...aux,
     ...mailbox,
-    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 3,
-    finishStorageMigration: () => db.exec('PRAGMA user_version = 3'),
+    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 4,
+    finishStorageMigration: () => db.exec('PRAGMA user_version = 4'),
     childIds: () =>
       db
         .prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL')
         .all()
         .map(row => Number(row.child_native_id)),
-    persistedLeases: () =>
-      (
-        db
-          .prepare(
-            'SELECT * FROM subagents WHERE workspace_handle IS NOT NULL OR ' +
-              'workspace_branch IS NOT NULL OR workspace_mount_path IS NOT NULL OR workspace_home_dir IS NOT NULL',
-          )
-          .all() as DbRow[]
-      ).map(toRecord),
     close,
   };
 }
 
 export type TasksLedger = Awaited<ReturnType<typeof openTasksLedger>>;
 
-/** Strip staged-branch metadata once the branch is no longer in `staged` status. */
-export function withoutConsumedStagedBranch(
-  ledger: Pick<TasksLedger, 'getStagedBranch'> | undefined,
-  row: SubagentRecord,
-): SubagentRecord {
-  const branch = row.stagedBranch ?? row.workspaceReport?.stagedBranch;
-  if (!branch) return row;
-  if (ledger?.getStagedBranch(branch)?.status === 'staged') return row;
-  return { ...row, stagedBranch: null, workspaceReport: null };
-}
-
-/** Convert a ledger row to model-visible `AgentStatus`, hiding consumed staged branches. */
+/** Convert a ledger row to model-visible `AgentStatus`, deriving `changedFiles` from shared edits. */
 export function toVisibleAgentStatus(
-  ledger: Pick<TasksLedger, 'getStagedBranch'> | undefined,
+  ledger: Pick<TasksLedger, 'listFileChangesByAgentTurn'> | undefined,
   row: SubagentRecord,
 ): AgentStatus {
-  return toAgentStatus(withoutConsumedStagedBranch(ledger, row));
+  if (row.status !== 'completed') return toAgentStatus(row);
+  const changes = ledger?.listFileChangesByAgentTurn(row.id, row.turnCount) ?? [];
+  const changedFiles = [...new Set(changes.map(c => c.filePath).filter(Boolean))];
+  return toAgentStatus(row, changedFiles);
 }

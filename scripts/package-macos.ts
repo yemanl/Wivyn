@@ -11,14 +11,12 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   auditBundleClosure,
-  copyLayerFSBinariesIntoBundle,
   copyNodeBinaryIntoBundle,
   detectSigningIdentity,
   installStagedApp,
   pruneDeployedCore,
   signBundleInsideOut,
   stampBundleInfoPlist,
-  verifyLayerFSBinaries,
   verifyNodeBinary,
   type PackageChannel,
 } from '../apps/core/src/runtime/packager.js';
@@ -65,8 +63,6 @@ const appBundleName = channel === 'stable' ? 'Wivyn.app' : 'Wivyn Nightly.app';
 
 const verifiedNode = await verifyNodeBinary(resolveSourceNodeCandidate());
 console.log(`Verified Node ${verifiedNode.version} arm64 (${verifiedNode.sha256.slice(0, 12)}…)`);
-const verifiedLayerFS = await verifyLayerFSBinaries();
-console.log(`Verified LayerFS binaries (${verifiedLayerFS.cli}, ${verifiedLayerFS.daemon})`);
 
 // 1. Build workspace & Xcode target.
 await execFileAsync('pnpm', ['build'], { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024 });
@@ -105,7 +101,6 @@ const stagedAppPath = join(scratchRoot, appBundleName);
 try {
   await cp(builtAppPath, stagedAppPath, { recursive: true, verbatimSymlinks: true });
   await copyNodeBinaryIntoBundle(verifiedNode.path, stagedAppPath);
-  await copyLayerFSBinariesIntoBundle(verifiedLayerFS, stagedAppPath);
 
   const coreDest = join(stagedAppPath, 'Contents', 'Resources', 'core');
   await execFileAsync('pnpm', [

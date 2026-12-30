@@ -168,6 +168,19 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
         continue;
       }
       if (request.origin === 'routine') {
+        if (
+          ctx.has('automations') &&
+          ctx.use('automations').isRetiredRoutineAdmission({
+            requestId: request.requestId,
+            runId: request.routine?.runId,
+          })
+        ) {
+          await conversation.commit(async tx => {
+            const doc = await tx.doc(Admissions, conversation.id);
+            doc.requests = doc.requests.filter(item => item.requestId !== request.requestId);
+          }, context);
+          continue;
+        }
         await conversation.submit(
           {
             type: 'input',

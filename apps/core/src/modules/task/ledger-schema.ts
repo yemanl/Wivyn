@@ -1,14 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import type { AgentStatus, AgentWorkspaceMode, ThinkingLevel } from '@wivyn/protocol';
-import {
-  type BaselineSnapshot,
-  deserializeBaselines,
-  deserializeEdits,
-  type SerializedBaselineSnapshot,
-  type SerializedWorkspaceFileEdit,
-  type WorkspaceFileEdit,
-} from './workspace.js';
+import type { AgentStatus, ThinkingLevel } from '@wivyn/protocol';
 
 const REPORT_REQUEST_NAMESPACE = Buffer.from('6b2f9e184c3d4f7a9a1e2c5b8d0f3a41', 'hex');
 
@@ -21,7 +12,6 @@ CREATE TABLE IF NOT EXISTS subagents (
   parent_agent_path TEXT NOT NULL DEFAULT '/root',
   task_name TEXT NOT NULL,
   parent_planning INTEGER NOT NULL DEFAULT 0 CHECK(parent_planning IN (0, 1)),
-  workspace_mode TEXT NOT NULL DEFAULT 'shared' CHECK(workspace_mode IN ('shared', 'dry_run')),
   delegated_task TEXT NOT NULL,
   delegated_request_id TEXT NOT NULL,
   parent_request_id TEXT,
@@ -33,18 +23,11 @@ CREATE TABLE IF NOT EXISTS subagents (
   prompt TEXT NOT NULL,
   model_id TEXT,
   reasoning_effort TEXT,
-  workspace_project_cwd TEXT,
-  workspace_branch TEXT,
-  workspace_handle TEXT,
-  workspace_mount_path TEXT,
-  workspace_home_dir TEXT,
   status TEXT NOT NULL CHECK(status IN ('pending_init', 'running', 'interrupted', 'completed', 'errored', 'shutdown')),
   last_idle_status TEXT CHECK(last_idle_status IN ('interrupted', 'completed', 'errored')),
   last_agent_message TEXT,
   result_summary TEXT,
   error TEXT,
-  workspace_report_json TEXT,
-  staged_branch TEXT,
   turn_count INTEGER NOT NULL DEFAULT 1,
   report_request_id TEXT NOT NULL UNIQUE,
   reported_at INTEGER,
@@ -123,7 +106,6 @@ CREATE TABLE IF NOT EXISTS subagent_submissions (
   status TEXT NOT NULL CHECK(status IN ('queued', 'submitting', 'active', 'completed', 'failed', 'aborted')),
   turn_number INTEGER,
   pi_submitted INTEGER NOT NULL DEFAULT 0 CHECK(pi_submitted IN (0, 1)),
-  workspace_report_json TEXT,
   error TEXT,
   created_at INTEGER NOT NULL,
   started_at INTEGER,
@@ -142,55 +124,6 @@ CREATE TABLE IF NOT EXISTS subagent_report_outbox (
   created_at INTEGER NOT NULL,
   reported_at INTEGER,
   note TEXT
-);
-
-CREATE TABLE IF NOT EXISTS subagent_staged_branches (
-  branch TEXT PRIMARY KEY,
-  agent_id TEXT NOT NULL,
-  owner_conversation_id TEXT NOT NULL,
-  parent_request_id TEXT,
-  turn_number INTEGER NOT NULL,
-  project_cwd TEXT NOT NULL,
-  description TEXT NOT NULL,
-  edits_json TEXT NOT NULL,
-  baselines_json TEXT NOT NULL,
-  status TEXT NOT NULL CHECK(status IN ('staged', 'applying', 'applied', 'discarded', 'expired')),
-  created_at INTEGER NOT NULL,
-  resolved_at INTEGER
-);
-
-CREATE TABLE IF NOT EXISTS subagent_finalizations (
-  agent_id TEXT PRIMARY KEY,
-  turn_number INTEGER NOT NULL,
-  owner_conversation_id TEXT NOT NULL,
-  request_id TEXT,
-  project_cwd TEXT NOT NULL,
-  after_entry INTEGER,
-  edits_json TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS subagent_applications (
-  branch TEXT PRIMARY KEY REFERENCES subagent_staged_branches(branch),
-  application_id TEXT NOT NULL UNIQUE,
-  request_id TEXT,
-  after_entry INTEGER,
-  outcome TEXT NOT NULL,
-  edits_json TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS subagent_merge_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  agent_id TEXT NOT NULL,
-  turn_number INTEGER NOT NULL,
-  owner_conversation_id TEXT NOT NULL,
-  parent_request_id TEXT,
-  applied_after_entry_id INTEGER,
-  applied_at INTEGER NOT NULL,
-  changed_files_json TEXT NOT NULL,
-  merged_files_json TEXT NOT NULL,
-  conflict_files_json TEXT NOT NULL,
-  staged_branch TEXT,
-  UNIQUE(agent_id, turn_number)
 );
 `;
 
@@ -238,15 +171,6 @@ CREATE INDEX IF NOT EXISTS subagent_submissions_by_agent_status
 
 CREATE INDEX IF NOT EXISTS subagent_outbox_pending
   ON subagent_report_outbox(reported_at) WHERE reported_at IS NULL;
-
-CREATE INDEX IF NOT EXISTS subagent_staged_by_owner
-  ON subagent_staged_branches(owner_conversation_id, status);
-
-CREATE INDEX IF NOT EXISTS subagent_staged_by_request
-  ON subagent_staged_branches(owner_conversation_id, parent_request_id, status);
-
-CREATE INDEX IF NOT EXISTS subagent_merge_events_by_request
-  ON subagent_merge_events(owner_conversation_id, parent_request_id, id ASC);
 `;
 
 export type TaskBriefingOptions = {
@@ -277,7 +201,6 @@ export type SubagentSubmissionStatus =
   | 'completed'
   | 'failed'
   | 'aborted';
-export type StagedBranchStatus = 'staged' | 'applying' | 'applied' | 'discarded' | 'expired';
 export type MailboxMessageKind = 'NEW_TASK' | 'MESSAGE' | 'FINAL_ANSWER';
 export type MailboxBatchDeliveryKind = 'parent_wake' | 'passive_write' | 'child_turn';
 export type MailboxBatchStatus = 'pending' | 'delivered' | 'retired';
@@ -313,15 +236,6 @@ export type MailboxBatchRecord = {
   readonly deliveredAt: number | null;
 };
 
-export type WorkspaceReport = {
-  changedFiles?: string[];
-  mergedFiles?: string[];
-  conflictFiles?: string[];
-  conflictDetails?: string[];
-  stagedBranch?: string;
-  stagedPreview?: string;
-};
-
 export type SubagentRecord = {
   id: string;
   treeId: string;
@@ -330,7 +244,6 @@ export type SubagentRecord = {
   parentAgentPath: string;
   taskName: string;
   parentPlanning: boolean;
-  workspaceMode: AgentWorkspaceMode;
   delegatedTask: string;
   delegatedRequestId: string;
   outreachOrigin: TaskOrigin;
@@ -342,18 +255,11 @@ export type SubagentRecord = {
   prompt: string;
   modelId: string | null;
   reasoningEffort: ThinkingLevel | null;
-  workspaceProjectCwd: string | null;
-  workspaceBranch: string | null;
-  workspaceHandle: string | null;
-  workspaceMountPath: string | null;
-  workspaceHomeDir: string | null;
   status: SubagentLedgerStatus;
   lastIdleStatus: IdleSubagentStatus | null;
   lastAgentMessage: string | null;
   resultSummary: string | null;
   error: string | null;
-  workspaceReport: WorkspaceReport | null;
-  stagedBranch: string | null;
   turnCount: number;
   reportRequestId: string;
   reportedAt: number | null;
@@ -410,7 +316,6 @@ export type SubagentSubmissionRecord = {
   status: SubagentSubmissionStatus;
   turnNumber: number | null;
   piSubmitted: boolean;
-  workspaceReport: WorkspaceReport | null;
   error: string | null;
   createdAt: number;
   startedAt: number | null;
@@ -430,49 +335,6 @@ export type SubagentReportOutboxRecord = {
   note: string | null;
 };
 
-export type StagedBranchRecord = {
-  branch: string;
-  agentId: string;
-  ownerConversationId: string;
-  parentRequestId: string | null;
-  turnNumber: number;
-  projectCwd: string;
-  description: string;
-  edits: WorkspaceFileEdit[];
-  baselines: Map<string, BaselineSnapshot>;
-  status: StagedBranchStatus;
-  createdAt: number;
-  resolvedAt: number | null;
-};
-
-export type StagedBranchSummary = {
-  readonly branch: string;
-  readonly agentId: string;
-  readonly ownerConversationId: string;
-  readonly parentRequestId: string | null;
-  readonly turnNumber: number;
-  readonly status: StagedBranchStatus;
-  readonly createdAt: number;
-};
-
-export type SubagentMergeEventRecord = {
-  applicationCallId?: string;
-  agentPath?: string;
-  unknownEffects?: boolean;
-  source?: 'shared_workspace' | 'agent_branch' | 'merge';
-  id: number;
-  agentId: string;
-  turnNumber: number;
-  ownerConversationId: string;
-  parentRequestId: string | null;
-  appliedAfterEntryId: number | null;
-  appliedAt: number;
-  changedFiles: string[];
-  mergedFiles: string[];
-  conflictFiles: string[];
-  stagedBranch: string | null;
-};
-
 export type InsertPendingAgentInput = {
   id: string;
   treeId?: string | undefined;
@@ -481,7 +343,6 @@ export type InsertPendingAgentInput = {
   parentAgentPath?: string | undefined;
   taskName: string;
   parentPlanning: boolean;
-  workspaceMode: AgentWorkspaceMode;
   delegatedTask: string;
   delegatedRequestId: string;
   outreachOrigin?: TaskOrigin;
@@ -493,11 +354,6 @@ export type InsertPendingAgentInput = {
   prompt: string;
   modelId?: string | null | undefined;
   reasoningEffort?: ThinkingLevel | null | undefined;
-  workspaceProjectCwd?: string | null | undefined;
-  workspaceBranch?: string | null | undefined;
-  workspaceHandle?: string | null | undefined;
-  workspaceMountPath?: string | null | undefined;
-  workspaceHomeDir?: string | null | undefined;
   reportRequestId?: string | undefined;
 };
 
@@ -508,20 +364,10 @@ export type ChildIdentity = {
 
 export type DbRow = Record<string, string | number | null>;
 
-const optStr = (value: string | number | null | undefined): string | null =>
+export const optStr = (value: string | number | null | undefined): string | null =>
   value === null || value === undefined ? null : String(value);
-const optNum = (value: string | number | null | undefined): number | null =>
+export const optNum = (value: string | number | null | undefined): number | null =>
   value === null || value === undefined ? null : Number(value);
-
-function parseWorkspaceReport(raw: string | null): WorkspaceReport | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as WorkspaceReport) : null;
-  } catch {
-    return null;
-  }
-}
 
 function parseStringArray(raw: string | null): string[] {
   if (!raw) return [];
@@ -550,7 +396,10 @@ export function reportRequestIdFor(agentId: string, turnNumber = 1): string {
 }
 
 /** Convert a durable ledger row into V2 tagged `AgentStatus`. */
-export function toAgentStatus(row: SubagentRecord): AgentStatus {
+export function toAgentStatus(
+  row: SubagentRecord,
+  changedFiles?: readonly string[] | undefined,
+): AgentStatus {
   switch (row.status) {
     case 'pending_init':
       return { status: 'pending_init' };
@@ -559,13 +408,11 @@ export function toAgentStatus(row: SubagentRecord): AgentStatus {
     case 'interrupted':
       return { status: 'interrupted' };
     case 'completed': {
-      const ws = row.workspaceReport;
-      const staged = row.stagedBranch ?? ws?.stagedBranch;
+      const files = changedFiles ? [...new Set(changedFiles.filter(Boolean))] : [];
       return {
         status: 'completed',
         last_agent_message: row.lastAgentMessage ?? row.resultSummary ?? null,
-        ...(ws?.changedFiles?.length ? { changedFiles: ws.changedFiles } : {}),
-        ...(staged ? { stagedBranch: staged } : {}),
+        ...(files.length ? { changedFiles: files } : {}),
       };
     }
     case 'errored':
@@ -587,7 +434,6 @@ export function toRecord(row: DbRow): SubagentRecord {
     parentAgentPath: String(row.parent_agent_path ?? '/root'),
     taskName: String(row.task_name),
     parentPlanning: Number(row.parent_planning ?? 0) !== 0,
-    workspaceMode: (optStr(row.workspace_mode) as AgentWorkspaceMode | null) ?? 'shared',
     delegatedTask: String(row.delegated_task ?? row.prompt),
     delegatedRequestId: String(row.delegated_request_id ?? row.child_request_id),
     outreachOrigin: row.outreach_origin as TaskOrigin,
@@ -599,18 +445,11 @@ export function toRecord(row: DbRow): SubagentRecord {
     prompt: String(row.prompt),
     modelId: optStr(row.model_id),
     reasoningEffort: optStr(row.reasoning_effort) as ThinkingLevel | null,
-    workspaceProjectCwd: optStr(row.workspace_project_cwd),
-    workspaceBranch: optStr(row.workspace_branch),
-    workspaceHandle: optStr(row.workspace_handle),
-    workspaceMountPath: optStr(row.workspace_mount_path),
-    workspaceHomeDir: optStr(row.workspace_home_dir),
     status: row.status as SubagentLedgerStatus,
     lastIdleStatus: optStr(row.last_idle_status) as IdleSubagentStatus | null,
     lastAgentMessage: optStr(row.last_agent_message),
     resultSummary: optStr(row.result_summary),
     error: optStr(row.error),
-    workspaceReport: parseWorkspaceReport(optStr(row.workspace_report_json)),
-    stagedBranch: optStr(row.staged_branch),
     turnCount: Number(row.turn_count ?? 1),
     reportRequestId: String(row.report_request_id),
     reportedAt: optNum(row.reported_at),
@@ -699,7 +538,6 @@ export function toSubmissionRecord(row: DbRow): SubagentSubmissionRecord {
     status: row.status as SubagentSubmissionStatus,
     turnNumber: optNum(row.turn_number),
     piSubmitted: Number(row.pi_submitted) !== 0,
-    workspaceReport: parseWorkspaceReport(optStr(row.workspace_report_json)),
     error: optStr(row.error),
     createdAt: Number(row.created_at),
     startedAt: optNum(row.started_at),
@@ -720,274 +558,4 @@ export function toOutboxRecord(row: DbRow): SubagentReportOutboxRecord {
     reportedAt: optNum(row.reported_at),
     note: optStr(row.note),
   };
-}
-
-export function toStagedBranchRecord(row: DbRow): StagedBranchRecord {
-  const rawEdits = JSON.parse(String(row.edits_json)) as SerializedWorkspaceFileEdit[];
-  const rawBaselines = JSON.parse(String(row.baselines_json)) as Record<string, SerializedBaselineSnapshot>;
-  return {
-    branch: String(row.branch),
-    agentId: String(row.agent_id),
-    ownerConversationId: String(row.owner_conversation_id),
-    parentRequestId: optStr(row.parent_request_id),
-    turnNumber: Number(row.turn_number),
-    projectCwd: String(row.project_cwd),
-    description: String(row.description),
-    edits: deserializeEdits(rawEdits),
-    baselines: deserializeBaselines(rawBaselines),
-    status: row.status as StagedBranchStatus,
-    createdAt: Number(row.created_at),
-    resolvedAt: optNum(row.resolved_at),
-  };
-}
-
-export function toMergeEventRecord(row: DbRow): SubagentMergeEventRecord {
-  return {
-    id: Number(row.id),
-    agentId: String(row.agent_id),
-    turnNumber: Number(row.turn_number),
-    ownerConversationId: String(row.owner_conversation_id),
-    parentRequestId: optStr(row.parent_request_id),
-    appliedAfterEntryId: optNum(row.applied_after_entry_id),
-    appliedAt: Number(row.applied_at),
-    changedFiles: parseStringArray(optStr(row.changed_files_json)),
-    mergedFiles: parseStringArray(optStr(row.merged_files_json)),
-    conflictFiles: parseStringArray(optStr(row.conflict_files_json)),
-    stagedBranch: optStr(row.staged_branch),
-    source: 'merge',
-  };
-}
-
-function tableColumns(db: DatabaseSync, tableName: string): Set<string> {
-  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
-  return new Set(rows.map(c => c.name));
-}
-
-function tableExists(db: DatabaseSync, tableName: string): boolean {
-  const row = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(tableName) as { name?: string } | undefined;
-  return Boolean(row?.name);
-}
-
-/**
- * Atomically migrates any pre-M12 V1 `subagents` or `subagent_report_outbox` tables
- * (UUID-only rows, `role` column, `mode IN ('apply', 'dry_run')`, missing `tree_id`/`agent_path`)
- * into the clean V2 schema, retiring legacy rows safely so startup never crashes.
- */
-export function migrateV1SchemaIfNeeded(db: DatabaseSync, now: () => number): void {
-  if (tableExists(db, 'subagents')) {
-    const cols = tableColumns(db, 'subagents');
-    const isV1 = !cols.has('agent_path') || !cols.has('tree_id') || cols.has('role');
-    if (isV1) {
-      const legacyRows = db.prepare('SELECT * FROM subagents').all() as DbRow[];
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        db.exec('ALTER TABLE subagents RENAME TO subagents_v1_legacy');
-        db.exec(SUBAGENTS_V2_SCHEMA);
-        const ts = now();
-        for (const old of legacyRows) {
-          const id = String(old.id);
-          const ownerConversationId = String(old.owner_conversation_id);
-          const safeTaskName = `legacy_${id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toLowerCase() || 'task'}`;
-          const agentPath = `/legacy/${id}`;
-          const mode = optStr(old.mode) === 'dry_run' ? 'dry_run' : 'shared';
-          const prompt = String(old.prompt ?? '');
-          const childRequestId = String(old.child_request_id ?? id);
-          const hasPersistedLease = Boolean(
-            optStr(old.workspace_handle) ||
-              optStr(old.workspace_branch) ||
-              optStr(old.workspace_mount_path) ||
-              optStr(old.workspace_home_dir),
-          );
-          const oldStatus = optStr(old.status);
-          const hasPendingSub = tableExists(db, 'subagent_submissions')
-            ? Boolean(
-                db
-                  .prepare(
-                    "SELECT 1 AS found FROM subagent_submissions WHERE agent_id = ? AND status IN ('queued', 'submitting', 'active') LIMIT 1",
-                  )
-                  .get(id),
-              )
-            : false;
-          const wasActive =
-            oldStatus === 'pending_init' ||
-            oldStatus === 'running' ||
-            Boolean(optStr(old.redirect_submission_id)) ||
-            hasPendingSub;
-          const cleanupPending =
-            Number(old.cleanup_pending ?? 0) !== 0 || hasPersistedLease || wasActive ? 1 : 0;
-          if (hasPendingSub) {
-            db.prepare(
-              "UPDATE subagent_submissions SET status = 'aborted', error = COALESCE(error, 'retired_v1_migration'), ended_at = COALESCE(ended_at, ?) WHERE agent_id = ? AND status IN ('queued', 'submitting', 'active')",
-            ).run(ts, id);
-          }
-          const rawWsReport = parseWorkspaceReport(optStr(old.workspace_report_json));
-          db.prepare(
-            `INSERT INTO subagents (
-              id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-              parent_planning, workspace_mode, delegated_task, delegated_request_id,
-              parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
-              description, prompt, model_id, reasoning_effort,
-              workspace_project_cwd, workspace_branch, workspace_handle, workspace_mount_path, workspace_home_dir,
-              status, last_idle_status, last_agent_message, result_summary, error, workspace_report_json, staged_branch,
-              turn_count, report_request_id, reported_at, cleanup_pending,
-              initialized, retired, created_at, started_at, ended_at
-            ) VALUES (?, ?, ?, ?, '/root', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'shutdown', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-            ON CONFLICT(id) DO NOTHING`,
-          ).run(
-            id,
-            ownerConversationId,
-            ownerConversationId,
-            agentPath,
-            safeTaskName,
-            mode,
-            prompt,
-            childRequestId,
-            optStr(old.parent_request_id),
-            optStr(old.outreach_origin) ?? 'unknown',
-            optStr(old.child_conversation_id),
-            optNum(old.child_native_id),
-            childRequestId,
-            String(old.description ?? safeTaskName),
-            prompt,
-            optStr(old.model_id),
-            optStr(old.thinking_level),
-            optStr(old.workspace_project_cwd),
-            optStr(old.workspace_branch),
-            optStr(old.workspace_handle),
-            optStr(old.workspace_mount_path),
-            optStr(old.workspace_home_dir),
-            optStr(old.last_idle_status) ?? 'interrupted',
-            optStr(old.last_agent_message),
-            optStr(old.result_summary),
-            optStr(old.error),
-            optStr(old.workspace_report_json),
-            rawWsReport?.stagedBranch ?? null,
-            Number(old.turn_count ?? 1),
-            String(old.report_request_id ?? reportRequestIdFor(id, 1)),
-            optNum(old.reported_at) ?? ts,
-            cleanupPending,
-            Number(old.initialized ?? 0) !== 0 ? 1 : 0,
-            Number(old.created_at ?? ts),
-            optNum(old.started_at),
-            optNum(old.ended_at) ?? ts,
-          );
-        }
-        db.exec('DROP TABLE subagents_v1_legacy');
-        db.exec('COMMIT');
-      } catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
-      }
-    } else if (!cols.has('interrupt_pending')) {
-      db.exec('ALTER TABLE subagents ADD COLUMN interrupt_pending INTEGER NOT NULL DEFAULT 0 CHECK(interrupt_pending IN (0, 1))');
-    }
-  }
-
-  if (tableExists(db, 'subagent_report_outbox')) {
-    const outboxCols = tableColumns(db, 'subagent_report_outbox');
-    if (outboxCols.has('role')) {
-      const legacyOutbox = db.prepare('SELECT * FROM subagent_report_outbox').all() as DbRow[];
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        db.exec('ALTER TABLE subagent_report_outbox RENAME TO subagent_report_outbox_v1_legacy');
-        db.exec(SUBAGENTS_V2_SCHEMA);
-        const ts = now();
-        for (const old of legacyOutbox) {
-          db.prepare(
-            `INSERT INTO subagent_report_outbox (
-              report_request_id, agent_id, owner_conversation_id, turn_number,
-              status, description, rendered_message, created_at, reported_at, note
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(report_request_id) DO NOTHING`,
-          ).run(
-            String(old.report_request_id),
-            String(old.agent_id),
-            String(old.owner_conversation_id),
-            Number(old.turn_number ?? 1),
-            String(old.status) === 'completed' ? 'completed' : 'errored',
-            String(old.description ?? ''),
-            String(old.rendered_message ?? ''),
-            Number(old.created_at ?? ts),
-            optNum(old.reported_at) ?? ts,
-            optStr(old.note) ?? 'retired_v1_migration',
-          );
-        }
-        db.exec('DROP TABLE subagent_report_outbox_v1_legacy');
-        db.exec('COMMIT');
-      } catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
-      }
-    }
-  }
-
-  if (tableExists(db, 'subagent_staged_branches')) {
-    const stagedCols = tableColumns(db, 'subagent_staged_branches');
-    if (!stagedCols.has('parent_request_id')) {
-      db.exec('ALTER TABLE subagent_staged_branches ADD COLUMN parent_request_id TEXT');
-    }
-  }
-
-  if (tableExists(db, 'background_tasks')) {
-    db.exec(SUBAGENTS_V2_SCHEMA);
-    const rows = db.prepare('SELECT * FROM background_tasks').all() as DbRow[];
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const ts = now();
-      for (const old of rows) {
-        const id = String(old.id);
-        const ownerConversationId = String(old.owner_conversation_id);
-        const safeTaskName = `legacy_${id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toLowerCase() || 'task'}`;
-        const prompt = String(old.prompt ?? '');
-        const childRequestId = String(old.child_request_id ?? id);
-        db.prepare(
-          `INSERT INTO subagents (
-            id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-            parent_planning, workspace_mode, delegated_task, delegated_request_id,
-            parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
-            description, prompt, model_id, reasoning_effort,
-            status, last_idle_status, last_agent_message, result_summary, error,
-            turn_count, report_request_id, reported_at, cleanup_pending, initialized, retired,
-            created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, '/root', ?, 0, 'shared', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'shutdown', 'interrupted', ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?, ?)
-          ON CONFLICT(id) DO NOTHING`,
-        ).run(
-          id,
-          ownerConversationId,
-          ownerConversationId,
-          `/legacy/${id}`,
-          safeTaskName,
-          prompt,
-          childRequestId,
-          optStr(old.parent_request_id),
-          optStr(old.outreach_origin) ?? 'unknown',
-          optStr(old.child_conversation_id),
-          optNum(old.child_native_id),
-          childRequestId,
-          String(old.description ?? safeTaskName),
-          prompt,
-          optStr(old.result_summary),
-          optStr(old.result_summary),
-          optStr(old.error),
-          String(old.report_request_id ?? reportRequestIdFor(id, 1)),
-          optNum(old.reported_at) ?? ts,
-          Number(old.cleanup_pending ?? 0) !== 0 ||
-            optStr(old.status) === 'pending_init' ||
-            optStr(old.status) === 'running'
-            ? 1
-            : 0,
-          Number(old.created_at ?? ts),
-          optNum(old.started_at),
-          optNum(old.ended_at) ?? ts,
-        );
-      }
-      db.exec('DROP TABLE background_tasks');
-      db.exec('COMMIT');
-    } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
-    }
-  }
 }

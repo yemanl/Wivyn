@@ -347,7 +347,6 @@ export default defineModule(ctx => {
       tasks = open.tasks.map(row => ({
         id: row.agentPath,
         status: row.status,
-        kind: row.workspaceMode,
         description: row.description,
       }));
     }

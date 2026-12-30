@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Conversation } from '@earendil-works/pi-durable';
 import type { ModuleContext } from '../../runtime/module.js';
-import { abortPiSubmissionsForRecords, confirmWithdrawals } from './background-leases.js';
+import { abortPiSubmissionsForRecords, confirmWithdrawals } from './background-control.js';
 import { openTasksLedger } from './ledger.js';
 import { createMailboxController, createMailboxWaiters } from './mailbox.js';
 import { resolveCandidate } from '../proactivity/policy.js';
@@ -29,7 +29,6 @@ async function fixture(t: TestContext) {
     agentPath: '/root/worker',
     taskName: 'worker',
     parentPlanning: false,
-    workspaceMode: 'shared',
     parentRequestId: origin,
     childRequestId: requestId,
     delegatedRequestId: requestId,
@@ -169,7 +168,7 @@ test('waiting child consumes a generation-time queued task once and retains both
     filePath: 'edited',
     parentEntryId: 42,
   });
-  assert.equal(ledger.listMergeEventsByRequest(treeId, followup).length, 1);
+  assert.equal(ledger.listSharedFileChangesByRequest(treeId, followup).length, 1);
   ledger.completeTurnAndEnqueueMailbox({
     agentId: id,
     submissionId: requestId,

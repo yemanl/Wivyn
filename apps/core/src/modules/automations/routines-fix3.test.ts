@@ -832,8 +832,8 @@ test('F7: deferred serialization preserves empty string subject, metadata, and p
   // Seed an unwatched running run so the next identical event is durably deferred across restart.
   const db = new DatabaseSync(join(root, 'data', 'modules', 'automations', 'automations.sqlite'));
   db.prepare(
-    `INSERT INTO automation_runs (id, automation_id, status, conversation_id, started_at, request_id, mode)
-     VALUES ('run-blocker', ?, 'running', 'conv-b', ?, 'req-b', 'agent')`,
+    `INSERT INTO automation_runs (id, automation_id, status, conversation_id, started_at, request_id)
+     VALUES ('run-blocker', ?, 'running', 'conv-b', ?, 'req-b')`,
   ).run(auto.id, now);
   db.close();
 
@@ -1284,8 +1284,8 @@ test('F11: deferred storage shares fan-out payloads, enforces per-routine & glob
     const db = new DatabaseSync(join(root, 'data', 'modules', 'automations', 'automations.sqlite'));
     for (const [idx, r] of [r1, r2, r3].entries()) {
       db.prepare(
-        `INSERT INTO automation_runs (id, automation_id, status, started_at, mode)
-         VALUES (?, ?, 'running', ?, 'agent')`,
+        `INSERT INTO automation_runs (id, automation_id, status, started_at)
+         VALUES (?, ?, 'running', ?)`,
       ).run(`run-cap-${idx}`, r.id, now + 100);
     }
     db.close();
@@ -1457,8 +1457,8 @@ test('F13: automations.runs pagination reports total and truncated consistently 
     // Seed 100 small runs (70 succeeded, 30 failed) directly.
     const db = new DatabaseSync(join(root, 'data', 'modules', 'automations', 'automations.sqlite'));
     const insert = db.prepare(
-      `INSERT INTO automation_runs (id, automation_id, status, started_at, finished_at, summary, mode)
-       VALUES (?, ?, ?, ?, ?, 'small', 'agent')`,
+      `INSERT INTO automation_runs (id, automation_id, status, started_at, finished_at, summary)
+       VALUES (?, ?, ?, ?, ?, 'small')`,
     );
     for (let i = 0; i < 100; i += 1) {
       const status = i < 70 ? 'succeeded' : 'failed';

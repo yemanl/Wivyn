@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ConversationDocToken, ToolExecutionApi } from '@earendil-works/pi-durable';
 import {
-  AGENT_BRANCH_TOOL,
-  AgentBranchDetailsSchema,
   FOLLOWUP_TASK_TOOL,
   FollowupTaskResultSchema,
   INTERRUPT_AGENT_TOOL,
@@ -12,13 +10,13 @@ import {
   SEND_MESSAGE_TOOL,
   SendMessageResultSchema,
   SPAWN_AGENT_TOOL,
+  SpawnAgentArgumentsSchema,
   SpawnAgentDetailsSchema,
   SpawnAgentResultSchema,
   SUBAGENT_LIMITS,
   WAIT_AGENT_TOOL,
   WaitAgentDetailsSchema,
   WaitAgentResultSchema,
-  type AgentWorkspaceMode,
   type ForkTurns,
 } from '@wivyn/protocol';
 import { defineTool, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
@@ -26,9 +24,7 @@ import type { createSubagentManager, SubagentState } from './background.js';
 import type { TaskOrigin, TasksLedger } from './ledger.js';
 import { ROOT_AGENT_PATH, validateTaskName } from './paths.js';
 import {
-  agentBranchParameters,
   followupTaskParameters,
-  formatBranchRejection,
   interruptParameters,
   listAgentsParameters,
   resolveSubagentModelAndThinking,
@@ -36,11 +32,17 @@ import {
   spawnParameters,
   waitParameters,
 } from './schemas.js';
-import { recoverApplications } from './storage-recovery.js';
-import type { TurnWorkspaceManager, WorkspaceFileEdit } from './workspace.js';
 
 export const ROOT_ONLY_V2_ERROR =
   'Subagent nesting is not enabled yet; only `/root` may call this tool.';
+
+const ALLOWED_SPAWN_KEYS = new Set([
+  'task_name',
+  'message',
+  'fork_turns',
+  'model',
+  'reasoning_effort',
+]);
 
 type SubagentManager = ReturnType<typeof createSubagentManager>;
 
@@ -49,18 +51,10 @@ export type V2ToolsDeps = {
   readonly getLedger: () => TasksLedger | undefined;
   readonly subagentDoc: ConversationDocToken<SubagentState>;
   readonly manager: SubagentManager;
-  readonly workspaces: TurnWorkspaceManager;
-  readonly applyHostEdits: (
-    parent: string,
-    rootRequestId: string | null,
-    projectCwd: string,
-    edits: readonly WorkspaceFileEdit[],
-    options?: { alreadyLocked?: boolean },
-  ) => Promise<void>;
 };
 
 export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
-  const { ctx, getLedger, subagentDoc, manager, workspaces, applyHostEdits } = deps;
+  const { ctx, getLedger, subagentDoc, manager } = deps;
   const conversations = () => ctx.use('conversations');
 
   async function resolveCaller(
@@ -133,6 +127,24 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           return { isError: true, output: [{ type: 'text', text: ROOT_ONLY_V2_ERROR }] };
         }
 
+        // Reject obsolete or unknown arguments (such as `mode` / `workspace_mode`) at the tool boundary
+        // so an old isolation request can never silently become a shared edit.
+        const rawRecord = rawArgs as Record<string, unknown>;
+        const unexpectedKeys = Object.keys(rawRecord).filter(
+          key => !ALLOWED_SPAWN_KEYS.has(key) && rawRecord[key] !== undefined,
+        );
+        if (unexpectedKeys.length > 0) {
+          return {
+            isError: true,
+            output: [
+              {
+                type: 'text',
+                text: `Unsupported \`spawn_agent\` argument(s): ${unexpectedKeys.join(', ')}. Subagents run in the shared workspace only.`,
+              },
+            ],
+          };
+        }
+
         const checkedName = validateTaskName(rawArgs.task_name ?? '');
         if (!checkedName.ok) {
           return { isError: true, output: [{ type: 'text', text: checkedName.error }] };
@@ -152,20 +164,15 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
           };
         }
 
-        const mode: AgentWorkspaceMode = rawArgs.mode ?? 'shared';
-        const forkTurns: ForkTurns = rawArgs.fork_turns ?? 'all';
-
-        if (caller.callerPlanning && mode === 'dry_run') {
+        const parsedStrict = SpawnAgentArgumentsSchema.safeParse(rawArgs);
+        if (!parsedStrict.success) {
           return {
             isError: true,
-            output: [
-              {
-                type: 'text',
-                text: 'Not while planning: cannot spawn a `dry_run` subagent until the owner starts your plan.',
-              },
-            ],
+            output: [{ type: 'text', text: `Invalid \`spawn_agent\` arguments: ${parsedStrict.error.issues[0]?.message ?? 'schema_validation_failed'}` }],
           };
         }
+
+        const forkTurns: ForkTurns = parsedStrict.data.fork_turns ?? 'all';
 
         const activeTurn = await conversations().activeTurnOf(api.conversationId);
         const rootRequestId = activeTurn?.rootRequestId ?? null;
@@ -174,22 +181,10 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
         );
         const projectCwd = parentInfo?.project?.cwd ?? null;
 
-        if (mode === 'dry_run' && !projectCwd) {
-          return {
-            isError: true,
-            output: [
-              {
-                type: 'text',
-                text: '`mode: "dry_run"` requires an attached project directory.',
-              },
-            ],
-          };
-        }
-
         const parentAgent = await api.agent(callCtx);
         const resolved = resolveSubagentModelAndThinking(ctx, {
-          requestedModel: rawArgs.model,
-          requestedEffort: rawArgs.reasoning_effort,
+          requestedModel: parsedStrict.data.model,
+          requestedEffort: parsedStrict.data.reasoning_effort,
           parentModel: parentAgent.model,
           parentThinking: parentAgent.thinkingLevel,
         });
@@ -267,7 +262,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             taskName,
             message,
             forkTurns,
-            mode,
             resolvedModel: resolved.model,
             resolvedThinking: resolved.thinking,
             parentApi: resolved.parentApi,
@@ -283,7 +277,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             task_name: spawned.taskName,
             agent_path: spawned.agentPath,
             conversationId: spawned.conversationId,
-            mode,
             fork_turns: forkTurns,
             ...(resolved.model?.modelId ? { model: resolved.model.modelId } : {}),
           }) as DetailsValue;
@@ -299,7 +292,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
       },
     }),
     effect: 'unknown',
-    allowInPlan: args => args.mode !== 'dry_run',
+    allowInPlan: () => true,
   };
 
   const sendMessageTool: ModuleTool = {
@@ -484,171 +477,6 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
     allowInPlan: () => true,
   };
 
-  const agentBranchTool: ModuleTool = {
-    ...defineTool({
-      name: AGENT_BRANCH_TOOL,
-      description:
-        'Apply or discard a staged `dry_run` LayerFS branch produced by a project-bound subagent.',
-      parameters: agentBranchParameters,
-      callers: ['model'],
-      replay: 'safe',
-      executionMode: 'parallel',
-      async execute(rawArgs, api, callCtx) {
-        type DetailsValue = Parameters<typeof api.details>[0];
-        const caller = await resolveCaller(api, callCtx);
-        if (caller.isSubagent) {
-          return { isError: true, output: [{ type: 'text', text: ROOT_ONLY_V2_ERROR }] };
-        }
-
-        const activeTurn = await conversations().activeTurnOf(api.conversationId);
-        const rootRequestId = activeTurn?.rootRequestId ?? null;
-        const branch = rawArgs.branch.trim();
-
-        if (rawArgs.action === 'apply' && caller.callerPlanning) {
-          return {
-            isError: true,
-            output: [
-              {
-                type: 'text',
-                text: 'Not while planning: cannot apply staged LayerFS branches until the owner starts your plan.',
-              },
-            ],
-          };
-        }
-
-        const ledger = getLedger();
-        if (!ledger) {
-          return { isError: true, output: [{ type: 'text', text: 'Subagent ledger is not open.' }] };
-        }
-
-        try {
-          if (rawArgs.action === 'discard') {
-            const dropped = ledger.discardStagedBranch(branch, caller.ownerConversationId);
-            if (!dropped.ok) {
-              return {
-                isError: true,
-                output: [{ type: 'text', text: formatBranchRejection(branch, dropped.reason) }],
-              };
-            }
-            const details = AgentBranchDetailsSchema.parse({ action: 'discard', branch }) as DetailsValue;
-            await api.details(details, callCtx);
-            return {
-              output: [
-                {
-                  type: 'text',
-                  text: `Discarded staged LayerFS branch \`${branch}\` (${dropped.record.description}, ${dropped.record.edits.length} staged file(s)). Host project was not modified.`,
-                },
-              ],
-              details,
-            };
-          }
-
-          const publishApplication = async (
-            description: string,
-            applied: { changedFiles: string[]; mergedFiles: string[] },
-          ) => {
-            const details = AgentBranchDetailsSchema.parse({
-              action: 'apply',
-              branch,
-              ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
-              ...(applied.mergedFiles.length ? { mergedFiles: applied.mergedFiles } : {}),
-            }) as DetailsValue;
-            await api.details(details, callCtx);
-            const mergedNote = applied.mergedFiles.length
-              ? ` (auto-merged: ${applied.mergedFiles.join(', ')})`
-              : '';
-            const summary = applied.changedFiles.length
-              ? `Applied staged LayerFS branch \`${branch}\` (${description}) to host: ${applied.changedFiles.join(', ')}${mergedNote}.`
-              : `Applied staged LayerFS branch \`${branch}\` (${description}): no file changes.`;
-            return { output: [{ type: 'text' as const, text: summary }], details };
-          };
-
-          const applicationId = JSON.stringify([caller.ownerConversationId, api.taskId, api.callId]);
-          const prior = ledger.application(branch, caller.ownerConversationId);
-          if (prior?.applied && prior.applicationId === applicationId) {
-            return await publishApplication(ledger.getStagedBranch(branch)!.description, prior.outcome);
-          }
-
-          const owner = await conversations().resolve(caller.ownerConversationId);
-          const afterEntry =
-            (await owner.entries({ order: 'descending' }, 1, undefined, callCtx)).items[0]?.id ?? null;
-          const claimed = ledger.claimStagedBranchForApply(branch, caller.ownerConversationId);
-          if (!claimed.ok) {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: formatBranchRejection(branch, claimed.reason) }],
-            };
-          }
-
-          let applied: Awaited<ReturnType<typeof workspaces.applyStagedEdits>>;
-          try {
-            applied = await workspaces.applyStagedEdits({
-              projectCwd: claimed.record.projectCwd,
-              branchLabel: claimed.record.description,
-              edits: claimed.record.edits,
-              beforeApply: (outcome, edits) =>
-                ledger.prepareApplication(
-                  branch,
-                  caller.ownerConversationId,
-                  applicationId,
-                  rootRequestId,
-                  afterEntry,
-                  outcome,
-                  edits,
-                ),
-              baselines: claimed.record.baselines,
-              applyCleanEdits: (edits, applyOpts) =>
-                applyHostEdits(
-                  caller.ownerConversationId,
-                  rootRequestId,
-                  claimed.record.projectCwd,
-                  edits,
-                  applyOpts,
-                ),
-            });
-          } catch (applyErr) {
-            if (ledger.application(branch, caller.ownerConversationId)) {
-              await recoverApplications(ledger, branch);
-            } else {
-              ledger.releaseStagedBranchClaim(branch);
-            }
-            throw applyErr;
-          }
-
-          if (applied.conflictFiles.length > 0) {
-            ledger.releaseStagedBranchClaim(branch);
-            const details = AgentBranchDetailsSchema.parse({
-              action: 'apply',
-              branch,
-              conflictFiles: applied.conflictFiles,
-            }) as DetailsValue;
-            await api.details(details, callCtx);
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text:
-                    `Could not apply staged LayerFS branch \`${branch}\` (${claimed.record.description}) because host files diverged with conflicts (${applied.conflictFiles.join(', ')}). Host project was not modified.\n\n` +
-                    applied.conflictDetails.join('\n'),
-                },
-              ],
-              details,
-            };
-          }
-
-          ledger.completeStagedBranchApply(branch, caller.ownerConversationId, applicationId);
-          return await publishApplication(claimed.record.description, applied);
-        } catch (error) {
-          const text = error instanceof Error ? error.message : String(error);
-          return { isError: true, output: [{ type: 'text', text }] };
-        }
-      },
-    }),
-    effect: 'unknown',
-    allowInPlan: args => args.action === 'discard',
-  };
-
   return [
     spawnTool,
     sendMessageTool,
@@ -656,6 +484,5 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
     waitTool,
     interruptTool,
     listTool,
-    agentBranchTool,
   ];
 }

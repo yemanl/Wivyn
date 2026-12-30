@@ -92,7 +92,6 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     for (const call of f.calls) {
       assert.equal(call.messages.filter(item => item.role === 'user').length, 1);
       assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), [
-        'agent_branch',
         'ask_owner',
         'bash',
         'briefing_generate',

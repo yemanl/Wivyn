@@ -2,9 +2,8 @@ import { z } from 'zod';
 import { ThinkingLevelSchema } from './models.js';
 
 /**
- * Multi-agent subagent tools (ADR-0041): Codex Multi-Agent V2 tool surface (`spawn_agent`,
- * `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`) plus Wivyn's
- * LayerFS staged branch tool (`agent_branch`) for opt-in `dry_run` workspaces.
+ * Multi-agent subagent tools (ADR-0041): Codex Multi-Agent V2 shared-workspace tool surface
+ * (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`).
  */
 export const SPAWN_AGENT_TOOL = 'spawn_agent';
 export const SEND_MESSAGE_TOOL = 'send_message';
@@ -12,7 +11,6 @@ export const FOLLOWUP_TASK_TOOL = 'followup_task';
 export const WAIT_AGENT_TOOL = 'wait_agent';
 export const INTERRUPT_AGENT_TOOL = 'interrupt_agent';
 export const LIST_AGENTS_TOOL = 'list_agents';
-export const AGENT_BRANCH_TOOL = 'agent_branch';
 
 export const SUBAGENT_TOOLS = [
   SPAWN_AGENT_TOOL,
@@ -21,7 +19,6 @@ export const SUBAGENT_TOOLS = [
   WAIT_AGENT_TOOL,
   INTERRUPT_AGENT_TOOL,
   LIST_AGENTS_TOOL,
-  AGENT_BRANCH_TOOL,
 ] as const;
 export type SubagentToolName = (typeof SUBAGENT_TOOLS)[number];
 
@@ -37,14 +34,8 @@ export const SUBAGENT_LIMITS = {
   agentPathMaxLength: 256,
 } as const;
 
-export const AgentWorkspaceModeSchema = z.enum(['shared', 'dry_run']);
-export type AgentWorkspaceMode = z.infer<typeof AgentWorkspaceModeSchema>;
-
 export const ForkTurnsSchema = z.enum(['all', 'none']);
 export type ForkTurns = z.infer<typeof ForkTurnsSchema>;
-
-export const AgentBranchActionSchema = z.enum(['apply', 'discard']);
-export type AgentBranchAction = z.infer<typeof AgentBranchActionSchema>;
 
 export const AgentStatusKindSchema = z.enum([
   'pending_init',
@@ -65,7 +56,6 @@ export const AgentStatusSchema = z.discriminatedUnion('status', [
     status: z.literal('completed'),
     last_agent_message: z.string().nullable().optional(),
     changedFiles: z.array(z.string()).optional(),
-    stagedBranch: z.string().optional(),
   }),
   z.strictObject({ status: z.literal('errored'), message: z.string() }),
   z.strictObject({ status: z.literal('shutdown') }),
@@ -91,7 +81,6 @@ export const SpawnAgentArgumentsSchema = z.strictObject({
   fork_turns: ForkTurnsSchema.optional(),
   model: z.string().trim().min(1).max(200).optional(),
   reasoning_effort: ThinkingLevelSchema.optional(),
-  mode: AgentWorkspaceModeSchema.optional(),
 });
 export type SpawnAgentArguments = z.infer<typeof SpawnAgentArgumentsSchema>;
 
@@ -106,7 +95,6 @@ export const SpawnAgentDetailsSchema = z.strictObject({
   task_name: z.string().min(1).max(SUBAGENT_LIMITS.taskNameMaxLength),
   agent_path: z.string().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
   conversationId: z.uuid(),
-  mode: AgentWorkspaceModeSchema.optional(),
   fork_turns: ForkTurnsSchema.optional(),
   model: z.string().min(1).max(200).optional(),
 });
@@ -171,8 +159,6 @@ export const ListAgentsEntrySchema = z.strictObject({
   agent_name: z.string().min(1).max(SUBAGENT_LIMITS.taskNameMaxLength),
   agent_path: z.string().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
   agent_status: AgentStatusSchema,
-  workspace_mode: AgentWorkspaceModeSchema.optional(),
-  staged_branch: z.string().min(1).max(64).optional(),
 });
 export type ListAgentsEntry = z.infer<typeof ListAgentsEntrySchema>;
 
@@ -180,18 +166,3 @@ export const ListAgentsResultSchema = z.strictObject({
   agents: z.array(ListAgentsEntrySchema),
 });
 export type ListAgentsResult = z.infer<typeof ListAgentsResultSchema>;
-
-export const AgentBranchArgumentsSchema = z.strictObject({
-  action: AgentBranchActionSchema,
-  branch: z.string().trim().min(1).max(64),
-});
-export type AgentBranchArguments = z.infer<typeof AgentBranchArgumentsSchema>;
-
-export const AgentBranchDetailsSchema = z.strictObject({
-  action: AgentBranchActionSchema,
-  branch: z.string().min(1).max(64),
-  changedFiles: z.array(z.string()).optional(),
-  mergedFiles: z.array(z.string()).optional(),
-  conflictFiles: z.array(z.string()).optional(),
-});
-export type AgentBranchDetails = z.infer<typeof AgentBranchDetailsSchema>;

@@ -125,8 +125,14 @@ export function assertValidEventId(eventId: string): string {
   return eventId;
 }
 
-export type RunningRunRecord = AutomationRun & {
-  readonly executionMode: AutomationMode | null;
+export type RunningRunRecord = AutomationRun;
+
+export type RetiredRoutineCleanupRecord = {
+  readonly runId: string;
+  readonly automationId: string;
+  readonly conversationId: string | null;
+  readonly requestId: string | null;
+  readonly createdAt: number;
 };
 
 export type FinalizeRunResult = {
@@ -271,7 +277,6 @@ export function toRun(row: DbRow): AutomationRun {
     summary: optStr(row.summary),
     stdout: optStr(row.stdout),
     conversationId: convId === null ? null : (convId as AutomationRun['conversationId']),
-    stagedBranch: optStr(row.staged_branch),
     startedAt: new Date(Number(row.started_at)).toISOString(),
     finishedAt: isoOrNull(optNum(row.finished_at)),
     error: optStr(row.error),
@@ -301,12 +306,16 @@ export function toEventDecision(row: DbRow): AutomationEventDecision {
 }
 
 export function toRunningRun(row: DbRow): RunningRunRecord {
-  const modeRaw = optStr(row.mode);
-  const executionMode: AutomationMode | null =
-    modeRaw === 'script_only' || modeRaw === 'agent' || modeRaw === 'code_dry_run' ? modeRaw : null;
+  return toRun(row);
+}
+
+export function toRetiredCleanup(row: DbRow): RetiredRoutineCleanupRecord {
   return {
-    ...toRun(row),
-    executionMode,
+    runId: String(row.run_id),
+    automationId: String(row.automation_id),
+    conversationId: optStr(row.conversation_id),
+    requestId: optStr(row.request_id),
+    createdAt: Number(row.created_at),
   };
 }
 
@@ -375,7 +384,7 @@ export function isUniqueConstraintError(error: unknown): boolean {
   return false;
 }
 
-export function migrateAutomationsSchema(db: DatabaseSync): void {
+export function migrateAutomationsSchema(db: DatabaseSync, now: () => number = Date.now): void {
   const autoCols = new Set(
     (db.prepare('PRAGMA table_info(automations)').all() as Array<{ name: string }>).map(c => c.name),
   );
@@ -417,14 +426,234 @@ export function migrateAutomationsSchema(db: DatabaseSync): void {
     ['event_id', 'ALTER TABLE automation_runs ADD COLUMN event_id TEXT'],
     ['request_id', 'ALTER TABLE automation_runs ADD COLUMN request_id TEXT'],
     ['silent_reason', 'ALTER TABLE automation_runs ADD COLUMN silent_reason TEXT'],
-    ['mode', 'ALTER TABLE automation_runs ADD COLUMN mode TEXT'],
   ];
   for (const [col, ddl] of runMigrations) {
     if (!runCols.has(col)) db.exec(ddl);
   }
 
   migrateDeferredEventsSchema(db);
-  db.exec(AUTOMATIONS_M4_INDEXES);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS automation_retired_cleanup (
+      run_id TEXT PRIMARY KEY,
+      automation_id TEXT NOT NULL,
+      conversation_id TEXT,
+      request_id TEXT,
+      created_at INTEGER NOT NULL
+    );
+  `);
+
+  const autoTableSql = (
+    db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'automations'")
+      .get() as { sql?: string } | undefined
+  )?.sql ?? '';
+  const hasRunModeCol = runCols.has('mode');
+  const hasStagedBranchCol = runCols.has('staged_branch');
+  const hasRetiredAutoMode = autoTableSql.includes('code_dry_run');
+  const hasDryRunAutoRows = Boolean(
+    db.prepare("SELECT 1 AS found FROM automations WHERE mode = 'code_dry_run' LIMIT 1").get(),
+  );
+  const hasDryRunRunRows =
+    hasRunModeCol &&
+    Boolean(db.prepare("SELECT 1 AS found FROM automation_runs WHERE mode = 'code_dry_run' LIMIT 1").get());
+
+  if (hasRetiredAutoMode || hasDryRunAutoRows || hasDryRunRunRows || hasStagedBranchCol || hasRunModeCol) {
+    const ts = now();
+    const hasOutreachCompletions = Boolean(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'outreach_completions'")
+        .get(),
+    );
+    const retiredRunCond = hasRunModeCol
+      ? "(r.mode = 'code_dry_run' OR a.mode = 'code_dry_run')"
+      : "a.mode = 'code_dry_run'";
+
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        // 1. Persist affected run, conversation, and request IDs BEFORE deletion.
+        db.prepare(
+          `INSERT OR IGNORE INTO automation_retired_cleanup (
+            run_id, automation_id, conversation_id, request_id, created_at
+          )
+          SELECT r.id, r.automation_id, COALESCE(r.conversation_id, a.conversation_id), r.request_id, ?
+          FROM automation_runs r
+          LEFT JOIN automations a ON a.id = r.automation_id
+          WHERE ${retiredRunCond}
+            AND (r.request_id IS NOT NULL OR r.status = 'running')`,
+        ).run(ts);
+
+        // 2. Drop dependent execution state for retired runs and retired routine definitions.
+        if (hasOutreachCompletions) {
+          db.exec(
+            `DELETE FROM outreach_completions
+             WHERE run_id IN (
+               SELECT r.id FROM automation_runs r
+               LEFT JOIN automations a ON a.id = r.automation_id
+               WHERE ${retiredRunCond}
+             )`,
+          );
+        }
+        db.exec(
+          `UPDATE automation_event_decisions
+           SET run_id = NULL
+           WHERE run_id IN (
+             SELECT r.id FROM automation_runs r
+             LEFT JOIN automations a ON a.id = r.automation_id
+             WHERE ${retiredRunCond}
+           )`,
+        );
+        db.exec(
+          `DELETE FROM automation_event_decisions
+           WHERE automation_id IN (SELECT id FROM automations WHERE mode = 'code_dry_run')`,
+        );
+        db.exec(
+          `DELETE FROM automation_deferred_events
+           WHERE automation_id IN (SELECT id FROM automations WHERE mode = 'code_dry_run')`,
+        );
+        db.exec(
+          `DELETE FROM automation_runs
+           WHERE id IN (
+             SELECT r.id FROM automation_runs r
+             LEFT JOIN automations a ON a.id = r.automation_id
+             WHERE ${retiredRunCond}
+           )`,
+        );
+        db.exec("DELETE FROM automations WHERE mode = 'code_dry_run'");
+        db.exec(
+          `DELETE FROM automation_deferred_payloads
+           WHERE NOT EXISTS (
+             SELECT 1 FROM automation_deferred_events WHERE payload_id = automation_deferred_payloads.id
+           )`,
+        );
+
+        // 3. Rebuild `automations` with restricted mode CHECK (`script_only`, `agent`).
+        if (hasRetiredAutoMode) {
+          db.exec(`
+            CREATE TABLE automations_migration_new (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              description TEXT NOT NULL DEFAULT '',
+              mode TEXT NOT NULL CHECK(mode IN ('script_only', 'agent')),
+              schedule_kind TEXT NOT NULL CHECK(schedule_kind IN ('cron', 'interval', 'once')),
+              cron_expr TEXT,
+              interval_minutes INTEGER,
+              run_at INTEGER,
+              script_path TEXT,
+              prompt TEXT,
+              cwd TEXT,
+              conversation_id TEXT,
+              enabled INTEGER NOT NULL DEFAULT 1,
+              respect_quiet_hours INTEGER NOT NULL DEFAULT 1,
+              idle_only INTEGER NOT NULL DEFAULT 0,
+              active_hours_start_minute INTEGER,
+              active_hours_end_minute INTEGER,
+              last_run_at INTEGER,
+              next_run_at INTEGER,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              trigger_kind TEXT NOT NULL DEFAULT 'schedule' CHECK(trigger_kind IN ('schedule', 'event')),
+              trigger_json TEXT,
+              expires_at INTEGER,
+              max_runs INTEGER,
+              until_json TEXT,
+              run_count INTEGER NOT NULL DEFAULT 0,
+              disabled_at INTEGER,
+              disabled_reason TEXT,
+              config_rev INTEGER NOT NULL DEFAULT 0,
+              lifecycle_gen INTEGER NOT NULL DEFAULT 1,
+              delivery TEXT NOT NULL DEFAULT 'immediate' CHECK(delivery IN ('immediate', 'digest', 'muted')),
+              delivery_channel TEXT NOT NULL DEFAULT 'default' CHECK(delivery_channel IN ('default', 'desktop', 'telegram', 'both')),
+              delivery_target TEXT,
+              topic TEXT,
+              urgency TEXT NOT NULL DEFAULT 'normal' CHECK(urgency IN ('urgent', 'normal'))
+            );
+            INSERT INTO automations_migration_new (
+              id, name, description, mode, schedule_kind, cron_expr, interval_minutes, run_at,
+              script_path, prompt, cwd, conversation_id, enabled, respect_quiet_hours, idle_only,
+              active_hours_start_minute, active_hours_end_minute, last_run_at, next_run_at,
+              created_at, updated_at, trigger_kind, trigger_json, expires_at, max_runs, until_json,
+              run_count, disabled_at, disabled_reason, config_rev, lifecycle_gen,
+              delivery, delivery_channel, delivery_target, topic, urgency
+            )
+            SELECT
+              id, name, description, mode, schedule_kind, cron_expr, interval_minutes, run_at,
+              script_path, prompt, cwd, conversation_id, enabled, respect_quiet_hours, idle_only,
+              active_hours_start_minute, active_hours_end_minute, last_run_at, next_run_at,
+              created_at, updated_at, trigger_kind, trigger_json, expires_at, max_runs, until_json,
+              run_count, disabled_at, disabled_reason, config_rev, lifecycle_gen,
+              delivery, delivery_channel, delivery_target, topic, urgency
+            FROM automations;
+            DROP TABLE automations;
+            ALTER TABLE automations_migration_new RENAME TO automations;
+            CREATE INDEX IF NOT EXISTS automations_due ON automations(enabled, next_run_at);
+          `);
+        }
+
+        // 4. Rebuild `automation_runs` removing obsolete `staged_branch` and `mode` columns.
+        if (hasStagedBranchCol || hasRunModeCol) {
+          db.exec(`
+            CREATE TABLE automation_runs_migration_new (
+              id TEXT PRIMARY KEY,
+              automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+              status TEXT NOT NULL CHECK(status IN ('running', 'succeeded', 'silent', 'failed', 'skipped')),
+              reason TEXT,
+              summary TEXT,
+              stdout TEXT,
+              conversation_id TEXT,
+              started_at INTEGER NOT NULL,
+              finished_at INTEGER,
+              error TEXT,
+              trigger_kind TEXT,
+              event_source TEXT,
+              event_type TEXT,
+              event_id TEXT,
+              request_id TEXT,
+              silent_reason TEXT
+            );
+            INSERT INTO automation_runs_migration_new (
+              id, automation_id, status, reason, summary, stdout,
+              conversation_id, started_at, finished_at, error,
+              trigger_kind, event_source, event_type, event_id, request_id, silent_reason
+            )
+            SELECT
+              id, automation_id, status, reason, summary, stdout,
+              conversation_id, started_at, finished_at, error,
+              trigger_kind, event_source, event_type, event_id, request_id, silent_reason
+            FROM automation_runs;
+            DROP TABLE automation_runs;
+            ALTER TABLE automation_runs_migration_new RENAME TO automation_runs;
+            CREATE INDEX IF NOT EXISTS automation_runs_by_automation
+              ON automation_runs(automation_id, started_at DESC);
+            CREATE INDEX IF NOT EXISTS automation_runs_started
+              ON automation_runs(started_at DESC);
+          `);
+        }
+
+        db.exec(AUTOMATIONS_M4_INDEXES);
+
+        const fkViolations = db.prepare('PRAGMA foreign_key_check').all();
+        if (fkViolations.length > 0) {
+          throw new Error(`Automations migration foreign key violation (${fkViolations.length})`);
+        }
+
+        db.exec('COMMIT');
+      } catch (error) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure.
+        }
+        throw error;
+      }
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  } else {
+    db.exec(AUTOMATIONS_M4_INDEXES);
+  }
 }
 
 export function createEventAuditOps(db: DatabaseSync, now: () => number) {

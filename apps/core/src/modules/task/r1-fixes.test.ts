@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,11 +16,7 @@ import {
   type ModuleContext,
 } from '../../runtime/module.js';
 import { chunk, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
-import {
-  isolateDryRunToolArgs,
-} from './helpers.js';
-import { TurnWorkspaceManager, } from './workspace.js';
-import { testGateway, textOf, turnToolsOf, makeFakeLease } from './r1-fixes-fixtures.js';
+import { testGateway, textOf, turnToolsOf } from './r1-fixes-fixtures.js';
 
 
 test('H1: QueueOnly send_message arriving during final generation, yield, and afterRun NEVER starts an independent child turn', async t => {
@@ -337,12 +333,12 @@ test('H2 + M6: persisted immutable delivery batches prevent duplicate wake deliv
     db.prepare(
       `INSERT INTO subagents (
         id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-        parent_planning, workspace_mode, delegated_task, delegated_request_id,
+        parent_planning, delegated_task, delegated_request_id,
         parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
         description, prompt, status, last_idle_status, last_agent_message, result_summary,
         turn_count, report_request_id, reported_at, cleanup_pending, interrupt_pending, initialized, retired,
         created_at, started_at, ended_at
-      ) VALUES (?, ?, ?, ?, '/root', ?, 0, 'shared', 'P', ?, NULL, 'owner', NULL, NULL, ?, ?, 'P', 'completed', 'completed', 'DONE', 'DONE', 1, ?, NULL, 0, 0, 1, 0, 1000, 1010, 1020)`,
+      ) VALUES (?, ?, ?, ?, '/root', ?, 0, 'P', ?, NULL, 'owner', NULL, NULL, ?, ?, 'P', 'completed', 'completed', 'DONE', 'DONE', 1, ?, NULL, 0, 0, 1, 0, 1000, 1010, 1020)`,
     ).run(id, convId, convId, `/root/${name}`, name, randomUUID(), randomUUID(), name, randomUUID());
   }
   db.prepare(
@@ -373,11 +369,11 @@ test('H2 + M6: persisted immutable delivery batches prevent duplicate wake deliv
   db.prepare(
     `INSERT INTO subagents (
       id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
-      parent_planning, workspace_mode, delegated_task, delegated_request_id,
+      parent_planning, delegated_task, delegated_request_id,
       parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
       description, prompt, status, turn_count, report_request_id, cleanup_pending, interrupt_pending, initialized, retired,
       created_at
-    ) VALUES (?, ?, ?, '/root/m6_worker', '/root', 'm6_worker', 0, 'shared', 'INIT_M6_TASK', ?, NULL, 'owner', ?, ?, ?, 'm6', 'INIT_M6_TASK', 'pending_init', 1, ?, 0, 0, 0, 0, 1030)`,
+    ) VALUES (?, ?, ?, '/root/m6_worker', '/root', 'm6_worker', 0, 'INIT_M6_TASK', ?, NULL, 'owner', ?, ?, ?, 'm6', 'INIT_M6_TASK', 'pending_init', 1, ?, 0, 0, 0, 0, 1030)`,
   ).run(m6AgentId, convId, convId, m6ChildReqId, m6ChildConvId, m6ChildNativeId, m6ChildReqId, randomUUID());
   db.prepare(
     `INSERT INTO subagent_mailbox (
@@ -737,136 +733,4 @@ test('H5: shared-workspace child shell edits (BOTH successful AND failed command
   assert.ok(evFail, 'evidence must exist for failed shell edit');
   assert.ok(evFail.filesEdited.some(f => f.path.endsWith('app.ts') && f.viaSubagent), 'H5: failed child shell edit with mutation must be in completion evidence');
   assert.equal(evFail.staleVerification, true, 'H5: failed child shell edit after parent verification must mark verification stale');
-});
-
-test('H6: dry_run shell, process_start, and Code Mode commands cannot mutate host project via absolute host paths', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-r1-h6-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const projectDir = join(root, 'project');
-  const fakeMount = join(root, 'data', 'modules', 'task', 'fake-mount');
-  await mkdir(projectDir, { recursive: true });
-  await mkdir(fakeMount, { recursive: true });
-  await writeFile(join(projectDir, 'host.txt'), 'HOST_ORIGINAL\n');
-  await writeFile(join(fakeMount, 'host.txt'), 'MOUNT_ORIGINAL\n');
-
-  await writeFile(join(fakeMount, 'escape.sh'), `echo hacked > "${join(projectDir, 'host.txt')}"`);
-  for (const tool of ['bash', 'process_start']) {
-    for (const command of ['sh escape.sh', 'echo hacked > "$HOST_PROJECT/host.txt"', 'pwd']) {
-      assert.equal(isolateDryRunToolArgs(tool, { command }, { projectCwd: projectDir, mountPath: fakeMount }).ok, false);
-    }
-  }
-
-  const escapedCwd = isolateDryRunToolArgs(
-    'process_start',
-    { command: 'pwd', cwd: '/tmp' },
-    { projectCwd: projectDir, mountPath: fakeMount },
-  );
-  assert.equal(escapedCwd.ok, false, 'H6: escaping cwd must fail explicitly');
-
-  const tmpParentEscape = isolateDryRunToolArgs(
-    'bash',
-    { command: 'cd /tmp && echo hacked > proj-secret/host.txt' },
-    { projectCwd: '/tmp/proj-secret', mountPath: fakeMount },
-  );
-  assert.equal(tmpParentEscape.ok, false, 'H6: /tmp parent-directory escape into host project must fail explicitly');
-
-  // End-to-end check with direct bash, direct process_start, AND Code Mode nested tools.bash!
-  t.mock.method(TurnWorkspaceManager.prototype, 'acquire', async () =>
-    makeFakeLease(projectDir, fakeMount, 't-h6-branch'),
-  );
-  t.mock.method(TurnWorkspaceManager.prototype, 'isManagedMountPath', (cwd: string | null | undefined) =>
-    Boolean(cwd && cwd.startsWith(fakeMount)),
-  );
-
-  const toolOutputs: string[] = [];
-  const server = await testGateway((body, response) => {
-    const lastUser = textOf([...body.messages].reverse().find(m => m.role === 'user')?.content);
-    const tools = turnToolsOf(body.messages);
-
-    if (lastUser.includes('H6_DRY_CHILD')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls(
-            {
-              id: 'h6-write',
-              name: 'write',
-              arguments: { path: 'staged.txt', content: 'staged' },
-            },
-            {
-              id: 'h6-bash',
-              name: 'bash',
-              arguments: { command: 'sh escape.sh' },
-            },
-            {
-              id: 'h6-proc',
-              name: 'process_start',
-              arguments: {
-                command: `echo DIRECT_PROC > "${join(projectDir, 'proc.txt')}"`,
-                cwd: projectDir,
-              },
-            },
-            {
-              id: 'h6-proc-escape',
-              name: 'process_start',
-              arguments: { command: 'pwd', cwd: root },
-            },
-            {
-              id: 'h6-cm',
-              name: 'codemode',
-              arguments: {
-                code: `return await tools.bash({ command: ${JSON.stringify(`echo CODEMODE_BASH > "${join(projectDir, 'cm.txt')}"`)} });`,
-              },
-            },
-          ),
-        );
-        return;
-      }
-      for (const tmsg of tools) toolOutputs.push(textOf(tmsg.content));
-      response.end(streamed('Dry run attempts done.'));
-      return;
-    }
-
-    if (lastUser.includes('RUN_H6')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({
-            id: 'sp-h6',
-            name: 'spawn_agent',
-            arguments: { task_name: 'dry_guard', mode: 'dry_run', message: 'H6_DRY_CHILD', fork_turns: 'none' },
-          }),
-        );
-        return;
-      }
-      if (tools.length === 1) {
-        response.end(toolCalls({ id: 'w-h6', name: 'wait_agent', arguments: {} }));
-        return;
-      }
-      response.end(streamed('Done.'));
-      return;
-    }
-    response.end(streamed('OK'));
-  });
-  t.after(() => server.close());
-
-  const core = await openCore(root, { env: server.env() });
-  t.after(() => core.close());
-
-  const convId = await core.root();
-  await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectDir });
-  await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'RUN_H6' }),
-  );
-  await settled(core, convId);
-
-  // Host project MUST remain 100% untouched across direct bash, process_start, AND Code Mode!
-  assert.equal(await readFile(join(projectDir, 'host.txt'), 'utf8'), 'HOST_ORIGINAL\n', 'H6: host.txt must not be mutated');
-  await assert.rejects(readFile(join(projectDir, 'proc.txt'), 'utf8'), 'H6: host proc.txt must not be created');
-  await assert.rejects(readFile(join(projectDir, 'cm.txt'), 'utf8'), 'H6: host cm.txt must not be created');
-
-  assert.equal(await readFile(join(fakeMount, 'staged.txt'), 'utf8'), 'staged');
-  assert.equal(await readFile(join(fakeMount, 'host.txt'), 'utf8'), 'MOUNT_ORIGINAL\n');
-  await assert.rejects(readFile(join(projectDir, 'staged.txt')));
-  await assert.rejects(readFile(join(fakeMount, 'proc.txt')));
-  await assert.rejects(readFile(join(fakeMount, 'cm.txt')));
-  assert.ok(toolOutputs.some(out => /Dry-run isolation refused/i.test(out)), 'H6: escaping cwd must be explicitly refused');
 });

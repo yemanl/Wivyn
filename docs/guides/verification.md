@@ -2,8 +2,7 @@
 
 ## Every change
 
-Run from the root after installing the [toolchain](getting-started.md) and
-[LayerFS](getting-started.md#enable-parallel-project-work).
+Run from the root after installing the [toolchain](getting-started.md).
 
 ```sh
 pnpm typecheck && pnpm test && pnpm build && pnpm run docs

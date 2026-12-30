@@ -45,7 +45,7 @@ npm view @earendil-works/pi-durable version
 | --- | --- | --- |
 | 谁发起了请求 | [submit](apps/core/src/modules/conversations/submit.ts)、[registry](apps/core/src/modules/conversations/registry.ts)、[recovery](apps/core/src/modules/conversations/recovery.ts) | 同一会话的 requestId 负责幂等。注意继承的请求、steer 和 followUp |
 | 回答如何显示 | [transcript](apps/core/src/modules/conversations/transcript.ts)、[projections](apps/core/src/modules/conversations/projections.ts)、[activity](apps/core/src/modules/activity/projection.ts) | 检查历史、实时流和重连快照。watch 只有一段窗口，完整历史要分页读取 |
-| 哪些地方会把一次回答当成成功 | [探索](apps/core/src/modules/pulse/exploration.ts)、[自动化](apps/core/src/modules/automations/runner.ts)、[子任务](apps/core/src/modules/task/index.ts) | 分别检查好奇心是否有答案、自动化是否达标、子任务的结果和合并冲突 |
+| 哪些地方会把一次回答当成成功 | [探索](apps/core/src/modules/pulse/exploration.ts)、[自动化](apps/core/src/modules/automations/runner.ts)、[子任务](apps/core/src/modules/task/index.ts) | 分别检查好奇心是否有答案、自动化是否达标、子任务的邮箱回报与共享工作区变更归因 |
 | 复核挂在哪里 | [runtime](apps/core/src/runtime/runtime.ts)、[模块接口](apps/core/src/runtime/module.ts)、[Hooks](apps/core/src/modules/hooks/index.ts) | 固定模块可以注册 hooks 和 tasks。现有 TurnEnd 在 working 变为空闲后触发，适合事后观察 |
 | 什么会被她记住 | [内省](apps/core/src/modules/pulse/introspection.ts)、[压缩](apps/core/src/modules/pulse/compaction.ts)、[记忆输入](apps/core/src/modules/pulse/input.ts) | 分别追踪用户原文、执行记录和摘要。检查内部反馈会不会被引用成用户表达 |
 | 哪些路径会把回答发出去 | [Telegram](apps/core/src/modules/channels/telegram.ts)、[通知](apps/core/src/modules/notifications/index.ts) | 检查候选回答、真正的最终回答和取消结果是否能区分 |
@@ -125,7 +125,7 @@ npm view @earendil-works/pi-durable version
 | --- | --- |
 | [文件变化](apps/core/src/modules/changes/index.ts) 与工具结果 | 比对验证和最后相关修改的先后次序。任意 shell 命令的影响可能超出文件证据范围 |
 | [进程](apps/core/src/modules/processes/index.ts) | 校验进程归属、句柄和退出状态。观察超时和进程结束分别处理。Core 重启后先重新检查 |
-| [子任务](apps/core/src/modules/task/index.ts) | 区分子任务回复、实际合并、冲突和暂存方案。dry run 不能算已经应用 |
+| [子任务](apps/core/src/modules/task/index.ts) | 区分子任务回复与共享工作区实际写入和 shell 副作用，后续子任务改动应使旧验证失效 |
 | [问答](apps/core/src/modules/ask/index.ts) | 确实缺少用户信息时沿用已持久化的提问，避免重启后重复问 |
 | [日程](apps/core/src/modules/schedule/index.ts) 与 [自动化](apps/core/src/modules/automations/runner.ts) | 检查目标记录和回执。外部操作结果不确定时，先查询，不盲目重发 |
 
