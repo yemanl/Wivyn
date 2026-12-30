@@ -211,13 +211,13 @@ test('H1: one-time storage migration upgrades pre-M11 Admissions (explore/genera
   );
 
   const finishedRec = ctx2.use('task').getTask(convId, oldTaskFinishedId)!;
-  assert.equal(finishedRec.role, 'explorer');
-  assert.equal(finishedRec.status, 'completed');
+  assert.equal(finishedRec.retired, true);
+  assert.equal(finishedRec.status, 'shutdown');
   assert.equal(finishedRec.reportRequestId, oldReportReqId);
   assert.equal(ctx2.use('task').taskIdForReport(convId, oldReportReqId), oldTaskFinishedId);
 
   const stoppedRec = ctx2.use('task').getTask(convId, oldTaskStoppedId)!;
-  assert.equal(stoppedRec.role, 'worker');
+  assert.equal(stoppedRec.retired, true);
   assert.equal(stoppedRec.status, 'shutdown');
 
   await until(() => Boolean(ctx2.use('task').getTask(convId, untypedId)?.reportedAt));

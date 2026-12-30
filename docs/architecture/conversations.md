@@ -52,9 +52,8 @@ exploration conversations:
   `origin: 'backgroundTask'` and `wivyn.task-report` entries (projected with both existing `source` and
   additive `provenance: { kind: 'backgroundTask', ... }`).
 
-All delivery consumers read settled replies and structured tool results (such as a `code_dry_run`
-automation's staged LayerFS branch from `wait_agent` or `agent_branch` tool details) strictly for the admitted `requestId` through
-`conversations.requestResult`, which returns an empty `reply` while pending and excludes rejected, cancelled and superseded
+All delivery consumers read settled replies and structured tool results strictly for the admitted `requestId` through
+`conversations.requestResult` (with `code_dry_run` routines querying persisted staged branches from the task ledger), which returns an empty `reply` while pending and excludes rejected, cancelled and superseded
 `onYield` candidate answers while preserving ordinary-turn narration before tool calls. Committed
 assistant answers carry optional additive `answer: 'candidate' | 'final'` stage metadata on the wire
 ([ADR-0032](../DECISIONS/0032-feedback-provenance.md)).
@@ -96,36 +95,31 @@ See [file evidence](../../apps/core/src/modules/changes/index.ts) and [rewind co
 
 ## Child work
 
-Subagents run as independent asynchronous child conversations controlled through `spawn_agent`,
-`send_input`, `wait_agent`, `close_agent`, `resume_agent` and `agent_branch`
-([ADR-0040](../DECISIONS/0040-subagents.md)).
+Subagents run as independent asynchronous child conversations controlled through Codex Multi-Agent V2
+tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`)
+plus `agent_branch` ([ADR-0041](../DECISIONS/0041-subagents-v2.md)).
 
-- `explorer` subagents use read-only tools and are permitted while planning. Project-bound `default`
-  and `worker` subagents run inside isolated LayerFS workspaces with per-turn checkpoints.
-- Before a project-bound turn transitions to `completed` (or before any queued `send_input` follow-up
-  is submitted to Pi Durable), Core finalizes its LayerFS overlay under canonical host path locks,
-  comparing the fork/checkpoint baseline, child result and current host content in a three-way merge.
-  Core reconciles permissions separately, rejects unsafe paths and commits the workspace checkpoint
-  before applying host changes. Conflicts return to the parent without overwriting newer host edits.
-- Completed, errored and interrupted agents remain open (holding their conversation history, workspace
-  lease and concurrency slot out of the 6-agent limit) so the parent can reuse them via `send_input`,
-  redirect them with `interrupt: true` (discarding unaccepted dirty edits back to the last finalized
-  checkpoint), or release them with `close_agent` (and reopen later via `resume_agent`).
-- For staged review or competing implementations, spawn project-bound agents with `mode: "dry_run"`.
-  Each turn persists an immutable, conversation-owned staged branch in SQLite; the parent compares
-  results and explicitly applies or discards each branch via `agent_branch`.
-  A staged application records its call, request and intended edits before writing. Startup verifies
-  interrupted writes against the host. Applied branches contribute evidence even if tool publication failed.
-- The ledger reserves the next queued request, turn number and report together. A redirect retains its
-  preceding request ID until Pi stops it. Startup cleans idle mounts before a new lease can replace them.
-- Core persists LayerFS workspace metadata, ordered `send_input` queues, immutable completion-report
-  outbox entries and durable merge events in `tasks.sqlite`. After a crash or restart, an uncommitted
-  mount cannot be reconstructed from a new fork: pre-resume recovery aborts unrecoverable
-  workspace-bound children while Pi scheduling is paused, cleans up processes and mounts, and delivers
-  failure notifications after recovery. Workspace isolation covers filesystem edits only; shell
-  commands can still affect external files and services.
+- Subagents are addressed by hierarchical paths under `/root/<task_name>` in a tree-ready SQLite
+  ledger (`tasks.sqlite`) and communicate through a tree-scoped durable mailbox (`subagent_mailbox`).
+  PR 1 enforces single-level spawning (`/root` only); up to 3 subagents may be actively running per
+  conversation tree while idle subagents remain reusable via `followup_task`.
+- **Shared workspace default (`mode: "shared"`)**: subagents work directly in the parent's project
+  working directory so edits are immediately visible across agents. Core records actual shared-workspace
+  file modifications in `subagent_file_changes` and feeds them into turn completion evidence so later
+  edits invalidate earlier parent verifications.
+- **Opt-in dry run (`mode: "dry_run"`)**: requires an attached project and LayerFS isolation, staging
+  edits on an immutable conversation-owned branch in `subagent_staged_branches` for explicit apply or
+  discard via `agent_branch`. If LayerFS is unavailable, `spawn_agent` fails loudly and never falls
+  back to direct host writes.
+- **Plan-mode read-only**: inherited independently via `SubagentDoc.parentPlanning` and live parent
+  plan-mode checks across direct tools, `codemode`, dynamic `addTools`, and `followup_task`.
+- **Conditional full fork (`fork_turns: "all" | "none"`)**: defaults to `"all"` — native Pi Durable
+  history forking when parent and child share the same compatible model, portable sanitized context
+  across providers, and explicit persisted `delegated_task` identity surviving compaction.
+- **Waking & coalescing**: plain `send_message` never wakes an idle agent (using atomic `LiveDoc`
+  checks and `whenBusy: "steer", whenIdle: "reject"`), while `FINAL_ANSWER` completions and errors
+  wake an idle parent once via `admitInternalReport`, coalescing simultaneous completions.
+  `interrupt_agent` aborts cleanly without emitting `FINAL_ANSWER`.
 
-Without an attached project, `default` and `worker` subagents edit directly. `mode: "dry_run"`
-requires an attached project and a `default` or `worker` role; invalid spawn arguments are rejected
-before creating the child conversation. See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
-and [merge properties](../../apps/core/src/modules/task/merge.property.test.ts).
+See [subagents V2 decision](../DECISIONS/0041-subagents-v2.md) and
+[merge properties](../../apps/core/src/modules/task/merge.property.test.ts).

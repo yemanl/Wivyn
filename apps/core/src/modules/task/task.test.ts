@@ -11,7 +11,7 @@ import {
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, defineModule, defineTool, type ModuleContext, Type } from '../../runtime/module.js';
 import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
-import { sanitizeEntriesForForkContext } from './fork-context.js';
+import { sanitizeEntriesForPortableFork as sanitizeEntriesForForkContext } from './fork-history.js';
 
 type Body = {
   model?: string;

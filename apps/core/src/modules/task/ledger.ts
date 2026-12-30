@@ -2,16 +2,16 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AgentStatus } from '@wivyn/protocol';
-import { renderSubagentReportMessage } from './helpers.js';
+import { createMailboxAndEvidenceStore } from './ledger-mailbox.js';
 import {
   type ChildIdentity,
   type DbRow,
-  ensureSubagentsColumns,
   type IdleSubagentStatus,
   type InsertPendingAgentInput,
-  migrateLegacyBackgroundTasks,
+  migrateV1SchemaIfNeeded,
   reportRequestIdFor,
-  SUBAGENTS_SCHEMA,
+  SUBAGENTS_V2_INDEXES,
+  SUBAGENTS_V2_SCHEMA,
   type SubagentRecord,
   type TaskBriefingOptions,
   toAgentStatus,
@@ -19,15 +19,21 @@ import {
   type WorkspaceReport,
 } from './ledger-schema.js';
 import { createLedgerAuxiliaryStores } from './ledger-stores.js';
+import { matchesPathPrefix, ROOT_AGENT_PATH } from './paths.js';
 
 export {
   type ChildIdentity,
+  deterministicUuidV5,
   type IdleSubagentStatus,
   type InsertPendingAgentInput,
+  type MailboxMessageKind,
+  type MailboxMessageRecord,
   reportRequestIdFor,
   type StagedBranchRecord,
   type StagedBranchStatus,
-  SUBAGENTS_SCHEMA,
+  type StagedBranchSummary,
+  SUBAGENTS_V2_SCHEMA,
+  type SubagentFileChangeRecord,
   type SubagentLedgerStatus,
   type SubagentMergeEventRecord,
   type SubagentRecord,
@@ -40,15 +46,18 @@ export {
   toAgentStatus,
   type WorkspaceReport,
 } from './ledger-schema.js';
+export type { EnqueueMailboxInput, RecordFileChangeInput } from './ledger-mailbox.js';
 
 export async function openTasksLedger(directory: string, now: () => number) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, 'tasks.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  db.exec(SUBAGENTS_SCHEMA);
-  ensureSubagentsColumns(db);
-  migrateLegacyBackgroundTasks(db, now);
-  db.exec("UPDATE subagents SET status='shutdown' WHERE initialized=0 AND status='errored' AND child_native_id IS NULL");
+  migrateV1SchemaIfNeeded(db, now);
+  db.exec(SUBAGENTS_V2_SCHEMA);
+  db.exec(SUBAGENTS_V2_INDEXES);
+  db.exec(
+    "UPDATE subagents SET status='shutdown' WHERE initialized=0 AND status='errored' AND child_native_id IS NULL",
+  );
 
   let closed = false;
 
@@ -69,7 +78,22 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return row ? toRecord(row) : undefined;
   }
 
+  function getByPath(treeId: string, agentPath: string): SubagentRecord | undefined {
+    const row = db
+      .prepare('SELECT * FROM subagents WHERE tree_id = ? AND agent_path = ? AND retired = 0')
+      .get(treeId, agentPath) as DbRow | undefined;
+    return row ? toRecord(row) : undefined;
+  }
+
+  function getByChildNativeId(childNativeId: number): SubagentRecord | undefined {
+    const row = db
+      .prepare('SELECT * FROM subagents WHERE child_native_id = ? AND retired = 0 LIMIT 1')
+      .get(childNativeId) as DbRow | undefined;
+    return row ? toRecord(row) : undefined;
+  }
+
   const { reserveTurn, ...aux } = createLedgerAuxiliaryStores(db, now, inTransaction, get);
+  const mailbox = createMailboxAndEvidenceStore(db, now, inTransaction);
 
   function getByReportRequestId(reportRequestId: string): SubagentRecord | undefined {
     const direct = db
@@ -84,57 +108,64 @@ export async function openTasksLedger(directory: string, now: () => number) {
       .prepare('SELECT agent_id FROM subagent_report_outbox WHERE report_request_id = ?')
       .get(reportRequestId) as { agent_id?: string } | undefined;
     if (outbox?.agent_id) return get(outbox.agent_id);
+    const mail = db
+      .prepare('SELECT sender_agent_id FROM subagent_mailbox WHERE submission_id = ? LIMIT 1')
+      .get(reportRequestId) as { sender_agent_id?: string } | undefined;
+    if (mail?.sender_agent_id) return get(mail.sender_agent_id);
     return undefined;
   }
 
-  function countOpenByOwner(ownerConversationId: string): number {
+  /** Tree-scoped count of active (`pending_init` / `running`) non-retired subagents (idle children do not count). */
+  function countActiveByTree(treeId: string): number {
     const row = db
       .prepare(
-        "SELECT COUNT(*) AS count FROM subagents WHERE owner_conversation_id = ? AND (status != 'shutdown' OR cleanup_pending = 1)",
+        `SELECT COUNT(*) AS count FROM subagents
+         WHERE tree_id = ? AND retired = 0 AND status IN ('pending_init', 'running')`,
       )
-      .get(ownerConversationId) as { count: number } | undefined;
+      .get(treeId) as { count: number } | undefined;
     return Number(row?.count ?? 0);
-  }
-
-  function usedNicknamesByOwner(ownerConversationId: string): string[] {
-    const rows = db
-      .prepare('SELECT nickname FROM subagents WHERE owner_conversation_id = ? AND nickname IS NOT NULL')
-      .all(ownerConversationId) as Array<{ nickname: string }>;
-    return rows.map(r => r.nickname);
   }
 
   function insertPending(input: InsertPendingAgentInput): SubagentRecord {
     const ts = now();
+    const treeId = input.treeId ?? input.ownerConversationId;
+    const parentAgentPath = input.parentAgentPath ?? ROOT_AGENT_PATH;
     const reportRequestId = input.reportRequestId ?? reportRequestIdFor(input.id, 1);
     return inTransaction(() => {
       const inserted = db
         .prepare(
           `INSERT INTO subagents (
-            id, owner_conversation_id, parent_request_id, outreach_origin,
-            child_conversation_id, child_native_id, child_request_id,
-            role, nickname, description, prompt, mode, model_id, thinking_level,
+            id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
+            parent_planning, workspace_mode, delegated_task, delegated_request_id,
+            parent_request_id, outreach_origin, child_conversation_id, child_native_id, child_request_id,
+            description, prompt, model_id, reasoning_effort,
             workspace_project_cwd, workspace_branch, workspace_handle, workspace_mount_path, workspace_home_dir,
-            status, last_idle_status, last_agent_message, result_summary, error, workspace_report_json,
-            turn_count, report_request_id, reported_at, cleanup_pending, redirect_submission_id, initialized,
-            created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, NULL, 1, ?, NULL, 0, NULL, 0, ?, NULL, NULL)
+            status, last_idle_status, last_agent_message, result_summary, error, workspace_report_json, staged_branch,
+            turn_count, report_request_id, reported_at, cleanup_pending, redirect_submission_id,
+            initialized, retired, created_at, started_at, ended_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, NULL, 0, NULL, 0, 0, ?, NULL, NULL)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
           input.id,
+          treeId,
           input.ownerConversationId,
+          input.agentPath,
+          parentAgentPath,
+          input.taskName,
+          input.parentPlanning ? 1 : 0,
+          input.workspaceMode,
+          input.delegatedTask,
+          input.delegatedRequestId,
           input.parentRequestId ?? null,
           input.outreachOrigin ?? 'unknown',
           input.childConversationId ?? null,
           input.childNativeId ?? null,
           input.childRequestId,
-          input.role,
-          input.nickname ?? null,
           input.description,
           input.prompt,
-          input.mode ?? 'apply',
           input.modelId ?? null,
-          input.thinkingLevel ?? null,
+          input.reasoningEffort ?? null,
           input.workspaceProjectCwd ?? null,
           input.workspaceBranch ?? null,
           input.workspaceHandle ?? null,
@@ -161,6 +192,24 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
+  function listByTree(
+    treeId: string,
+    options?: { readonly pathPrefix?: string | undefined; readonly limit?: number | undefined },
+  ): SubagentRecord[] {
+    const limit = Math.min(Math.max(options?.limit ?? 200, 1), 500);
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagents
+         WHERE tree_id = ? AND retired = 0
+         ORDER BY created_at ASC, rowid ASC
+         LIMIT ?`,
+      )
+      .all(treeId, limit) as DbRow[];
+    const records = rows.map(toRecord);
+    if (!options?.pathPrefix || options.pathPrefix === ROOT_AGENT_PATH) return records;
+    return records.filter(row => matchesPathPrefix(row.agentPath, options.pathPrefix!));
+  }
+
   function listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
     const asc = options?.order === 'asc';
@@ -176,10 +225,10 @@ export async function openTasksLedger(directory: string, now: () => number) {
     const params: Array<string | number> =
       options?.afterId !== undefined ? [sinceMs, sinceMs, afterId] : [sinceMs];
     const whereClause = options?.onlyActive
-      ? `${tsCond} AND status IN ('pending_init', 'running')`
+      ? `retired = 0 AND ${tsCond} AND status IN ('pending_init', 'running')`
       : includeActive
-        ? tsCond
-        : `${tsCond} AND status NOT IN ('pending_init', 'running')`;
+        ? `retired = 0 AND ${tsCond}`
+        : `retired = 0 AND ${tsCond} AND status NOT IN ('pending_init', 'running')`;
     params.push(limit);
     const rows = db
       .prepare(
@@ -197,32 +246,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
     const rows = db
       .prepare(
         `SELECT * FROM subagents
-         WHERE owner_conversation_id = ?
+         WHERE owner_conversation_id = ? AND retired = 0
          ORDER BY created_at DESC, rowid DESC
          LIMIT ?`,
-      )
-      .all(ownerConversationId, limit) as DbRow[];
-    return rows.map(toRecord);
-  }
-
-  function listActiveFirstByOwner(
-    ownerConversationId: string,
-    options?: { limit?: number },
-  ): SubagentRecord[] {
-    const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
-    const rows = db
-      .prepare(
-        `WITH ranked AS (
-           SELECT rowid AS sequence, *,
-             CASE
-               WHEN status IN ('pending_init', 'running', 'interrupted') THEN 0
-               WHEN status IN ('completed', 'errored') AND reported_at IS NULL THEN 1
-               ELSE 2
-             END AS priority
-           FROM subagents WHERE owner_conversation_id = ?
-         )
-         SELECT * FROM ranked ORDER BY priority, created_at DESC, sequence DESC
-         LIMIT MAX(?, (SELECT COUNT(*) FROM ranked WHERE priority < 2))`,
       )
       .all(ownerConversationId, limit) as DbRow[];
     return rows.map(toRecord);
@@ -233,7 +259,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     options?: { limit?: number },
   ): { readonly tasks: SubagentRecord[]; readonly total: number } {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
-    const whereClause = `owner_conversation_id = ?
+    const whereClause = `owner_conversation_id = ? AND retired = 0
       AND (
         status IN ('pending_init', 'running', 'interrupted')
         OR (status IN ('completed', 'errored') AND reported_at IS NULL)
@@ -260,7 +286,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     options?: { limit?: number },
   ): { readonly tasks: SubagentRecord[]; readonly total: number } {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
-    const whereClause = `owner_conversation_id = ? AND (status != 'shutdown' OR cleanup_pending = 1)`;
+    const whereClause = `owner_conversation_id = ? AND retired = 0 AND (status != 'shutdown' OR cleanup_pending = 1)`;
     const countRow = db
       .prepare(`SELECT COUNT(*) AS count FROM subagents WHERE ${whereClause}`)
       .get(ownerConversationId) as { count: number } | undefined;
@@ -282,52 +308,19 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return { tasks: rows.map(toRecord), total };
   }
 
-  function listUnsettled(): SubagentRecord[] {
-    const rows = db
-      .prepare(
-        `SELECT * FROM subagents
-         WHERE status IN ('pending_init', 'running')
-         ORDER BY created_at ASC, rowid ASC`,
-      )
-      .all() as DbRow[];
-    return rows.map(toRecord);
-  }
-
   function listAgentsWithPendingWork(): SubagentRecord[] {
     const rows = db
       .prepare(
         `SELECT DISTINCT s.* FROM subagents s
          LEFT JOIN subagent_submissions sub
            ON sub.agent_id = s.id AND sub.status IN ('queued', 'submitting', 'active')
-         WHERE s.status != 'shutdown'
+         WHERE s.retired = 0 AND s.status != 'shutdown'
            AND (
              s.status IN ('pending_init', 'running')
              OR s.redirect_submission_id IS NOT NULL
              OR sub.seq IS NOT NULL
            )
          ORDER BY s.created_at ASC, s.rowid ASC`,
-      )
-      .all() as DbRow[];
-    return rows.map(toRecord);
-  }
-
-  function listUnreported(): SubagentRecord[] {
-    const rows = db
-      .prepare(
-        `SELECT * FROM subagents
-         WHERE status IN ('completed', 'errored') AND reported_at IS NULL
-         ORDER BY ended_at ASC, created_at ASC, rowid ASC`,
-      )
-      .all() as DbRow[];
-    return rows.map(toRecord);
-  }
-
-  function listReportableTerminal(): SubagentRecord[] {
-    const rows = db
-      .prepare(
-        `SELECT * FROM subagents
-         WHERE status IN ('completed', 'errored')
-         ORDER BY ended_at ASC, created_at ASC, rowid ASC`,
       )
       .all() as DbRow[];
     return rows.map(toRecord);
@@ -442,7 +435,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `UPDATE subagents
            SET status = 'shutdown', last_idle_status = 'errored', error = ?,
-               workspace_report_json = NULL, cleanup_pending = ?, ended_at = ?
+               workspace_report_json = NULL, staged_branch = NULL,
+               cleanup_pending = ?, ended_at = ?
            WHERE id = ? AND status = 'pending_init' AND initialized = 0`,
         )
         .run(error, Number(pending), ts, id);
@@ -455,55 +449,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
         return true;
       }
       return false;
-    });
-  }
-
-  function startNewTurn(
-    id: string,
-    input: {
-      childRequestId: string;
-      prompt: string;
-      parentRequestId?: string | null | undefined;
-      allowFromRunning?: boolean;
-    },
-  ): SubagentRecord | undefined {
-    return inTransaction(() => {
-      const current = get(id);
-      if (!current || current.status === 'shutdown') return undefined;
-      if (!input.allowFromRunning && current.status === 'running') return undefined;
-      const nextTurn = current.turnCount + 1;
-      const nextReportId = reportRequestIdFor(id, nextTurn);
-      const ts = now();
-      const allowed = input.allowFromRunning
-        ? "('pending_init', 'running', 'interrupted', 'completed', 'errored')"
-        : "('pending_init', 'interrupted', 'completed', 'errored')";
-      const nextParentReqId =
-        input.parentRequestId !== undefined ? input.parentRequestId : current.parentRequestId;
-      const result = db
-        .prepare(
-          `UPDATE subagents
-           SET status = 'running', initialized = 1, child_request_id = ?, parent_request_id = ?,
-               prompt = ?, turn_count = ?, report_request_id = ?, reported_at = NULL,
-               workspace_report_json = NULL, ended_at = NULL, error = NULL,
-               redirect_submission_id = NULL, started_at = COALESCE(started_at, ?)
-           WHERE id = ? AND status IN ${allowed}`,
-        )
-        .run(input.childRequestId, nextParentReqId, input.prompt, nextTurn, nextReportId, ts, id);
-      if (Number(result.changes) === 0) return undefined;
-      db.prepare(
-        `INSERT INTO subagent_reports (report_request_id, agent_id, owner_conversation_id, turn_number, reported_at)
-         VALUES (?, ?, ?, ?, NULL) ON CONFLICT(report_request_id) DO NOTHING`,
-      ).run(nextReportId, id, current.ownerConversationId, nextTurn);
-      db.prepare(
-        `INSERT INTO subagent_submissions (
-          agent_id, submission_id, parent_request_id, message, kind, status,
-          turn_number, pi_submitted, workspace_report_json, error, created_at, started_at, ended_at
-        ) VALUES (?, ?, ?, ?, 'follow_up', 'active', ?, 1, NULL, NULL, ?, ?, NULL)
-        ON CONFLICT(agent_id, submission_id) DO UPDATE SET
-          status = 'active', turn_number = excluded.turn_number, pi_submitted = 1,
-          started_at = COALESCE(subagent_submissions.started_at, excluded.started_at)`,
-      ).run(id, input.childRequestId, nextParentReqId, input.prompt, nextTurn, ts, ts);
-      return get(id);
     });
   }
 
@@ -532,18 +477,22 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
-  function completeTurnAndEnqueueReport(params: {
+  function completeTurnAndEnqueueMailbox(params: {
     agentId: string;
     submissionId: string;
     turnNumber: number;
     lastAgentMessage: string;
     resultSummary: string;
     workspaceReport?: WorkspaceReport | null;
-    renderedReport: string;
+    mailboxMessageId: string;
+    mailboxBody: string;
+    provenanceJson: string;
+    originRequestId: string | null;
     keepRunning?: boolean;
   }): boolean {
     const ts = now();
     const reportJson = params.workspaceReport ? JSON.stringify(params.workspaceReport) : null;
+    const stagedBranch = params.workspaceReport?.stagedBranch ?? null;
     return inTransaction(() => {
       const current = get(params.agentId);
       if (!current || current.status === 'shutdown') return false;
@@ -561,48 +510,65 @@ export async function openTasksLedger(directory: string, now: () => number) {
          VALUES (?, ?, ?, ?, NULL) ON CONFLICT(report_request_id) DO NOTHING`,
       ).run(reportRequestId, params.agentId, current.ownerConversationId, params.turnNumber);
       db.prepare(
-        `INSERT INTO subagent_report_outbox (
-          report_request_id, agent_id, owner_conversation_id, turn_number,
-          status, role, description, rendered_message, created_at, reported_at, note
-        ) VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, NULL, NULL)
-        ON CONFLICT(report_request_id) DO NOTHING`,
+        `INSERT INTO subagent_mailbox (
+          message_id, tree_id, recipient_agent_id, recipient_path,
+          sender_agent_id, sender_path, kind, body,
+          trigger_turn, wake_parent, subagent_turn_number, origin_request_id,
+          provenance_json, delivered_at, submission_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'FINAL_ANSWER', ?, 0, 1, ?, ?, ?, NULL, NULL, ?)
+        ON CONFLICT(message_id) DO NOTHING`,
       ).run(
-        reportRequestId,
-        params.agentId,
-        current.ownerConversationId,
+        params.mailboxMessageId,
+        current.treeId,
+        current.treeId,
+        current.parentAgentPath,
+        current.id,
+        current.agentPath,
+        params.mailboxBody,
         params.turnNumber,
-        current.role,
-        current.description,
-        params.renderedReport,
+        params.originRequestId,
+        params.provenanceJson,
         ts,
       );
 
       if (params.keepRunning) {
         db.prepare(
           `UPDATE subagents
-           SET last_agent_message = ?, result_summary = ?, workspace_report_json = ?, error = NULL
+           SET last_agent_message = ?, result_summary = ?, workspace_report_json = ?,
+               staged_branch = COALESCE(?, staged_branch), error = NULL
            WHERE id = ?`,
-        ).run(params.lastAgentMessage, params.resultSummary, reportJson, params.agentId);
+        ).run(params.lastAgentMessage, params.resultSummary, reportJson, stagedBranch, params.agentId);
         const next = aux.listPendingQueuedSubmissions(params.agentId)[0];
         if (next) reserveTurn(params.agentId, next.submissionId);
       } else {
         db.prepare(
           `UPDATE subagents
            SET status = 'completed', last_idle_status = 'completed', last_agent_message = ?,
-               result_summary = ?, workspace_report_json = ?, error = NULL, ended_at = ?, reported_at = NULL
+               result_summary = ?, workspace_report_json = ?,
+               staged_branch = COALESCE(?, staged_branch), error = NULL, ended_at = ?, reported_at = NULL
            WHERE id = ? AND status IN ('pending_init', 'running')`,
-        ).run(params.lastAgentMessage, params.resultSummary, reportJson, ts, params.agentId);
+        ).run(
+          params.lastAgentMessage,
+          params.resultSummary,
+          reportJson,
+          stagedBranch,
+          ts,
+          params.agentId,
+        );
       }
       return true;
     });
   }
 
-  function failTurnAndEnqueueReport(params: {
+  function failTurnAndEnqueueMailbox(params: {
     agentId: string;
     submissionId?: string | null;
     turnNumber?: number;
     error: string;
-    renderedReport: string;
+    mailboxMessageId: string;
+    mailboxBody: string;
+    provenanceJson: string;
+    originRequestId: string | null;
     allowFromInterrupted?: boolean;
   }): boolean {
     const ts = now();
@@ -639,71 +605,27 @@ export async function openTasksLedger(directory: string, now: () => number) {
          VALUES (?, ?, ?, ?, NULL) ON CONFLICT(report_request_id) DO NOTHING`,
       ).run(reportRequestId, params.agentId, current.ownerConversationId, turnNumber);
       db.prepare(
-        `INSERT INTO subagent_report_outbox (
-          report_request_id, agent_id, owner_conversation_id, turn_number,
-          status, role, description, rendered_message, created_at, reported_at, note
-        ) VALUES (?, ?, ?, ?, 'errored', ?, ?, ?, ?, NULL, NULL)
-        ON CONFLICT(report_request_id) DO NOTHING`,
+        `INSERT INTO subagent_mailbox (
+          message_id, tree_id, recipient_agent_id, recipient_path,
+          sender_agent_id, sender_path, kind, body,
+          trigger_turn, wake_parent, subagent_turn_number, origin_request_id,
+          provenance_json, delivered_at, submission_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'FINAL_ANSWER', ?, 0, 1, ?, ?, ?, NULL, NULL, ?)
+        ON CONFLICT(message_id) DO NOTHING`,
       ).run(
-        reportRequestId,
-        params.agentId,
-        current.ownerConversationId,
+        params.mailboxMessageId,
+        current.treeId,
+        current.treeId,
+        current.parentAgentPath,
+        current.id,
+        current.agentPath,
+        params.mailboxBody,
         turnNumber,
-        current.role,
-        current.description,
-        params.renderedReport,
+        params.originRequestId,
+        params.provenanceJson,
         ts,
       );
       return true;
-    });
-  }
-
-  function complete(
-    id: string,
-    summary: string,
-    workspaceReport?: WorkspaceReport | null,
-    lastAgentMessage?: string,
-  ): boolean {
-    const current = get(id);
-    if (!current) return false;
-    const message = lastAgentMessage ?? summary;
-    const rendered = renderSubagentReportMessage({
-      id: current.id,
-      status: 'completed',
-      role: current.role,
-      nickname: current.nickname,
-      description: current.description,
-      answer: message,
-      workspaceReport: workspaceReport ?? null,
-    });
-    return completeTurnAndEnqueueReport({
-      agentId: id,
-      submissionId: current.childRequestId,
-      turnNumber: current.turnCount,
-      lastAgentMessage: message,
-      resultSummary: summary,
-      workspaceReport: workspaceReport ?? null,
-      renderedReport: rendered,
-    });
-  }
-
-  function fail(id: string, error: string): boolean {
-    const current = get(id);
-    if (!current) return false;
-    const rendered = renderSubagentReportMessage({
-      id: current.id,
-      status: 'errored',
-      role: current.role,
-      nickname: current.nickname,
-      description: current.description,
-      error,
-    });
-    return failTurnAndEnqueueReport({
-      agentId: id,
-      submissionId: current.childRequestId,
-      turnNumber: current.turnCount,
-      error,
-      renderedReport: rendered,
     });
   }
 
@@ -744,20 +666,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
-  function reopen(id: string): SubagentRecord | undefined {
-    const current = get(id);
-    if (!current || current.status !== 'shutdown') return current;
-    if (current.cleanupPending || !current.initialized) return undefined;
-    const restored: IdleSubagentStatus = current.lastIdleStatus ?? 'interrupted';
-    const result = db
-      .prepare(
-        `UPDATE subagents SET status = ?
-         WHERE id = ? AND status = 'shutdown' AND cleanup_pending = 0`,
-      )
-      .run(restored, id);
-    return Number(result.changes) > 0 ? get(id) : undefined;
-  }
-
   function markReported(id: string, options?: { note?: string }): boolean {
     const current = get(id);
     if (!current) return false;
@@ -781,11 +689,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
         db.prepare(
           'UPDATE subagent_reports SET reported_at = COALESCE(reported_at, ?) WHERE report_request_id = ?',
         ).run(ts, current.reportRequestId);
-        db.prepare(
-          `UPDATE subagent_report_outbox
-           SET reported_at = COALESCE(reported_at, ?), note = COALESCE(?, note)
-           WHERE report_request_id = ?`,
-        ).run(ts, options?.note ?? null, current.reportRequestId);
         return true;
       }
       return false;
@@ -814,42 +717,48 @@ export async function openTasksLedger(directory: string, now: () => number) {
 
   return {
     get,
+    getByPath,
+    getByChildNativeId,
     getByReportRequestId,
-    countOpenByOwner,
-    usedNicknamesByOwner,
+    countActiveByTree,
     insertPending,
+    listByTree,
     listByOwner,
-    listActiveFirstByOwner,
     listActiveOrUnreportedByOwner,
     listOpenByOwner,
     listTasksForBriefing,
-    listUnsettled,
     listAgentsWithPendingWork,
-    listUnreported,
-    listReportableTerminal,
     listCleanupPending,
     setChild,
     setWorkspace,
     clearWorkspaceRuntime,
     markRunning,
     failInit,
-    startNewTurn,
     markInterrupted,
-    completeTurnAndEnqueueReport,
-    failTurnAndEnqueueReport,
-    complete,
-    fail,
+    completeTurnAndEnqueueMailbox,
+    failTurnAndEnqueueMailbox,
     shutdown,
-    reopen,
     markReported,
     setCleanupPending,
     clearCleanupPending,
     ...aux,
-    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 2,
-    finishStorageMigration: () => db.exec('PRAGMA user_version = 2'),
-    childIds: () => db.prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL').all().map(row => Number(row.child_native_id)),
-    persistedLeases: () => (db.prepare('SELECT * FROM subagents WHERE workspace_handle IS NOT NULL OR ' +
-      'workspace_branch IS NOT NULL OR workspace_mount_path IS NOT NULL OR workspace_home_dir IS NOT NULL').all() as DbRow[]).map(toRecord),
+    ...mailbox,
+    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 3,
+    finishStorageMigration: () => db.exec('PRAGMA user_version = 3'),
+    childIds: () =>
+      db
+        .prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL')
+        .all()
+        .map(row => Number(row.child_native_id)),
+    persistedLeases: () =>
+      (
+        db
+          .prepare(
+            'SELECT * FROM subagents WHERE workspace_handle IS NOT NULL OR ' +
+              'workspace_branch IS NOT NULL OR workspace_mount_path IS NOT NULL OR workspace_home_dir IS NOT NULL',
+          )
+          .all() as DbRow[]
+      ).map(toRecord),
     close,
   };
 }
@@ -861,10 +770,10 @@ export function withoutConsumedStagedBranch(
   ledger: Pick<TasksLedger, 'getStagedBranch'> | undefined,
   row: SubagentRecord,
 ): SubagentRecord {
-  const branch = row.workspaceReport?.stagedBranch;
-  return branch && ledger?.getStagedBranch(branch)?.status !== 'staged'
-    ? { ...row, workspaceReport: null }
-    : row;
+  const branch = row.stagedBranch ?? row.workspaceReport?.stagedBranch;
+  if (!branch) return row;
+  if (ledger?.getStagedBranch(branch)?.status === 'staged') return row;
+  return { ...row, stagedBranch: null, workspaceReport: null };
 }
 
 /** Convert a ledger row to model-visible `AgentStatus`, hiding consumed staged branches. */

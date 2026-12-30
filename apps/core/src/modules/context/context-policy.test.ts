@@ -371,37 +371,45 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
     let tick = 1_000;
     const ledger = await openTasksLedger(ledgerDir, () => ++tick);
     try {
-      ledger.insertPending({
-        id: 'old-running-task',
-        ownerConversationId: 'conv-m8',
-        childRequestId: 'cr-0',
-        role: 'explorer',
-        description: 'Old still-running task',
-        prompt: 'keep running',
-      });
-      ledger.markRunning('old-running-task');
-
-      ledger.insertPending({
-        id: 'old-unreported-task',
-        ownerConversationId: 'conv-m8',
-        childRequestId: 'cr-1',
-        role: 'explorer',
-        description: 'Old unreported finished task',
-        prompt: 'done but unreported',
-      });
-      ledger.complete('old-unreported-task', 'summary');
-
-      for (let i = 0; i < 120; i++) {
-        const id = `settled-${i}`;
+      const mkPending = (id: string, taskName: string, reqId: string, description: string, prompt: string) =>
         ledger.insertPending({
           id,
           ownerConversationId: 'conv-m8',
-          childRequestId: `cr-s-${i}`,
-          role: 'explorer',
-          description: `Settled task ${i}`,
-          prompt: 'done',
+          agentPath: `/root/${taskName}`,
+          taskName,
+          parentPlanning: false,
+          workspaceMode: 'shared',
+          delegatedTask: prompt,
+          delegatedRequestId: reqId,
+          childRequestId: reqId,
+          description,
+          prompt,
         });
-        ledger.complete(id, 'ok');
+      const markDone = (id: string, summary: string) => {
+        const row = ledger.get(id)!;
+        ledger.completeTurnAndEnqueueMailbox({
+          agentId: id,
+          submissionId: row.childRequestId,
+          turnNumber: row.turnCount,
+          lastAgentMessage: summary,
+          resultSummary: summary,
+          mailboxMessageId: `msg-${id}`,
+          mailboxBody: summary,
+          provenanceJson: '{}',
+          originRequestId: null,
+        });
+      };
+
+      mkPending('old-running-task', 'old_running', 'cr-0', 'Old still-running task', 'keep running');
+      ledger.markRunning('old-running-task');
+
+      mkPending('old-unreported-task', 'old_unreported', 'cr-1', 'Old unreported finished task', 'done but unreported');
+      markDone('old-unreported-task', 'summary');
+
+      for (let i = 0; i < 120; i++) {
+        const id = `settled-${i}`;
+        mkPending(id, `settled_${i}`, `cr-s-${i}`, `Settled task ${i}`, 'done');
+        markDone(id, 'ok');
         ledger.markReported(id);
       }
 

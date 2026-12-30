@@ -4,6 +4,8 @@ import type { EvidenceFileEdit, EvidenceSubagentConflict } from './evidence.js';
 
 export type SubagentMergeEventEvidence = {
   readonly applicationCallId?: string;
+  readonly agentPath?: string;
+  readonly source?: 'shared_workspace' | 'agent_branch' | 'merge';
   readonly agentId: string;
   readonly turnNumber: number;
   readonly appliedAfterEntryId: number | null;
@@ -20,9 +22,11 @@ type MatchTrackedFileFn = (
 ) => { path: string; displayPath: string };
 
 /**
- * H15: Ingests durable subagent merge events scoped strictly to `requestId`, keyed by `(agentId, turnNumber)`
- * at their actual host application order (`appliedAfterEntryId`). Covers notification-only merges and
- * prevents repeated/cross-turn `wait_agent` calls from misattributing edits or invalidating verifications.
+ * Ingests durable subagent file-change and staged-branch-apply events scoped strictly to
+ * `requestId` at their actual parent entry order (`appliedAfterEntryId`), covering both:
+ * - Shared-workspace subagent file edits (`source === 'shared_workspace'`) recorded per edit so
+ *   subsequent edits automatically invalidate earlier parent verifications (Risk 6).
+ * - Explicit LayerFS `dry_run` branch applications (`source === 'agent_branch'`).
  */
 export function ingestSubagentMergeEvents(params: {
   readonly subagentMergeEvents: readonly SubagentMergeEventEvidence[] | undefined;
@@ -45,23 +49,29 @@ export function ingestSubagentMergeEvents(params: {
     editOrders,
     subagentConflicts,
   } = params;
-  const seenMergeKeys = new Set<string>();
+  const seenKeys = new Set<string>();
   for (const event of subagentMergeEvents ?? []) {
-    const mergeKey = event.applicationCallId ?? `${event.agentId}:${event.turnNumber}`;
-    if (seenMergeKeys.has(mergeKey)) continue;
-    seenMergeKeys.add(mergeKey);
+    const key = event.applicationCallId ?? `${event.agentId}:${event.turnNumber}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
     const effectiveEntryId = event.appliedAfterEntryId ?? firstEntryId;
-    const syntheticCallId = event.applicationCallId ?? `subagent:${mergeKey}`;
+    const isSharedEdit = event.source === 'shared_workspace';
+    const isBranchApply =
+      !isSharedEdit && Boolean(event.applicationCallId) && event.source !== 'merge';
+    const syntheticCallId = event.applicationCallId ?? `subagent:${key}`;
+
     if (!event.stagedBranch) {
-      const mergedPaths = new Set<string>([...event.mergedFiles, ...event.changedFiles]);
-      for (const rawPath of mergedPaths) {
+      const touchedPaths = new Set<string>([...event.mergedFiles, ...event.changedFiles]);
+      for (const rawPath of touchedPaths) {
         const matched = matchTrackedFile(rawPath, turnChanges);
         shellStates.delete(matched.path);
-        if (event.applicationCallId) params.resolutions.set(matched.path, effectiveEntryId);
+        if (isBranchApply) {
+          params.resolutions.set(matched.path, effectiveEntryId);
+        }
         filesEdited.push({
           path: matched.path,
           displayPath: matched.displayPath,
-          toolName: event.applicationCallId ? 'agent_branch' : 'wait_agent',
+          toolName: isSharedEdit ? 'subagent_edit' : isBranchApply ? 'agent_branch' : 'wait_agent',
           callId: syntheticCallId,
           entryId: effectiveEntryId,
           timestamp: event.appliedAt,
@@ -70,6 +80,7 @@ export function ingestSubagentMergeEvents(params: {
         editOrders.push({ entryId: effectiveEntryId });
       }
     }
+
     if (event.conflictFiles.length > 0) {
       subagentConflicts.push({
         callId: syntheticCallId,
@@ -119,79 +130,47 @@ export function ingestSubagentToolResult(params: {
   } = params;
   if (!details) return;
 
-  const isRecord = (v: unknown): v is Record<string, unknown> =>
-    typeof v === 'object' && v !== null && !Array.isArray(v);
+  // V2 `wait_agent` carries no file payload; durable shared-workspace edits & branch applies come from `subagentMergeEvents`.
+  if (toolName === 'wait_agent') return;
+
   const isApply =
-    toolName === 'agent_branch' &&
-    (typeof meta?.arguments.action === 'string'
+    typeof meta?.arguments.action === 'string'
       ? meta.arguments.action === 'apply'
-      : details.action === 'apply');
+      : details.action === 'apply';
 
   if (isApply && subagentMergeEvents?.some(event => event.applicationCallId === callId)) return;
 
-  const statusMap = isRecord(details.status) ? details.status : undefined;
-  // H15: When durable `subagentMergeEvents` are supplied for a real `wait_agent` call (`details.status` present),
-  // durable merge events are the single source of truth for subagent edits & conflicts.
-  if (toolName === 'wait_agent' && subagentMergeEvents !== undefined && statusMap !== undefined) {
-    return;
-  }
+  const stagedBranch = typeof details.branch === 'string' ? details.branch : undefined;
 
-  const stagedBranches = stringArray(details.stagedBranches);
-  const topStaged =
-    typeof details.stagedBranch === 'string' ? details.stagedBranch : stagedBranches[0];
-
-  if (!isError) {
-    const mergedPaths = new Set<string>();
-    if (isApply) {
-      for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
-      for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-    } else if (toolName === 'wait_agent') {
-      if (statusMap) {
-        for (const agentState of Object.values(statusMap)) {
-          if (!isRecord(agentState) || agentState.status !== 'completed') continue;
-          if (typeof agentState.stagedBranch === 'string') continue;
-          for (const p of stringArray(agentState.mergedFiles)) mergedPaths.add(p);
-          for (const p of stringArray(agentState.changedFiles)) mergedPaths.add(p);
-        }
-      } else if (!topStaged) {
-        for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-        for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
-      }
-    }
-    for (const rawPath of mergedPaths) {
+  if (!isError && isApply) {
+    const appliedPaths = new Set<string>([
+      ...stringArray(details.changedFiles),
+      ...stringArray(details.mergedFiles),
+    ]);
+    for (const rawPath of appliedPaths) {
       const matched = matchTrackedFile(rawPath, turnChanges);
       shellStates.delete(matched.path);
       filesEdited.push({
         path: matched.path,
         displayPath: matched.displayPath,
-        toolName,
+        toolName: 'agent_branch',
         callId,
         entryId,
         timestamp: ts,
         viaSubagent: true,
       });
       editOrders.push({ entryId });
-    }
-    if (isApply) {
-      for (const path of mergedPaths) {
-        resolutions.set(matchTrackedFile(path, turnChanges).path, meta?.entryId ?? 0);
-      }
+      resolutions.set(matched.path, meta?.entryId ?? 0);
     }
   }
 
-  const conflictSet = new Set<string>(stringArray(details.conflictFiles));
-  if (statusMap) {
-    for (const agentState of Object.values(statusMap)) {
-      if (!isRecord(agentState)) continue;
-      for (const c of stringArray(agentState.conflictFiles)) conflictSet.add(c);
-    }
-  }
-  if (conflictSet.size > 0) {
+  const conflicts = stringArray(details.conflictFiles);
+  if (conflicts.length > 0) {
     subagentConflicts.push({
       callId,
       entryId,
-      conflictFiles: [...conflictSet],
-      ...(topStaged ? { stagedBranch: topStaged } : {}),
+      conflictFiles: conflicts,
+      ...(stagedBranch ? { stagedBranch } : {}),
     });
   }
 }

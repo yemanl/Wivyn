@@ -358,7 +358,7 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
           },
           defaultModel: 'main-model',
           compaction: { enabled: true, thresholdPercent: 85 },
-          slots: { subagentExplorer: 'custom-explorer-model' },
+          slots: { subagentDefault: 'custom-explorer-model' },
         });
 
         const conversationId = await core.root();

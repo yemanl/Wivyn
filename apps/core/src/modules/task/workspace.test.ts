@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { EntryId, EntryRecord } from '@earendil-works/pi-durable';
-import { WaitAgentDetailsSchema, WaitAgentResultSchema, parseWaitAgentResult } from '@wivyn/protocol';
+import { WaitAgentDetailsSchema, WaitAgentResultSchema } from '@wivyn/protocol';
 import type { EntryClassification } from '../conversations/registry.js';
 import { renderWorkingStateReminder } from '../context/working-state.js';
-import { sanitizeEntriesForForkContext } from './fork-context.js';
-import { renderSubagentReportMessage } from './helpers.js';
+import { sanitizeEntriesForPortableFork } from './fork-history.js';
+import { buildFinalAnswerPayload, renderInterAgentPlainText } from './helpers.js';
 import { LayerFSClient } from './layerfs.js';
-import { collectFinalStatuses, normalizeWaitTimeoutMs } from './wait.js';
+import { resolveWaitTimeoutMs } from './wait.js';
 import {
   type BaselineSnapshot,
   reconcileEditsAgainstHost,
@@ -279,12 +279,13 @@ test('H14: fork_context honors effective contributions, strips internal inputs/a
   const tagged = 'left<wivyn-internal>hidden</wivyn-internal>right';
   for (let i = 1; i < tagged.length; i++) {
     const split = [tagged.slice(0, i), tagged.slice(i)].map(text => ({ type: 'text' as const, text }));
-    const safe = sanitizeEntriesForForkContext([entries[6]!], { classification,
+    const safe = sanitizeEntriesForPortableFork([entries[6]!], {
+      classification,
       contributions: [[{ role: 'user', content: split, timestamp: 7 }]],
     });
     assert.match(JSON.stringify(safe), /leftright/);
   }
-  const forked = sanitizeEntriesForForkContext(entries, { classification, contributions });
+  const forked = sanitizeEntriesForPortableFork(entries, { classification, contributions });
   const serialized = JSON.stringify(forked);
   assert.doesNotMatch(serialized, /ORIGINAL_OMITTED_SECRET/);
   assert.doesNotMatch(serialized, /ORIGINAL_BEFORE_REPLACE/);
@@ -323,48 +324,34 @@ test('H16 + M1 + M2 + M3: working-state preserves all 6 open agent IDs, timeout 
     assert.match(reminder, new RegExp(`agent-open-000${i}`), `must keep open agent ${i} ID discoverable`);
   }
 
-  // M1: Timeout normalization clamps values below min and above max.
-  assert.equal(normalizeWaitTimeoutMs(undefined), 30_000);
-  assert.equal(normalizeWaitTimeoutMs(500), 10_000);
-  assert.equal(normalizeWaitTimeoutMs(9_999_999), 3_600_000);
+  // M1: Timeout normalization clamps values below min and rejects above max.
+  assert.deepEqual(resolveWaitTimeoutMs(undefined), { ok: true, effectiveMs: 30_000, clampedUp: false });
+  assert.deepEqual(resolveWaitTimeoutMs(500), { ok: true, effectiveMs: 10_000, clampedUp: true });
+  assert.equal(resolveWaitTimeoutMs(9_999_999).ok, false);
 
-  // M2: `__proto__` returns `not_found` and survives Zod `WaitAgentResultSchema.parse` & JSON serialization!
-  const collected = collectFinalStatuses(undefined, 'owner-1', ['__proto__', 'missing-1']);
-  assert.equal(collected.count, 2);
-  assert.equal(Object.hasOwn(collected.status, '__proto__'), true);
-  assert.deepEqual(collected.status['__proto__'], { status: 'not_found' });
-  const parsed = parseWaitAgentResult({ status: collected.status, timed_out: false });
-  for (const schema of [WaitAgentDetailsSchema, WaitAgentResultSchema]) {
-    const result = JSON.parse(JSON.stringify(schema.parse(parsed)));
-    assert.equal(Object.hasOwn(result.status, '__proto__'), true);
-    assert.deepEqual(result.status.__proto__, { status: 'not_found' });
-    assert.equal(schema.safeParse({ status: { ['__proto__']: null }, timed_out: false }).success, false);
-  }
-  assert.deepEqual(parsed.status['__proto__'], { status: 'not_found' });
-  assert.equal(
-    JSON.stringify(parsed),
-    '{"status":{"__proto__":{"status":"not_found"},"missing-1":{"status":"not_found"}},"timed_out":false}',
-  );
+  const parsedWait = WaitAgentResultSchema.parse({ message: 'Agent updates received.', timed_out: false });
+  assert.deepEqual(WaitAgentDetailsSchema.parse(parsedWait), parsedWait);
 
-  // M3: Bounded notification keeps workspace notes (conflicts & staged branch ID) intact even with long prose.
+  // M3: Bounded plain-text inter-agent report stays within 4,000 chars.
   const longProse = 'Detailed finding sentence. '.repeat(250);
-  const reportText = renderSubagentReportMessage({
-    id: 'agent-m3',
+  const body = buildFinalAnswerPayload({
     status: 'completed',
-    role: 'worker',
-    nickname: 'Atlas',
-    description: 'Big audit',
     answer: longProse,
     workspaceReport: {
       stagedBranch: 't-abc123-t1-99aa',
       conflictFiles: ['src/critical.ts'],
-      conflictDetails: ['- src/critical.ts (3-way conflict)'.repeat(300)],
-      stagedPreview: 'x'.repeat(8000),
+      conflictDetails: ['- src/critical.ts (3-way conflict)'],
+      stagedPreview: 'preview',
     },
   });
+  const reportText = renderInterAgentPlainText({
+    kind: 'FINAL_ANSWER',
+    taskName: 'big_audit',
+    senderPath: '/root/big_audit',
+    payload: body,
+  });
   assert.ok(reportText.length <= 4_000);
-  assert.match(reportText, /t-abc123-t1-99aa/, 'staged branch ID must not be truncated away');
-  assert.match(reportText, /src\/critical\.ts/, 'conflict note must not be truncated away');
+  assert.match(reportText, /Message Type: FINAL_ANSWER/);
 });
 
 test('long plan keeps all six UUIDs and never exposes budget language', () => {

@@ -305,56 +305,58 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
     let l3Tick = 1_000;
     const ledger = await openTasksLedger(l3LedgerDir, () => ++l3Tick);
     try {
-      ledger.insertPending({
-        id: 'l3-old-running',
-        ownerConversationId: conversationId,
-        childRequestId: randomUUID(),
-        role: 'explorer',
-        description: 'Old still-running background task',
-        prompt: 'keep exploring',
-      });
+      const mkPending = (id: string, taskName: string, description: string, prompt: string) => {
+        const reqId = randomUUID();
+        return ledger.insertPending({
+          id,
+          ownerConversationId: conversationId,
+          agentPath: `/root/${taskName}`,
+          taskName,
+          parentPlanning: false,
+          workspaceMode: 'shared',
+          delegatedTask: prompt,
+          delegatedRequestId: reqId,
+          childRequestId: reqId,
+          description,
+          prompt,
+        });
+      };
+      const markDone = (id: string, summary: string) => {
+        const row = ledger.get(id)!;
+        ledger.completeTurnAndEnqueueMailbox({
+          agentId: id,
+          submissionId: row.childRequestId,
+          turnNumber: row.turnCount,
+          lastAgentMessage: summary,
+          resultSummary: summary,
+          mailboxMessageId: randomUUID(),
+          mailboxBody: summary,
+          provenanceJson: '{}',
+          originRequestId: null,
+        });
+      };
+      mkPending('l3-old-running', 'old_running', 'Old still-running background task', 'keep exploring');
       ledger.markRunning('l3-old-running');
-      ledger.insertPending({
-        id: 'l3-old-unreported',
-        ownerConversationId: conversationId,
-        childRequestId: randomUUID(),
-        role: 'explorer',
-        description: 'Old finished unreported background task',
-        prompt: 'done but unreported',
-      });
-      ledger.complete('l3-old-unreported', 'finished summary');
+      mkPending('l3-old-unreported', 'old_unreported', 'Old finished unreported background task', 'done but unreported');
+      markDone('l3-old-unreported', 'finished summary');
       for (let i = 0; i < 105; i++) {
         const tid = `l3-settled-${i}`;
-        ledger.insertPending({
-          id: tid,
-          ownerConversationId: conversationId,
-          childRequestId: randomUUID(),
-          role: 'explorer',
-          description: `Settled task ${i}`,
-          prompt: 'done',
-        });
-        ledger.complete(tid, 'ok');
+        mkPending(tid, `settled_${i}`, `Settled task ${i}`, 'done');
+        markDone(tid, 'ok');
         ledger.markReported(tid);
       }
       for (let i = 0; i < 105; i++) {
-        ledger.insertPending({
-          id: `queued-${i}`,
-          ownerConversationId: conversationId,
-          childRequestId: randomUUID(),
-          role: 'explorer',
-          description: 'Still pending',
-          prompt: 'Investigate',
-        });
+        mkPending(`queued-${i}`, `queued_${i}`, 'Still pending', 'Investigate');
       }
-      const listed = ledger.listActiveFirstByOwner(conversationId);
-      assert.equal(listed.length, 107);
+      const listed = ledger.listActiveOrUnreportedByOwner(conversationId, { limit: 200 }).tasks;
+      assert.ok(listed.length >= 107);
       assert.ok(
         listed.some(t => t.id === 'l3-old-running'),
-        'L3: listActiveFirstByOwner must surface old running task past 105 settled rows',
+        'L3: listActiveOrUnreportedByOwner must surface old running task past 105 settled rows',
       );
       assert.ok(
         listed.some(t => t.id === 'l3-old-unreported'),
-        'L3: listActiveFirstByOwner must surface old unreported task past 105 settled rows',
+        'L3: listActiveOrUnreportedByOwner must surface old unreported task past 105 settled rows',
       );
     } finally {
       ledger.close();

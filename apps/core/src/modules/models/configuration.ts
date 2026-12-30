@@ -397,6 +397,20 @@ function migrateLegacyConfig(raw: unknown): ModelInput | undefined {
   return migrated.success ? migrated.data : undefined;
 }
 
+function stripRetiredModelSlots(raw: unknown): ModelInput | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (!obj.slots || typeof obj.slots !== 'object' || Array.isArray(obj.slots)) return undefined;
+  const slots = obj.slots as Record<string, unknown>;
+  if (!('subagentExplorer' in slots) && !('subagentWorker' in slots)) return undefined;
+  const { subagentExplorer: _e, subagentWorker: _w, ...remainingSlots } = slots;
+  const { slots: _origSlots, ...restObj } = obj;
+  const candidate =
+    Object.keys(remainingSlots).length > 0 ? { ...restObj, slots: remainingSlots } : restObj;
+  const parsed = ModelInputSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : undefined;
+}
+
 /**
  * `<home>/config.json`, written atomically with mode 0600. A saved gateway without a new key keeps the key it had
  * only when normalized `baseUrl` and `api` both match, so keys never migrate across endpoints or protocols.
@@ -411,7 +425,7 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
     if (direct.success) {
       file = direct.data;
     } else {
-      const migrated = migrateLegacyConfig(parsed);
+      const migrated = stripRetiredModelSlots(parsed) ?? migrateLegacyConfig(parsed);
       if (!migrated) throw new ModuleError('invalid_model_config');
       file = migrated;
       needsRewrite = true;

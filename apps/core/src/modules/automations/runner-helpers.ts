@@ -5,8 +5,6 @@ import {
   AGENT_BRANCH_TOOL,
   AgentBranchDetailsSchema,
   ModuleError,
-  WAIT_AGENT_TOOL,
-  WaitAgentDetailsSchema,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext, ROUTINE_TRIGGER_MAX_MESSAGE_CHARS } from '../../runtime/module.js';
 import type { RequestResult, RequestToolResult } from '../conversations/types.js';
@@ -36,7 +34,7 @@ export const ROUTINE_SILENT_INSTRUCTION = [
 
 export const CODE_DRY_RUN_INSTRUCTION = [
   '[Automation mode: code_dry_run]',
-  'Run all code edits and file modifications inside an isolated LayerFS `dry_run` subagent (`spawn_agent({ agent_type: "worker", mode: "dry_run", ... })` followed by `wait_agent`) so background code changes stay staged on a LayerFS branch without mutating the host working tree.',
+  'Run all code edits and file modifications inside an isolated LayerFS `dry_run` subagent (`spawn_agent({ task_name: "dry_run_changes", message: "...", mode: "dry_run" })` followed by `wait_agent`) so background code changes stay staged on a LayerFS branch without mutating the host working tree.',
   'Include the staged branch ID and a concise summary of proposed changes in your reply so the owner can review and apply or discard them via `agent_branch`.',
 ].join('\n');
 
@@ -95,49 +93,48 @@ export function summarizeOutput(text: string): string {
   return chosen.slice(0, MAX_SUMMARY_CHARS);
 }
 
-/** Reads the active staged LayerFS branch from structured `wait_agent` / `agent_branch` tool results for a single run. */
+/**
+ * Resolves the active staged LayerFS branch for a `code_dry_run` routine run from the durable task
+ * ledger (`listStagedBranchesForRequest`), excluding any branches already applied or discarded.
+ * Also supports inspecting `agent_branch` tool results if the task module is unavailable.
+ */
+export function resolveStagedBranchForRun(
+  ctx: ModuleContext,
+  conversationId: string,
+  requestId: string,
+  toolResults: readonly RequestToolResult[],
+): string | null {
+  const consumed = new Set<string>();
+  for (const tool of toolResults) {
+    if (tool.isError || tool.name !== AGENT_BRANCH_TOOL) continue;
+    const parsed = AgentBranchDetailsSchema.safeParse(tool.details);
+    if (parsed.success) consumed.add(parsed.data.branch.trim());
+  }
+
+  if (ctx.has('task')) {
+    const persisted = ctx.use('task').listStagedBranchesForRequest(conversationId, requestId);
+    const active = persisted.filter(
+      item => item.status === 'staged' && !consumed.has(item.branch.trim()),
+    );
+    const latest = active.at(-1);
+    if (latest?.branch) return latest.branch.slice(0, 200);
+  }
+  return null;
+}
+
+/** Legacy helper kept for pure tool-result inspection; V2 `code_dry_run` uses `resolveStagedBranchForRun`. */
 export function extractStagedBranchFromTools(
   toolResults: readonly RequestToolResult[],
 ): string | null {
-  const active: string[] = [];
-  const pushBranch = (branch: string | undefined) => {
-    const trimmed = branch?.trim();
-    if (!trimmed) return;
-    const idx = active.indexOf(trimmed);
-    if (idx >= 0) active.splice(idx, 1);
-    active.push(trimmed);
-  };
-  const dropBranch = (branch: string | undefined) => {
-    const trimmed = branch?.trim();
-    if (!trimmed) return;
-    const idx = active.indexOf(trimmed);
-    if (idx >= 0) active.splice(idx, 1);
-  };
-
-  for (const tool of toolResults) {
+  for (let i = toolResults.length - 1; i >= 0; i--) {
+    const tool = toolResults[i]!;
     if (tool.isError) continue;
     if (tool.name === AGENT_BRANCH_TOOL) {
       const parsed = AgentBranchDetailsSchema.safeParse(tool.details);
-      if (parsed.success) {
-        dropBranch(parsed.data.branch);
-      }
-      continue;
-    }
-    if (tool.name === WAIT_AGENT_TOOL) {
-      const parsed = WaitAgentDetailsSchema.safeParse(tool.details);
-      if (!parsed.success) continue;
-      for (const branch of parsed.data.stagedBranches ?? []) {
-        pushBranch(branch);
-      }
-      for (const entry of Object.values(parsed.data.status)) {
-        if (entry.status === 'completed' && entry.stagedBranch) {
-          pushBranch(entry.stagedBranch);
-        }
-      }
+      if (parsed.success) return null;
     }
   }
-  const branch = active.at(-1);
-  return branch ? branch.slice(0, 200) : null;
+  return null;
 }
 
 /** Reads a structured `routine_report_silent` tool result from the terminating answer round. */

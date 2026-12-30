@@ -16,7 +16,7 @@ import {
   DEFAULT_SCRIPT_TIMEOUT_MS,
   execFileWithOptionalStdin,
   extractSilentFromTools,
-  extractStagedBranchFromTools,
+  resolveStagedBranchForRun,
   formatExecError,
   MAX_SCRIPT_BUFFER_BYTES,
   MAX_SCRIPT_STDIN_BYTES,
@@ -46,7 +46,7 @@ export {
   CODE_DRY_RUN_INSTRUCTION,
   DEFAULT_SCRIPT_TIMEOUT_MS,
   extractSilentFromTools,
-  extractStagedBranchFromTools,
+  resolveStagedBranchForRun,
   resolveSafeScriptPath,
   ROUTINE_SILENT_INSTRUCTION,
   sanitizeScriptEnv,
@@ -536,7 +536,9 @@ export function createAutomationRunner(
     reviewAborted = false,
   ): AutomationRun {
     const stagedBranch =
-      mode === 'code_dry_run' ? extractStagedBranchFromTools(result.toolResults) : null;
+      mode === 'code_dry_run'
+        ? resolveStagedBranchForRun(ctx, conversationId, result.requestId, result.toolResults)
+        : null;
     const silentOutcome = extractSilentFromTools(result.toolResults);
 
     if (reviewAborted) {

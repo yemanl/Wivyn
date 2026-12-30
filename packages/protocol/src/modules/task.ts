@@ -2,42 +2,46 @@ import { z } from 'zod';
 import { ThinkingLevelSchema } from './models.js';
 
 /**
- * Multi-agent subagent tools (ADR-0040): Codex Multi-Agent V1 parity (`spawn_agent`, `send_input`,
- * `wait_agent`, `close_agent`, `resume_agent`) plus Wivyn's LayerFS staged branch tool (`agent_branch`).
+ * Multi-agent subagent tools (ADR-0041): Codex Multi-Agent V2 tool surface (`spawn_agent`,
+ * `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`) plus Wivyn's
+ * LayerFS staged branch tool (`agent_branch`) for opt-in `dry_run` workspaces.
  */
 export const SPAWN_AGENT_TOOL = 'spawn_agent';
-export const SEND_INPUT_TOOL = 'send_input';
+export const SEND_MESSAGE_TOOL = 'send_message';
+export const FOLLOWUP_TASK_TOOL = 'followup_task';
 export const WAIT_AGENT_TOOL = 'wait_agent';
-export const CLOSE_AGENT_TOOL = 'close_agent';
-export const RESUME_AGENT_TOOL = 'resume_agent';
+export const INTERRUPT_AGENT_TOOL = 'interrupt_agent';
+export const LIST_AGENTS_TOOL = 'list_agents';
 export const AGENT_BRANCH_TOOL = 'agent_branch';
 
 export const SUBAGENT_TOOLS = [
   SPAWN_AGENT_TOOL,
-  SEND_INPUT_TOOL,
+  SEND_MESSAGE_TOOL,
+  FOLLOWUP_TASK_TOOL,
   WAIT_AGENT_TOOL,
-  CLOSE_AGENT_TOOL,
-  RESUME_AGENT_TOOL,
+  INTERRUPT_AGENT_TOOL,
+  LIST_AGENTS_TOOL,
   AGENT_BRANCH_TOOL,
 ] as const;
 export type SubagentToolName = (typeof SUBAGENT_TOOLS)[number];
 
 export const SUBAGENT_LIMITS = {
   maxDepth: 1,
-  maxThreads: 6,
+  maxActiveSubagents: 3,
   defaultWaitTimeoutMs: 30_000,
   minWaitTimeoutMs: 10_000,
   maxWaitTimeoutMs: 3_600_000,
   message: 4_000,
   description: 100,
-  maxTargets: 32,
+  taskNameMaxLength: 64,
+  agentPathMaxLength: 256,
 } as const;
 
-export const AgentRoleSchema = z.enum(['default', 'explorer', 'worker']);
-export type AgentRole = z.infer<typeof AgentRoleSchema>;
+export const AgentWorkspaceModeSchema = z.enum(['shared', 'dry_run']);
+export type AgentWorkspaceMode = z.infer<typeof AgentWorkspaceModeSchema>;
 
-export const AgentModeSchema = z.enum(['apply', 'dry_run']);
-export type AgentMode = z.infer<typeof AgentModeSchema>;
+export const ForkTurnsSchema = z.enum(['all', 'none']);
+export type ForkTurns = z.infer<typeof ForkTurnsSchema>;
 
 export const AgentBranchActionSchema = z.enum(['apply', 'discard']);
 export type AgentBranchAction = z.infer<typeof AgentBranchActionSchema>;
@@ -61,8 +65,6 @@ export const AgentStatusSchema = z.discriminatedUnion('status', [
     status: z.literal('completed'),
     last_agent_message: z.string().nullable().optional(),
     changedFiles: z.array(z.string()).optional(),
-    mergedFiles: z.array(z.string()).optional(),
-    conflictFiles: z.array(z.string()).optional(),
     stagedBranch: z.string().optional(),
   }),
   z.strictObject({ status: z.literal('errored'), message: z.string() }),
@@ -71,124 +73,113 @@ export const AgentStatusSchema = z.discriminatedUnion('status', [
 ]);
 export type AgentStatus = z.infer<typeof AgentStatusSchema>;
 
-/** Codex parity: final iff status is NOT `pending_init`, `running`, or `interrupted`. */
+/** True when status represents an active running slot (`pending_init` or `running`). */
+export function isActiveAgentStatus(status: AgentStatus | AgentStatusKind): boolean {
+  const kind = typeof status === 'string' ? status : status.status;
+  return kind === 'pending_init' || kind === 'running';
+}
+
+/** True when status is settled (`completed`, `errored`, `shutdown`, or `not_found`). */
 export function isFinalAgentStatus(status: AgentStatus | AgentStatusKind): boolean {
   const kind = typeof status === 'string' ? status : status.status;
   return kind !== 'pending_init' && kind !== 'running' && kind !== 'interrupted';
 }
 
 export const SpawnAgentArgumentsSchema = z.strictObject({
+  task_name: z.string().trim().min(1).max(SUBAGENT_LIMITS.taskNameMaxLength),
   message: z.string().trim().min(1).max(SUBAGENT_LIMITS.message),
-  agent_type: AgentRoleSchema.optional(),
-  fork_context: z.boolean().optional(),
+  fork_turns: ForkTurnsSchema.optional(),
   model: z.string().trim().min(1).max(200).optional(),
   reasoning_effort: ThinkingLevelSchema.optional(),
-  mode: AgentModeSchema.optional(),
+  mode: AgentWorkspaceModeSchema.optional(),
 });
 export type SpawnAgentArguments = z.infer<typeof SpawnAgentArgumentsSchema>;
 
 export const SpawnAgentResultSchema = z.strictObject({
-  agent_id: z.uuid(),
-  nickname: z.string().min(1).max(64).nullable(),
+  task_name: z.string().min(1).max(SUBAGENT_LIMITS.taskNameMaxLength),
+  agent_path: z.string().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
 });
 export type SpawnAgentResult = z.infer<typeof SpawnAgentResultSchema>;
 
 export const SpawnAgentDetailsSchema = z.strictObject({
   agent_id: z.uuid(),
+  task_name: z.string().min(1).max(SUBAGENT_LIMITS.taskNameMaxLength),
+  agent_path: z.string().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
   conversationId: z.uuid(),
-  role: AgentRoleSchema,
-  nickname: z.string().min(1).max(64).nullable().optional(),
-  mode: AgentModeSchema.optional(),
+  mode: AgentWorkspaceModeSchema.optional(),
+  fork_turns: ForkTurnsSchema.optional(),
+  model: z.string().min(1).max(200).optional(),
 });
 export type SpawnAgentDetails = z.infer<typeof SpawnAgentDetailsSchema>;
 
-export const SendInputArgumentsSchema = z.strictObject({
-  target: z.string().trim().min(1).max(128),
+export const SendMessageArgumentsSchema = z.strictObject({
+  target: z.string().trim().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
   message: z.string().trim().min(1).max(SUBAGENT_LIMITS.message),
-  interrupt: z.boolean().optional(),
 });
-export type SendInputArguments = z.infer<typeof SendInputArgumentsSchema>;
+export type SendMessageArguments = z.infer<typeof SendMessageArgumentsSchema>;
 
-export const SendInputResultSchema = z.strictObject({
-  submission_id: z.uuid(),
+export const SendMessageResultSchema = z.strictObject({
+  ok: z.boolean(),
 });
-export type SendInputResult = z.infer<typeof SendInputResultSchema>;
+export type SendMessageResult = z.infer<typeof SendMessageResultSchema>;
+
+export const FollowupTaskArgumentsSchema = z.strictObject({
+  target: z.string().trim().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
+  message: z.string().trim().min(1).max(SUBAGENT_LIMITS.message),
+});
+export type FollowupTaskArguments = z.infer<typeof FollowupTaskArgumentsSchema>;
+
+export const FollowupTaskResultSchema = z.strictObject({
+  ok: z.boolean(),
+  agent_path: z.string().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
+});
+export type FollowupTaskResult = z.infer<typeof FollowupTaskResultSchema>;
 
 export const WaitAgentArgumentsSchema = z.strictObject({
-  targets: z.array(z.string().trim().min(1).max(128)).min(1).max(SUBAGENT_LIMITS.maxTargets),
   timeout_ms: z.number().int().positive().optional(),
 });
 export type WaitAgentArguments = z.infer<typeof WaitAgentArgumentsSchema>;
 
-// Prefix every key before Zod's record parser, then restore own data properties.
-// overwrite keeps the record's JSON Schema (and Swift dictionary type) intact.
-const AgentStatusMapSchema = z.preprocess(value => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-  if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) return null;
-  return Object.fromEntries(Object.keys(value).map(key =>
-    ['_' + key, Object.getOwnPropertyDescriptor(value, key)?.value]));
-}, z.record(z.string(), AgentStatusSchema).overwrite(record =>
-  Object.fromEntries(Object.entries(record).map(([key, status]) => [key.slice(1), status]))));
-
 export const WaitAgentResultSchema = z.strictObject({
-  status: AgentStatusMapSchema,
+  message: z.string(),
   timed_out: z.boolean(),
 });
 export type WaitAgentResult = z.infer<typeof WaitAgentResultSchema>;
 
 export const WaitAgentDetailsSchema = z.strictObject({
-  status: AgentStatusMapSchema,
+  message: z.string(),
   timed_out: z.boolean(),
-  conversationIds: z.array(z.uuid()).optional(),
-  changedFiles: z.array(z.string()).optional(),
-  mergedFiles: z.array(z.string()).optional(),
-  conflictFiles: z.array(z.string()).optional(),
-  stagedBranches: z.array(z.string()).optional(),
 });
 export type WaitAgentDetails = z.infer<typeof WaitAgentDetailsSchema>;
 
-export function parseAgentStatusRecord(input: Record<string, unknown>): Record<string, AgentStatus> {
-  return AgentStatusMapSchema.parse(input);
-}
-
-export function parseWaitAgentResult(input: {
-  status: Record<string, unknown>;
-  timed_out: boolean;
-}): WaitAgentResult {
-  return WaitAgentResultSchema.parse(input);
-}
-
-export function parseWaitAgentDetails(input: {
-  status: Record<string, unknown>;
-  timed_out: boolean;
-  conversationIds?: string[] | undefined;
-  changedFiles?: string[] | undefined;
-  mergedFiles?: string[] | undefined;
-  conflictFiles?: string[] | undefined;
-  stagedBranches?: string[] | undefined;
-}): WaitAgentDetails {
-  return WaitAgentDetailsSchema.parse(input);
-}
-
-export const CloseAgentArgumentsSchema = z.strictObject({
-  target: z.string().trim().min(1).max(128),
+export const InterruptAgentArgumentsSchema = z.strictObject({
+  target: z.string().trim().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
 });
-export type CloseAgentArguments = z.infer<typeof CloseAgentArgumentsSchema>;
+export type InterruptAgentArguments = z.infer<typeof InterruptAgentArgumentsSchema>;
 
-export const CloseAgentResultSchema = z.strictObject({
+export const InterruptAgentResultSchema = z.strictObject({
   previous_status: AgentStatusSchema,
 });
-export type CloseAgentResult = z.infer<typeof CloseAgentResultSchema>;
+export type InterruptAgentResult = z.infer<typeof InterruptAgentResultSchema>;
 
-export const ResumeAgentArgumentsSchema = z.strictObject({
-  id: z.string().trim().min(1).max(128),
+export const ListAgentsArgumentsSchema = z.strictObject({
+  path_prefix: z.string().trim().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength).optional(),
 });
-export type ResumeAgentArguments = z.infer<typeof ResumeAgentArgumentsSchema>;
+export type ListAgentsArguments = z.infer<typeof ListAgentsArgumentsSchema>;
 
-export const ResumeAgentResultSchema = z.strictObject({
-  status: AgentStatusSchema,
+export const ListAgentsEntrySchema = z.strictObject({
+  agent_name: z.string().min(1).max(SUBAGENT_LIMITS.taskNameMaxLength),
+  agent_path: z.string().min(1).max(SUBAGENT_LIMITS.agentPathMaxLength),
+  agent_status: AgentStatusSchema,
+  workspace_mode: AgentWorkspaceModeSchema.optional(),
+  staged_branch: z.string().min(1).max(64).optional(),
 });
-export type ResumeAgentResult = z.infer<typeof ResumeAgentResultSchema>;
+export type ListAgentsEntry = z.infer<typeof ListAgentsEntrySchema>;
+
+export const ListAgentsResultSchema = z.strictObject({
+  agents: z.array(ListAgentsEntrySchema),
+});
+export type ListAgentsResult = z.infer<typeof ListAgentsResultSchema>;
 
 export const AgentBranchArgumentsSchema = z.strictObject({
   action: AgentBranchActionSchema,

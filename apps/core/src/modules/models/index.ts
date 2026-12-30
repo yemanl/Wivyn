@@ -64,6 +64,10 @@ export type ModelsApi = {
   embeddingModel(): { fingerprint: string; dimensions: number } | null;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
+  /** Strictly resolve any configured model by its stable ID in the user's configuration; undefined when unknown/unavailable. */
+  resolveConfiguredModel(modelId: string): (ModelRef & { api: string }) | undefined;
+  /** Return provider/model/api metadata for a resolved model ref, or undefined if unavailable. */
+  modelMetadata(ref: ModelRef | undefined): (ModelRef & { api: string }) | undefined;
   /** Strictly resolve a configured ModelSlot if set and still present in the gateway; returns undefined otherwise. */
   slotModel(slot: ModelSlot): ModelRef | undefined;
   /** The thinking level for `model`: `'off'` when the model does not reason, `saved` when given, otherwise the model's configured default (`'medium'`). */
@@ -341,6 +345,18 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         modelFor: saved => {
           const resolved = resolveModel(saved);
           return resolved ? { provider: resolved.provider, modelId: resolved.id } : current.model;
+        },
+        resolveConfiguredModel(modelId: string) {
+          const trimmed = modelId.trim();
+          if (!trimmed) return undefined;
+          const direct = current.models.getModel(GATEWAY, trimmed);
+          if (direct) return { provider: direct.provider, modelId: direct.id, api: direct.api };
+          const anyMatch = current.models.getModels().find(m => m.id === trimmed);
+          return anyMatch ? { provider: anyMatch.provider, modelId: anyMatch.id, api: anyMatch.api } : undefined;
+        },
+        modelMetadata(ref) {
+          const resolved = resolveModel(ref);
+          return resolved ? { provider: resolved.provider, modelId: resolved.id, api: resolved.api } : undefined;
         },
         slotModel(slot: ModelSlot) {
           const chosenId = current.slots[slot];

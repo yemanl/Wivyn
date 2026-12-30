@@ -141,8 +141,7 @@ test('model and reasoning_effort overrides allow only configured subagent slots 
     defaultModel: 'main-model',
     compaction: { enabled: true, thresholdPercent: 85 },
     slots: {
-      subagentExplorer: 'custom-explorer-model',
-      subagentWorker: 'other/custom-worker',
+      subagentDefault: 'custom-explorer-model',
     },
   });
 
@@ -169,7 +168,7 @@ test('model and reasoning_effort overrides allow only configured subagent slots 
     .listTasks(convId)
     .find(r => r.prompt === 'MODEL_EXPLICIT_OVERRIDE');
   assert.equal(workerRow?.modelId, 'other/custom-worker');
-  assert.equal(workerRow?.thinkingLevel, 'high');
+  assert.equal(workerRow?.reasoningEffort, 'high');
 });
 
 test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches for agent_branch, and clean up mounts on close_agent', async t => {
@@ -372,20 +371,15 @@ test('explicit and role slots use any available configured model and reject unkn
         thinkingFor: () => 'off',
       }),
     } as unknown as ModuleContext;
-    const base = { role: 'worker' as const, parentThinking: undefined, parentModel: undefined };
-    for (const requestedModel of [undefined, 'subagentWorker']) {
-      const result = resolveSubagentModelAndThinking(ctx, { ...base, requestedModel });
-      assert.equal(result.ok, true);
-      if (result.ok) assert.deepEqual(result.model, { provider: 'gateway', modelId });
-    }
-    for (const requestedModel of [modelId, 'unknown-model', 'subagentDefault']) {
-      const result = resolveSubagentModelAndThinking(ctx, { ...base, requestedModel });
-      assert.equal(result.ok, false);
-    }
+    const base = { parentThinking: undefined, parentModel: undefined };
+    const result = resolveSubagentModelAndThinking(ctx, { ...base, requestedModel: modelId });
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual(result.model, { provider: 'gateway', modelId });
+    const bad = resolveSubagentModelAndThinking(ctx, { ...base, requestedModel: 'unknown-model' });
+    assert.equal(bad.ok, false);
     const parentModel = { provider: 'gateway', modelId: 'main-model' };
     const inherited = resolveSubagentModelAndThinking(ctx, {
       ...base,
-      role: 'explorer',
       parentModel,
     });
     assert.equal(inherited.ok, true);

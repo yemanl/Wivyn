@@ -1,36 +1,5 @@
-import {
-  SUBAGENT_LIMITS,
-  ThinkingLevelSchema,
-  type AgentRole,
-  type ModelSlot,
-  type ThinkingLevel,
-} from '@wivyn/protocol';
+import { SUBAGENT_LIMITS, ThinkingLevelSchema, type ThinkingLevel } from '@wivyn/protocol';
 import { type ModuleContext, Type } from '../../runtime/module.js';
-
-const SUBAGENT_SLOT_NAMES = new Set<ModelSlot>([
-  'subagentDefault',
-  'subagentExplorer',
-  'subagentWorker',
-]);
-
-function roleToModelSlot(role: AgentRole): ModelSlot {
-  switch (role) {
-    case 'explorer':
-      return 'subagentExplorer';
-    case 'worker':
-      return 'subagentWorker';
-    case 'default':
-      return 'subagentDefault';
-  }
-}
-
-const agentTypeParam = Type.Union(
-  [Type.Literal('default'), Type.Literal('explorer'), Type.Literal('worker')],
-  {
-    description:
-      'Role for the new agent: `default` (general working agent), `explorer` (read-only codebase search/investigation, safe while planning), or `worker` (execution and production changes with explicit file ownership). Defaults to `default`.',
-  },
-);
 
 const thinkingEffortParam = Type.Union(
   [
@@ -48,83 +17,94 @@ const thinkingEffortParam = Type.Union(
   },
 );
 
-const modeParam = Type.Union([Type.Literal('apply'), Type.Literal('dry_run')], {
+const forkTurnsParam = Type.Union([Type.Literal('all'), Type.Literal('none')], {
   description:
-    'Project-bound `default`/`worker` agents only: `apply` (default) 3-way merges clean LayerFS edits on completion; `dry_run` stages edits on a LayerFS branch for explicit `agent_branch` apply/discard.',
+    'Context inheritance mode: `"all"` (default, inherits parent effective context — native full fork when same model/compatible format, portable context across providers) or `"none"` (fresh context with only `message`).',
+});
+
+const modeParam = Type.Union([Type.Literal('shared'), Type.Literal('dry_run')], {
+  description:
+    'Workspace mode: `"shared"` (default, edits project files directly in the shared working directory) or `"dry_run"` (isolated LayerFS workspace staging edits on a branch for explicit `agent_branch` apply/discard; fails loudly if LayerFS is unavailable).',
 });
 
 export const spawnParameters = Type.Object({
+  task_name: Type.String({
+    minLength: 1,
+    maxLength: SUBAGENT_LIMITS.taskNameMaxLength,
+    description:
+      'Short unique identifier for this subagent under `/root/<task_name>` (lowercase ASCII letters, digits, underscores only; rejects `root`, `.`, `..`, `/`).',
+  }),
   message: Type.String({
     minLength: 1,
     maxLength: SUBAGENT_LIMITS.message,
-    description: 'Initial task prompt and deliverables for the subagent.',
+    description: 'Initial task prompt, file/module ownership boundaries, and deliverables for the subagent.',
   }),
-  agent_type: Type.Optional(agentTypeParam),
-  fork_context: Type.Optional(
-    Type.Boolean({
-      description:
-        'When true, copy sanitized prior parent user/assistant conversation messages (without raw tool payloads or reasoning blocks) into the child before its initial prompt. Defaults to false.',
-    }),
-  ),
+  fork_turns: Type.Optional(forkTurnsParam),
   model: Type.Optional(
     Type.String({
       minLength: 1,
       maxLength: 200,
       description:
-        'Optional configured subagent model slot using any available model in the user model configuration (`subagentDefault`, `subagentExplorer`, `subagentWorker`). Omit to use the role slot or inherit the parent model.',
+        'Optional stable model ID from the user model configuration. Precedence: explicit `model` > configured `subagentDefault` > parent model.',
     }),
   ),
   reasoning_effort: Type.Optional(thinkingEffortParam),
   mode: Type.Optional(modeParam),
 });
 
-export const sendInputParameters = Type.Object({
+export const sendMessageParameters = Type.Object({
   target: Type.String({
     minLength: 1,
-    maxLength: 128,
-    description: 'Agent ID returned by `spawn_agent`.',
+    maxLength: SUBAGENT_LIMITS.agentPathMaxLength,
+    description:
+      'Target agent path (absolute `/root` or `/root/<task_name>`, or relative to caller path).',
   }),
   message: Type.String({
     minLength: 1,
     maxLength: SUBAGENT_LIMITS.message,
-    description: 'Follow-up message to send to the agent.',
+    description: 'Non-empty message to queue into the target agent mailbox (steers if running; does not wake an idle agent).',
   }),
-  interrupt: Type.Optional(
-    Type.Boolean({
-      description:
-        'When true, aborts any active turn on the target agent and starts this message immediately. When false or omitted, queues behind an active turn or starts a new turn if idle.',
-    }),
-  ),
+});
+
+export const followupTaskParameters = Type.Object({
+  target: Type.String({
+    minLength: 1,
+    maxLength: SUBAGENT_LIMITS.agentPathMaxLength,
+    description:
+      'Target subagent path (absolute `/root/<task_name>` or relative to caller path; cannot target `/root`).',
+  }),
+  message: Type.String({
+    minLength: 1,
+    maxLength: SUBAGENT_LIMITS.message,
+    description: 'Non-empty follow-up task instructions to run on the target subagent.',
+  }),
 });
 
 export const waitParameters = Type.Object({
-  targets: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), {
-    minItems: 1,
-    maxItems: SUBAGENT_LIMITS.maxTargets,
-    description: 'Non-empty list of agent IDs to wait for.',
-  }),
   timeout_ms: Type.Optional(
     Type.Integer({
       minimum: 1,
-      description: `Maximum time in milliseconds to wait before timing out (default ${SUBAGENT_LIMITS.defaultWaitTimeoutMs}, clamped to ${SUBAGENT_LIMITS.minWaitTimeoutMs}..${SUBAGENT_LIMITS.maxWaitTimeoutMs}).`,
+      description: `Maximum time in milliseconds to wait for mailbox updates (default ${SUBAGENT_LIMITS.defaultWaitTimeoutMs}, min ${SUBAGENT_LIMITS.minWaitTimeoutMs}, max ${SUBAGENT_LIMITS.maxWaitTimeoutMs}).`,
     }),
   ),
 });
 
-export const closeParameters = Type.Object({
+export const interruptParameters = Type.Object({
   target: Type.String({
     minLength: 1,
-    maxLength: 128,
-    description: 'Agent ID to close (`shutdown`), releasing its concurrency slot and LayerFS mount.',
+    maxLength: SUBAGENT_LIMITS.agentPathMaxLength,
+    description: 'Target subagent path to interrupt (cannot target `/root` or self).',
   }),
 });
 
-export const resumeParameters = Type.Object({
-  id: Type.String({
-    minLength: 1,
-    maxLength: 128,
-    description: 'Previously closed (`shutdown`) agent ID to reopen.',
-  }),
+export const listAgentsParameters = Type.Object({
+  path_prefix: Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: SUBAGENT_LIMITS.agentPathMaxLength,
+      description: 'Optional agent path prefix filter (defaults to `/root`).',
+    }),
+  ),
 });
 
 export const agentBranchParameters = Type.Object({
@@ -134,7 +114,7 @@ export const agentBranchParameters = Type.Object({
   branch: Type.String({
     minLength: 1,
     maxLength: 64,
-    description: 'The staged LayerFS branch ID returned by a `dry_run` subagent.',
+    description: 'The staged LayerFS branch ID produced by a `dry_run` subagent.',
   }),
 });
 
@@ -163,10 +143,17 @@ export function formatBranchRejection(
   }
 }
 
+/**
+ * Resolves subagent model and thinking level with strict precedence:
+ *   explicit `spawn_agent.model` > configured `slots.subagentDefault` > parent model.
+ *
+ * Accepts any stable user-configured model ID (no hardcoded allowlist). Fails loudly when an
+ * explicit `model` is unknown or unavailable. Switching models without explicit `reasoning_effort`
+ * uses the target model's default thinking level.
+ */
 export function resolveSubagentModelAndThinking(
   ctx: ModuleContext,
   params: {
-    role: AgentRole;
     requestedModel?: string | undefined;
     requestedEffort?: ThinkingLevel | undefined;
     parentModel: { provider: string; modelId: string } | undefined;
@@ -177,32 +164,42 @@ export function resolveSubagentModelAndThinking(
       ok: true;
       model: { provider: string; modelId: string } | undefined;
       thinking: ThinkingLevel;
+      parentApi?: string | undefined;
+      childApi?: string | undefined;
     }
   | { ok: false; error: string } {
   const modelsApi = ctx.has('models') ? ctx.use('models') : undefined;
   const trimmedRequested = params.requestedModel?.trim();
   let resolvedModel = params.parentModel;
-  let overriddenModel = false;
+  let switchedModel = false;
 
   if (trimmedRequested) {
     if (!modelsApi) {
-      return { ok: false, error: `Model "${trimmedRequested}" is not configured.` };
+      return { ok: false, error: `Model "${trimmedRequested}" is not configured or unavailable.` };
     }
-    if (!SUBAGENT_SLOT_NAMES.has(trimmedRequested as ModelSlot)) {
-      return { ok: false, error: 'Model is not configured as a subagent slot. Specify subagentDefault, subagentExplorer or subagentWorker.' };
+    const found = modelsApi.resolveConfiguredModel(trimmedRequested);
+    if (!found) {
+      return {
+        ok: false,
+        error: `Model "${trimmedRequested}" is not configured or unavailable in your model settings.`,
+      };
     }
-  }
-  const slot = (trimmedRequested || roleToModelSlot(params.role)) as ModelSlot;
-  const chosen = modelsApi?.slotModel(slot);
-  if (chosen) {
-    resolvedModel = chosen;
-    overriddenModel = Boolean(trimmedRequested) || chosen.modelId !== params.parentModel?.modelId;
-  } else if (trimmedRequested) {
-    return { ok: false, error: 'Model slot is not configured with an available model.' };
+    resolvedModel = { provider: found.provider, modelId: found.modelId };
+    switchedModel =
+      resolvedModel.modelId !== params.parentModel?.modelId ||
+      resolvedModel.provider !== params.parentModel?.provider;
+  } else {
+    const slotDefault = modelsApi?.slotModel('subagentDefault');
+    if (slotDefault) {
+      resolvedModel = slotDefault;
+      switchedModel =
+        resolvedModel.modelId !== params.parentModel?.modelId ||
+        resolvedModel.provider !== params.parentModel?.provider;
+    }
   }
 
   const parentParsedThinking = ThinkingLevelSchema.safeParse(params.parentThinking);
-  const fallbackThinking = overriddenModel
+  const fallbackThinking = switchedModel
     ? undefined
     : parentParsedThinking.success
       ? parentParsedThinking.data
@@ -212,5 +209,14 @@ export function resolveSubagentModelAndThinking(
     ? modelsApi.thinkingFor(resolvedModel, preferredThinking)
     : (preferredThinking ?? 'off');
 
-  return { ok: true, model: resolvedModel, thinking: resolvedThinking };
+  const parentMeta = modelsApi?.modelMetadata(params.parentModel);
+  const childMeta = modelsApi?.modelMetadata(resolvedModel);
+
+  return {
+    ok: true,
+    model: resolvedModel,
+    thinking: resolvedThinking,
+    parentApi: parentMeta?.api,
+    childApi: childMeta?.api,
+  };
 }

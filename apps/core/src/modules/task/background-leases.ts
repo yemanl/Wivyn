@@ -4,169 +4,17 @@ import {
   type Conversation,
   type ConversationDocToken,
 } from '@earendil-works/pi-durable';
-import { SUBAGENT_LIMITS, type AgentStatus } from '@wivyn/protocol';
-import { BACKGROUND_CONTEXT, type ModuleContext, ModuleError } from '../../runtime/module.js';
+import type { AgentStatus } from '@wivyn/protocol';
+import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import type { PendingFinalization } from './background-execution.js';
 import type { SubagentState } from './background-spawn.js';
-import { renderSubagentReport, reportStatusFor } from './helpers.js';
 import {
   type SubagentRecord,
-  type SubagentReportOutboxRecord,
   type SubagentSubmissionRecord,
   type TasksLedger,
   toVisibleAgentStatus,
 } from './ledger.js';
 import type { TurnWorkspaceManager, WorkspaceLease } from './workspace.js';
-
-const OUTBOX_RETRY_BASE_MS = 250;
-const OUTBOX_RETRY_MAX_MS = 5_000;
-const OUTBOX_MAX_BACKOFF_ATTEMPTS = 10;
-
-export function createOutboxDeliverer(deps: {
-  readonly ctx: ModuleContext;
-  readonly getLedger: () => TasksLedger | undefined;
-  readonly isStopped: () => boolean;
-  readonly modelsReady: () => boolean;
-}) {
-  const { ctx, getLedger, isStopped, modelsReady } = deps;
-  const conversations = () => ctx.use('conversations');
-
-  let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let retryAttempts = 0;
-
-  function clearRetryTimer(): void {
-    if (retryTimer !== undefined) {
-      clearTimeout(retryTimer);
-      retryTimer = undefined;
-    }
-  }
-
-  function resetBackoff(): void {
-    retryAttempts = 0;
-  }
-
-  function scheduleRetry(): void {
-    if (isStopped() || retryTimer !== undefined) return;
-    if (retryAttempts >= OUTBOX_MAX_BACKOFF_ATTEMPTS) return;
-    const delay = Math.min(OUTBOX_RETRY_BASE_MS * 2 ** retryAttempts, OUTBOX_RETRY_MAX_MS);
-    retryAttempts += 1;
-    retryTimer = setTimeout(() => {
-      retryTimer = undefined;
-      if (isStopped()) return;
-      void deliverPending().catch(error => {
-        if (!isStopped()) {
-          console.error(
-            'subagent outbox retry failed',
-            error instanceof Error ? error.name : 'Error',
-          );
-        }
-      });
-    }, delay);
-    retryTimer.unref?.();
-  }
-
-  async function deliverEntry(entry: SubagentReportOutboxRecord): Promise<boolean> {
-    if (isStopped() || !modelsReady()) return false;
-    try {
-      await conversations().admitInternalReport({
-        conversationId: entry.ownerConversationId,
-        requestId: entry.reportRequestId,
-        message: entry.renderedMessage,
-        report: {
-          taskId: entry.agentId,
-          status: reportStatusFor(entry.status),
-          kind: entry.role,
-          description: entry.description,
-        },
-      });
-      if (!isStopped()) {
-        getLedger()?.markOutboxReported(entry.reportRequestId);
-        retryAttempts = 0;
-      }
-      return true;
-    } catch (error) {
-      if (error instanceof ModuleError) {
-        if (error.code === 'conversation_archived' || error.code === 'unknown_conversation') {
-          if (!isStopped()) {
-            getLedger()?.markOutboxReported(entry.reportRequestId, {
-              note: `report_skipped:${error.code}`,
-            });
-          }
-          return true;
-        }
-        if (error.code === 'agent_not_configured' || error.code === 'runtime_unavailable') {
-          scheduleRetry();
-          return false;
-        }
-      }
-      if (!isStopped()) {
-        console.error(
-          'subagent report delivery failed',
-          error instanceof Error ? error.name : 'Error',
-        );
-        scheduleRetry();
-      }
-      return false;
-    }
-  }
-
-  async function deliverPending(agentId?: string): Promise<void> {
-    const ledger = getLedger();
-    if (!ledger || isStopped() || !modelsReady()) return;
-    const entries = agentId
-      ? ledger.listOutboxByAgent(agentId).filter(item => item.reportedAt === null)
-      : ledger.listPendingOutboxReports();
-    for (const entry of entries) {
-      if (isStopped()) return;
-      await deliverEntry(entry);
-    }
-  }
-
-  async function deliverLegacyUnreportedRow(row: SubagentRecord): Promise<void> {
-    if (isStopped() || !modelsReady() || row.reportedAt !== null) return;
-    if (row.status !== 'completed' && row.status !== 'errored') return;
-    const message = renderSubagentReport(row);
-    try {
-      await conversations().admitInternalReport({
-        conversationId: row.ownerConversationId,
-        requestId: row.reportRequestId,
-        message,
-        report: {
-          taskId: row.id,
-          status: reportStatusFor(row.status),
-          kind: row.role,
-          description: row.description,
-        },
-      });
-      if (!isStopped()) getLedger()?.markReported(row.id);
-    } catch (error) {
-      if (error instanceof ModuleError) {
-        if (error.code === 'conversation_archived' || error.code === 'unknown_conversation') {
-          if (!isStopped()) getLedger()?.markReported(row.id, { note: `report_skipped:${error.code}` });
-          return;
-        }
-        if (error.code === 'agent_not_configured' || error.code === 'runtime_unavailable') {
-          scheduleRetry();
-          return;
-        }
-      }
-      if (!isStopped()) {
-        console.error(
-          'subagent report delivery failed',
-          error instanceof Error ? error.name : 'Error',
-        );
-        scheduleRetry();
-      }
-    }
-  }
-
-  return {
-    clearRetryTimer,
-    resetBackoff,
-    deliverPending,
-    deliverLegacyUnreportedRow,
-  };
-}
 
 export function createLeaseController(deps: {
   readonly ctx: ModuleContext;
@@ -196,7 +44,10 @@ export function createLeaseController(deps: {
     const persisted = row ?? getLedger()?.get(agentId);
     if (
       persisted &&
-      (persisted.workspaceHomeDir || persisted.workspaceHandle || persisted.workspaceBranch || persisted.workspaceMountPath)
+      (persisted.workspaceHomeDir ||
+        persisted.workspaceHandle ||
+        persisted.workspaceBranch ||
+        persisted.workspaceMountPath)
     ) {
       await workspaces.cleanupPersistedLease({
         homeDir: persisted.workspaceHomeDir,
@@ -213,7 +64,7 @@ export function createLeaseController(deps: {
   }
 
   async function resetToCheckpoint(row: SubagentRecord): Promise<void> {
-    if (!row.workspaceProjectCwd || row.role === 'explorer') return;
+    if (row.workspaceMode !== 'dry_run' || !row.workspaceProjectCwd) return;
     const lease = activeLeases.get(row.id);
     if (!lease) return;
     const childNativeId = row.childNativeId as Conversation['id'] | null;
@@ -245,7 +96,7 @@ export function createLeaseController(deps: {
   }
 
   async function ensureLiveLeaseForResume(row: SubagentRecord): Promise<void> {
-    if (!row.workspaceProjectCwd || row.role === 'explorer') return;
+    if (row.workspaceMode !== 'dry_run' || !row.workspaceProjectCwd) return;
     if (activeLeases.has(row.id)) return;
     if (row.childNativeId === null) throw new Error('Child workspace is not initialized');
     if (row.workspaceBranch || row.workspaceHandle || row.workspaceHomeDir || row.workspaceMountPath) {
@@ -299,6 +150,79 @@ export function createLeaseController(deps: {
   };
 }
 
+/**
+ * Interrupts a running subagent cleanly without closing it or emitting `FINAL_ANSWER`
+ * (ADR-0041 / Codex V2 spec). Agent transitions to `interrupted` and remains reusable via `followup_task`.
+ */
+export async function interruptSubagentUnlocked(
+  deps: {
+    readonly ctx: ModuleContext;
+    readonly getLedger: () => TasksLedger | undefined;
+    readonly isStopped: () => boolean;
+    readonly activeWatchers: ReadonlySet<string>;
+    readonly interruptedTurns: Set<string>;
+    readonly pendingFinalizations: Map<string, PendingFinalization>;
+    readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
+    readonly abortPiSubmissionsForRecords: (
+      childConversationId: string | null,
+      records: readonly SubagentSubmissionRecord[],
+    ) => Promise<void>;
+  },
+  ownerConversationId: string,
+  agentId: string,
+): Promise<{ ok: true; previousStatus: AgentStatus } | { ok: false; error: string }> {
+  const {
+    ctx,
+    getLedger,
+    isStopped,
+    activeWatchers,
+    interruptedTurns,
+    pendingFinalizations,
+    resetToCheckpoint,
+    abortPiSubmissionsForRecords,
+  } = deps;
+  const ledger = getLedger();
+  if (!ledger) return { ok: false, error: 'Subagent ledger is not open.' };
+  const current = ledger.get(agentId);
+  if (!current || current.ownerConversationId !== ownerConversationId || current.retired) {
+    return { ok: false, error: `Agent not found.` };
+  }
+
+  const previousStatus = toVisibleAgentStatus(ledger, current);
+  if (current.status !== 'pending_init' && current.status !== 'running') {
+    return { ok: true, previousStatus };
+  }
+
+  const watchKey = `${current.id}:${current.turnCount}`;
+  if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
+  pendingFinalizations.delete(current.id);
+
+  const abortedQueued = ledger.abortQueuedSubmissions(current.id, { reason: 'agent_interrupted' });
+  await abortPiSubmissionsForRecords(current.childConversationId, abortedQueued);
+
+  if (current.childNativeId !== null && !isStopped()) {
+    const handle = await ctx
+      .harness()
+      .conversation(current.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
+    await handle?.abort(BACKGROUND_CONTEXT).catch(() => {});
+  }
+
+  if (current.childConversationId && ctx.has('processes') && !isStopped()) {
+    await ctx.use('processes').killForChild(current.childConversationId).catch(() => {});
+  }
+
+  if (!isStopped()) {
+    try {
+      await resetToCheckpoint(current);
+    } catch {
+      ledger.setCleanupPending(current.id);
+    }
+    ledger.markInterrupted(current.id);
+  }
+
+  return { ok: true, previousStatus };
+}
+
 export async function closeSubagentUnlocked(
   deps: {
     readonly getLedger: () => TasksLedger | undefined;
@@ -307,7 +231,6 @@ export async function closeSubagentUnlocked(
     readonly interruptedTurns: Set<string>;
     readonly pendingFinalizations: Map<string, PendingFinalization>;
     readonly activeLeases: ReadonlyMap<string, WorkspaceLease>;
-    readonly notifyStatusChange: (agentId: string) => void;
     readonly abortPiSubmissionsForRecords: (
       childConversationId: string | null,
       records: readonly SubagentSubmissionRecord[],
@@ -326,7 +249,6 @@ export async function closeSubagentUnlocked(
     interruptedTurns,
     pendingFinalizations,
     activeLeases,
-    notifyStatusChange,
     abortPiSubmissionsForRecords,
     cleanupShutdownAgentUnlocked,
   } = deps;
@@ -345,7 +267,6 @@ export async function closeSubagentUnlocked(
     const abortedQueued = ledger.abortQueuedSubmissions(current.id, { reason: 'agent_shutdown' });
     await abortPiSubmissionsForRecords(current.childConversationId, abortedQueued);
     ledger.shutdown(target, { cleanupPending: true });
-    notifyStatusChange(target);
   }
 
   const after = ledger.get(target)!;
@@ -354,75 +275,16 @@ export async function closeSubagentUnlocked(
       await cleanupShutdownAgentUnlocked(after);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (!isStopped()) console.error('subagent close cleanup failed', target, msg);
+      if (!isStopped()) console.error('subagent stop cleanup failed', target, msg);
       return {
         ok: false,
-        error: `Failed to finish cleanup while closing agent \`${target}\`: ${msg}. Cleanup remains pending; retry close_agent.`,
+        error: `Failed to finish cleanup while stopping agent \`${target}\`: ${msg}.`,
       };
     }
   }
 
   const finalRow = getLedger()?.get(target) ?? after;
-  if (finalRow.cleanupPending) {
-    return {
-      ok: false,
-      error: `Cleanup for agent \`${target}\` is still pending; retry close_agent.`,
-    };
-  }
   return { ok: true, previousStatus, record: finalRow };
-}
-
-export async function resumeSubagentUnlocked(
-  deps: {
-    readonly getLedger: () => TasksLedger | undefined;
-    readonly activeLeases: ReadonlyMap<string, WorkspaceLease>;
-    readonly cleanupShutdownAgentUnlocked: (row: SubagentRecord) => Promise<void>;
-  },
-  params: { ownerConversationId: string; id: string },
-): Promise<{ ok: true; status: AgentStatus } | { ok: false; error: string }> {
-  const { getLedger, activeLeases, cleanupShutdownAgentUnlocked } = deps;
-  const innerLedger = getLedger();
-  if (!innerLedger) return { ok: false, error: 'Subagent ledger is not open.' };
-  const latest = innerLedger.get(params.id);
-  if (!latest || latest.ownerConversationId !== params.ownerConversationId) {
-    return { ok: false, error: `Agent \`${params.id}\` not found.` };
-  }
-  if (latest.status !== 'shutdown') {
-    return { ok: true, status: toVisibleAgentStatus(innerLedger, latest) };
-  }
-
-  if (latest.cleanupPending || activeLeases.has(params.id)) {
-    try {
-      await cleanupShutdownAgentUnlocked(latest);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      return {
-        ok: false,
-        error: `Cannot resume agent \`${params.id}\` because previous shutdown cleanup failed: ${msg}`,
-      };
-    }
-  }
-
-  const afterCleanup = innerLedger.get(params.id);
-  if (!afterCleanup || afterCleanup.cleanupPending) {
-    return {
-      ok: false,
-      error: `Cannot resume agent \`${params.id}\` while shutdown cleanup is still pending.`,
-    };
-  }
-
-  if (innerLedger.countOpenByOwner(params.ownerConversationId) >= SUBAGENT_LIMITS.maxThreads) {
-    return {
-      ok: false,
-      error:
-        `Agent concurrency limit reached (${SUBAGENT_LIMITS.maxThreads} open agents). ` +
-        'Call close_agent on another agent before resuming.',
-    };
-  }
-
-  const reopened = innerLedger.reopen(params.id);
-  if (!reopened) return { ok: false, error: `Agent \`${params.id}\` could not be reopened.` };
-  return { ok: true, status: toVisibleAgentStatus(innerLedger, reopened) };
 }
 
 export async function withMapLock<T>(
@@ -444,39 +306,6 @@ export async function withMapLock<T>(
     release();
     if (map.get(key) === current) map.delete(key);
   }
-}
-
-export function createStatusWaiters() {
-  const waiters = new Map<string, Set<() => void>>();
-
-  function notify(agentId: string): void {
-    const set = waiters.get(agentId);
-    if (!set || set.size === 0) return;
-    for (const wake of [...set]) {
-      try {
-        wake();
-      } catch {
-        /* ignore waiter callback errors */
-      }
-    }
-  }
-
-  function subscribe(agentId: string, onChange: () => void): () => void {
-    let set = waiters.get(agentId);
-    if (!set) {
-      set = new Set();
-      waiters.set(agentId, set);
-    }
-    set.add(onChange);
-    return () => {
-      const existing = waiters.get(agentId);
-      if (!existing) return;
-      existing.delete(onChange);
-      if (existing.size === 0) waiters.delete(agentId);
-    };
-  }
-
-  return { notify, subscribe, clear: () => waiters.clear() };
 }
 
 export async function abortPiSubmissionsForRecords(

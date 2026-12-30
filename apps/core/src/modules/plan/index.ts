@@ -39,6 +39,8 @@ export type PlanApi = {
     native: Conversation['id'],
     todos: readonly Todo[],
   ): Promise<boolean>;
+  /** Clears inherited plan state on a newly forked subagent conversation (subagents inherit read-only independently via `SubagentDoc.parentPlanning`). */
+  clearInTx(tx: CommitTx, native: Conversation['id']): Promise<void>;
   /** Emits the plan `changed` event after an atomic transaction updated `PlanDoc`. */
   notifyChanged(native: Conversation['id']): Promise<void>;
 };
@@ -76,12 +78,12 @@ const PlanDoc = defineDoc<{
 });
 
 const PLANNING = [
-  'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only exploration subagents (`spawn_agent` with `agent_type: "explorer"` only — `default` and `worker` are blocked while planning).',
+  'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only subagents (`spawn_agent` with default `mode: "shared"` spawns read-only subagents while planning; `mode: "dry_run"` and `followup_task` to writable subagents are blocked).',
   "Understand the task first. Then call plan_ready with the plan, in Markdown and in the owner's language: what you will change, where, and how you will check it. Give its steps too; they become the task list.",
   'Then stop. The owner either asks for changes, and you revise the plan and call plan_ready again, or starts the work.',
 ].join('\n');
 const BLOCKED =
-  'Not while planning: this tool can change things, so it waits until the owner starts your plan. Use read-only tools (or `spawn_agent` with `agent_type: "explorer"`), then hand the plan in with plan_ready.';
+  'Not while planning: this tool can change things, so it waits until the owner starts your plan. Use read-only tools (or `spawn_agent` for read-only investigation), then hand the plan in with plan_ready.';
 
 /**
  * Plan: planning before doing. While a conversation plans, the model is offered only the tools whose effect is `none`
@@ -251,6 +253,14 @@ export default defineModule(ctx => {
         plan.text = null;
         plan.steps = [];
         return true;
+      },
+      async clearInTx(tx, native) {
+        const plan = await tx.doc(PlanDoc, native);
+        plan.on = false;
+        plan.removed = [];
+        plan.ready = null;
+        plan.text = null;
+        plan.steps = [];
       },
       notifyChanged: announce,
     } satisfies PlanApi,

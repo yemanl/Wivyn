@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { defineEntry, type EntryId, type EntryRecord, type LiveState } from '@earendil-works/pi-durable';
 import { z } from 'zod';
 import {
-  AgentRoleSchema,
   AttachmentPathSchema,
   ConversationMetadataSchema,
   FILE_ATTACHMENT_LIMITS,
@@ -36,7 +35,7 @@ export const FeedbackEntry = defineEntry<FeedbackEntryData>(FEEDBACK_ENTRY_KIND)
 export const InternalReportMetaSchema = z.strictObject({
   taskId: z.string().min(1).max(128),
   status: z.enum(['finished', 'failed']),
-  kind: AgentRoleSchema,
+  kind: z.string().trim().min(1).max(64),
   description: z.string().trim().min(1).max(SUBAGENT_LIMITS.description),
 });
 

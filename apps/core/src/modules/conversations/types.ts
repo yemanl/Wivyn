@@ -1,5 +1,5 @@
 import type { Conversation, EntryRecord, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
-import type { Admission, AgentRole, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
+import type { Admission, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import type { TurnCompletionEvidence } from './evidence.js';
@@ -38,7 +38,7 @@ export type WorkingActivity = {
 export type InternalReportMeta = {
   readonly taskId: string;
   readonly status: 'finished' | 'failed';
-  readonly kind: AgentRole;
+  readonly kind: string;
   readonly description: string;
 };
 

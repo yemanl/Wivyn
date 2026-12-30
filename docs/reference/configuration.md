@@ -36,8 +36,6 @@ See [setup and examples](../guides/configuration.md) for service requirements an
 | `slots.title` | string | no | — |
 | `slots.mind` | string | no | — |
 | `slots.subagentDefault` | string | no | — |
-| `slots.subagentExplorer` | string | no | — |
-| `slots.subagentWorker` | string | no | — |
 | `embedding` | object | no | — |
 | `embedding.modelId` | string | yes | — |
 | `embedding.dimensions` | integer (1–16384) | yes | — |

@@ -24,7 +24,7 @@ export const MAX_COMPLETION_CONTINUATIONS = 1;
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'wait_agent' | 'agent_branch' | 'bash';
+  readonly toolName: 'write' | 'edit' | 'wait_agent' | 'agent_branch' | 'bash' | 'subagent_edit';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;

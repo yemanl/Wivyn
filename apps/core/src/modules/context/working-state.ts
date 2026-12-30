@@ -243,7 +243,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       fullTaskLines,
       fitsTaskBudget,
       omitted =>
-        `- ... (${omitted} more agent${omitted === 1 ? '' : 's'} omitted; use wait_agent or close_agent)`,
+        `- ... (${omitted} more agent${omitted === 1 ? '' : 's'} omitted; use list_agents or wait_agent)`,
       extraOmittedTasks,
     );
     // H16: If descriptions caused any open agent IDs to be dropped, fall back to compact ID + status
@@ -258,7 +258,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
         compactTaskLines,
         fitsTaskBudget,
         omitted =>
-          `- ... (${omitted} more agent${omitted === 1 ? '' : 's'} omitted; use wait_agent or close_agent)`,
+          `- ... (${omitted} more agent${omitted === 1 ? '' : 's'} omitted; use list_agents or wait_agent)`,
         extraOmittedTasks + input.tasks.length - compactTaskLines.length,
       );
       pushSection(input.tasks.length <= 6 && fitsNextSection(compactTasks) && !extraOmittedTasks ? compactTasks : renderedCompact ?? renderedFull);

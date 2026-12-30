@@ -345,9 +345,9 @@ export default defineModule(ctx => {
       const open = ctx.use('task').listOpenTasks(publicId, { limit: 100 });
       totalTasks = open.total;
       tasks = open.tasks.map(row => ({
-        id: row.id,
+        id: row.agentPath,
         status: row.status,
-        kind: row.role,
+        kind: row.workspaceMode,
         description: row.description,
       }));
     }
@@ -370,10 +370,33 @@ export default defineModule(ctx => {
 
     let originalDelegation: string | null = null;
     if (isChild) {
-      const firstUser = await resolveChildFirstUser(nativeId, readEntries, preloadedEntries);
-      if (firstUser && firstUser.id < firstKept && !keptEntryIds.has(firstUser.id)) {
-        if (firstUser.text) {
-          originalDelegation = firstUser.text;
+      // Risk 3: Under full history fork, the first `pi.user` entry belongs to the parent's history.
+      // Read the child's persisted delegated task identity directly instead of scanning for first `pi.user`.
+      const delegation = ctx.has('task')
+        ? await ctx.use('task').getChildDelegation(nativeId).catch(err => {
+            reportContextDiagnostic('workingState.childDelegation', err);
+            return undefined;
+          })
+        : undefined;
+      if (delegation?.delegatedTask.trim()) {
+        const delegatedEntryId =
+          conversations && publicId
+            ? await conversations
+                .requestEntry(publicId, delegation.delegatedRequestId)
+                .catch(() => undefined)
+            : undefined;
+        if (
+          delegatedEntryId === undefined ||
+          (delegatedEntryId < firstKept && !keptEntryIds.has(delegatedEntryId))
+        ) {
+          originalDelegation = delegation.delegatedTask.trim();
+        }
+      } else {
+        const firstUser = await resolveChildFirstUser(nativeId, readEntries, preloadedEntries);
+        if (firstUser && firstUser.id < firstKept && !keptEntryIds.has(firstUser.id)) {
+          if (firstUser.text) {
+            originalDelegation = firstUser.text;
+          }
         }
       }
     } else if (conversations && publicId) {
