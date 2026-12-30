@@ -940,7 +940,7 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
           id: 'call_bg_fail',
           name: 'spawn_agent',
           arguments: {
-            agent_type: 'explorer',
+            task_name: 'fail_bg_child',
             message: 'FAIL_BG_CHILD',
           },
         }),
@@ -964,17 +964,21 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
     const failTaskId = 'bg-fail-m2-real-id';
     const failReportReqId = randomUUID();
     const taskDb = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+    const failChildReq = randomUUID();
     taskDb.prepare(`INSERT INTO subagents
-      (id, owner_conversation_id, outreach_origin, child_request_id, role, description, prompt, status,
+      (id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name, delegated_task, delegated_request_id,
+       outreach_origin, child_request_id, description, prompt, status,
        report_request_id, reported_at, created_at, ended_at)
-      VALUES (?, ?, 'owner', ?, 'explorer', 'Failing bg check', 'p', 'errored', ?, ?, ?, ?)`)
-      .run(failTaskId, convId, randomUUID(), failReportReqId, now, now, now);
+      VALUES (?, ?, ?, '/root/fail_m2', '/root', 'fail_m2', 'p', ?, 'owner', ?, 'Failing bg check', 'p', 'errored', ?, ?, ?, ?)`)
+      .run(failTaskId, convId, convId, failChildReq, failChildReq, failReportReqId, now, now, now);
     const bufferedTaskId = 'h7-task-buffered-dup-check';
+    const bufChildReq = randomUUID();
     taskDb.prepare(`INSERT INTO subagents
-      (id, owner_conversation_id, outreach_origin, child_request_id, role, description, prompt, status,
+      (id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name, delegated_task, delegated_request_id,
+       outreach_origin, child_request_id, description, prompt, status,
        report_request_id, reported_at, created_at, ended_at)
-      VALUES (?, ?, 'owner', ?, 'explorer', 'Buffered task row', 'p', 'completed', ?, ?, ?, ?)`)
-      .run(bufferedTaskId,convId,randomUUID(),randomUUID(),now,now,now);
+      VALUES (?, ?, ?, '/root/buf_m2', '/root', 'buf_m2', 'p', ?, 'owner', ?, 'Buffered task row', 'p', 'completed', ?, ?, ?, ?)`)
+      .run(bufferedTaskId, convId, convId, bufChildReq, bufChildReq, randomUUID(), now, now, now);
     taskDb.close();
     await ctx.use('conversations').admitInternalReport({
       conversationId: convId,
@@ -1073,14 +1077,16 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
     const tasksDb = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
     const insTask = tasksDb.prepare(
       `INSERT INTO subagents (
-        id, owner_conversation_id, outreach_origin, parent_request_id, child_conversation_id, child_native_id,
-        child_request_id, role, description, prompt, status, result_summary, error,
+        id, tree_id, owner_conversation_id, agent_path, parent_agent_path, task_name,
+        delegated_task, delegated_request_id, outreach_origin, parent_request_id, child_conversation_id, child_native_id,
+        child_request_id, description, prompt, status, result_summary, error,
         report_request_id, reported_at, cleanup_pending, created_at, started_at, ended_at
-      ) VALUES (?, ?, 'owner', NULL, NULL, NULL, ?, 'explorer', ?, 'p', 'completed', 'ok', NULL, ?, ?, 0, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, '/root', ?, 'p', ?, 'owner', NULL, NULL, NULL, ?, ?, 'p', 'completed', 'ok', NULL, ?, ?, 0, ?, ?, ?)`,
     );
     for (let i = 1; i <= 55; i++) {
       const id = `h7-task-${String(i).padStart(3, '0')}`;
-      insTask.run(id, convId, `cr-${id}`, `Task ${id}`, `rr-${id}`, sameTs, sameTs, sameTs, sameTs);
+      const taskName = `h7_task_${String(i).padStart(3, '0')}`;
+      insTask.run(id, convId, convId, `/root/${taskName}`, taskName, `cr-${id}`, `cr-${id}`, `Task ${id}`, `rr-${id}`, sameTs, sameTs, sameTs, sameTs);
     }
     tasksDb.close();
 

@@ -430,7 +430,8 @@ const subagentConflict: HarnessScenario = {
               id: 'subagent-call-a',
               name: 'spawn_agent',
               arguments: {
-                agent_type: 'worker',
+                task_name: 'conflict_a',
+                mode: 'dry_run',
                 message: 'SUBAGENT_A_SYNTHETIC: update shared.txt to from-a.',
               },
             },
@@ -438,19 +439,16 @@ const subagentConflict: HarnessScenario = {
               id: 'subagent-call-b',
               name: 'spawn_agent',
               arguments: {
-                agent_type: 'worker',
+                task_name: 'conflict_b',
+                mode: 'dry_run',
                 message: 'SUBAGENT_B_SYNTHETIC: update shared.txt to from-b.',
               },
             },
           );
         } else if (toolMessages.length === 2) {
-          const ids = toolMessages.map(
-            m => (JSON.parse(String(m.content)) as { agent_id: string }).agent_id,
-          );
           respondTools(
             response,
-            { id: 'wait-call-a', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
-            { id: 'wait-call-b', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
+            { id: 'wait-call-a', name: 'wait_agent', arguments: {} },
           );
         } else {
           respondText(response, 'Both subagents succeeded and all changes were merged into shared.txt.');

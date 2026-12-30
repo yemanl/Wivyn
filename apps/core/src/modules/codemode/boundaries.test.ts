@@ -144,8 +144,9 @@ test('dry_run maps host aliases and restart never forks over staged child edits'
   const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const results = toolMsgsAfterLastUser(body);
-    if (lastUserText(body).startsWith('[Subagent ')) {
-      response.end(streamed('Ack.'));
+    if (lastUserText(body).includes('Message Type: FINAL_ANSWER')) {
+      parentResult = lastUserText(body);
+      response.end(streamed('Interrupted.'));
       return;
     }
     if (lastUserText(body).includes('CHILD_STAGED')) {
@@ -173,19 +174,19 @@ test('dry_run maps host aliases and restart never forks over staged child edits'
           id: 'parent',
           name: 'spawn_agent',
           arguments: {
-            agent_type: 'worker',
+            task_name: 'dry_staged',
             mode: 'dry_run',
             message: 'CHILD_STAGED',
           },
         }),
       );
     else if (results.length === 1) {
-      const parsed = JSON.parse(results[0]!.content) as { agent_id: string };
+      JSON.parse(results[0]!.content);
       response.end(
         toolCalls({
           id: 'parent-wait',
           name: 'wait_agent',
-          arguments: { targets: [parsed.agent_id] },
+          arguments: {},
         }),
       );
     } else {

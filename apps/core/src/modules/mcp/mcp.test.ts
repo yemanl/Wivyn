@@ -951,13 +951,12 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
   });
   const capturedTools: string[][] = [];
   let exploreTools: string[] | undefined;
-  let turn = 0;
   const gw = await gateway((body, response) => {
     const names = (body.tools ?? []).map(t => t.function.name).sort();
     const lastText = JSON.stringify(body.messages.at(-1));
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (lastText.includes('[Subagent ')) {
-      response.end(streamed('Ack.'));
+    if (lastText.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Done.'));
       return;
     }
     if (lastText.includes('EXPLORE_CHECK')) {
@@ -966,29 +965,25 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
       return;
     }
     capturedTools.push(names);
-    turn++;
-    if (turn === 2 && lastText.includes('RUN_EXPLORE')) {
+    if (lastText.includes('RUN_EXPLORE')) {
       response.end(
         toolCalls({
           id: 'sub-exp',
           name: 'spawn_agent',
-          arguments: { agent_type: 'explorer', message: 'EXPLORE_CHECK' },
+          arguments: { task_name: 'explore_check', message: 'EXPLORE_CHECK' },
         }),
       );
       return;
     }
-    if (turn === 3 && lastText.includes('agent_id')) {
-      const parsed = JSON.parse(String(body.messages.at(-1)?.content ?? '{}')) as { agent_id?: string };
-      if (parsed.agent_id) {
-        response.end(
-          toolCalls({
-            id: 'sub-wait',
-            name: 'wait_agent',
-            arguments: { targets: [parsed.agent_id] },
-          }),
-        );
-        return;
-      }
+    if (lastText.includes('agent_path')) {
+      response.end(
+        toolCalls({
+          id: 'sub-wait',
+          name: 'wait_agent',
+          arguments: {},
+        }),
+      );
+      return;
     }
     response.end(streamed('Done.'));
   });
@@ -1030,7 +1025,7 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
         schemaVersion: 1,
         conversationId: cid,
         requestId: randomUUID(),
-        message: 'RUN_EXPLORE with configured connector.',
+        message: 'Check configured connector tools.',
       }),
     );
     await settled(core, cid);
@@ -1038,6 +1033,19 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
     assert.equal(capturedTools[1]!.includes('connector_status'), true);
     assert.equal(capturedTools[1]!.includes('connector_discover'), true);
     assert.equal(capturedTools[1]!.includes('connector_call'), true);
+
+    // Plan mode subagent receives read-only connector discovery/status tools without connector_call.
+    await core.plan.set({ conversationId: cid, on: true });
+    await core.conversations.submit(
+      SubmissionSchema.parse({
+        schemaVersion: 1,
+        conversationId: cid,
+        requestId: randomUUID(),
+        message: 'RUN_EXPLORE with configured connector.',
+      }),
+    );
+    await settled(core, cid);
+    await core.plan.set({ conversationId: cid, on: false });
     assert.ok(exploreTools);
     assert.equal(exploreTools!.includes('connector_status'), true);
     assert.equal(exploreTools!.includes('connector_discover'), true);

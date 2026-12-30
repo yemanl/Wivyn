@@ -63,6 +63,11 @@ const m2BackgroundTaskLedger: HarnessScenario = {
       const prompt = lastUserText(body);
       const toolTexts = toolTextsAfterLastUser(body);
 
+      if (prompt.includes('Message Type: FINAL_ANSWER')) {
+        respondText(response, 'Acknowledged background task report.');
+        return;
+      }
+
       if (prompt.includes('M2_CHILD_WORK')) {
         respondText(response, 'Child audit finished: module boundary clean.');
         return;
@@ -74,14 +79,12 @@ const m2BackgroundTaskLedger: HarnessScenario = {
             id: 'm2-launch-task',
             name: 'spawn_agent',
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'boundary_audit',
               message: 'Audit module boundary\nM2_CHILD_WORK',
             },
           });
           return;
         }
-        const match = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(toolTexts[0]!);
-        if (match) observedTaskId = match[1];
         respondText(response, 'Launched background audit.');
         return;
       }
@@ -90,16 +93,11 @@ const m2BackgroundTaskLedger: HarnessScenario = {
         if (toolTexts.length === 0 && observedTaskId) {
           respondTools(
             response,
-            { id: 'm2-wait-agent', name: 'wait_agent', arguments: { targets: [observedTaskId] } },
+            { id: 'm2-list-agents', name: 'list_agents', arguments: {} },
           );
           return;
         }
         respondText(response, 'Inspected subagent status.');
-        return;
-      }
-
-      if (prompt.includes('Audit module boundary') || prompt.includes('Child audit finished')) {
-        respondText(response, 'Acknowledged background task report.');
         return;
       }
 
@@ -137,8 +135,8 @@ const m2BackgroundTaskLedger: HarnessScenario = {
     const reportItems1 = items1.filter(
       item => item.type === 'message' && item.role === 'owner' && item.provenance?.kind === 'backgroundTask',
     );
-    const waitTools = toolsNamed(items1, 'wait_agent');
-    const waitTool = waitTools.find(t => t.callId === 'm2-wait-agent');
+    const listTools = toolsNamed(items1, 'list_agents');
+    const listTool = listTools.find(t => t.callId === 'm2-list-agents');
     const childHidden = listedConvs.conversations.every(
       row => row.conversationId !== taskRecord.childConversationId,
     );
@@ -164,10 +162,10 @@ const m2BackgroundTaskLedger: HarnessScenario = {
       taskAfterReopen?.status === 'completed' &&
       taskAfterReopen.reportedAt !== null;
     const inspectToolsOk = Boolean(
-      waitTool &&
-        waitTool.status === 'done' &&
-        waitTool.output.includes(taskRecord.id) &&
-        waitTool.output.includes('completed'),
+      listTool &&
+        listTool.status === 'done' &&
+        listTool.output.includes('/root/boundary_audit') &&
+        listTool.output.includes('completed'),
     );
     const provenanceOk =
       reportTurns1.length === 1 &&
@@ -254,6 +252,10 @@ const m3ProvenanceCandidateIsolation: HarnessScenario = {
       const prompt = lastUserText(body);
       const toolTexts = toolTextsAfterLastUser(body);
 
+      if (prompt.includes('Message Type: FINAL_ANSWER')) {
+        respondText(response, 'M3 report acknowledged.');
+        return;
+      }
       if (prompt.includes('M3_BG_CHILD')) {
         respondText(response, 'M3 child finding.');
         return;
@@ -272,7 +274,7 @@ const m3ProvenanceCandidateIsolation: HarnessScenario = {
             id: 'm3-bg-task',
             name: 'spawn_agent',
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'm3_bg_child',
               message: 'M3_BG_CHILD',
             },
           });

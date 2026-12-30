@@ -362,7 +362,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
 
     // Background child subagent: wait until released so it stays running during parent compaction,
     // and check that child's own compaction never leaks parent state.
-    if (userTexts.some(t => t.trim() === 'M9_BG_CHILD_TASK')) {
+    if (userTexts.some(t => t.includes('Message Type: NEW_TASK') && t.includes('M9_BG_CHILD_TASK'))) {
       await childBlocked;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(streamed('Child finished cleanly.'));
@@ -421,7 +421,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
               id: 'm9-bg',
               name: 'spawn_agent',
               arguments: {
-                agent_type: 'explorer',
+                task_name: 'm9_bg_child',
                 message: 'M9_BG_CHILD_TASK',
               },
             },
@@ -550,7 +550,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
     );
     assert.ok(wsText1.includes('Step 2: Keep working state across compaction'), 'todos restored');
     assert.ok(wsText1.includes('M9_ACTIVE_PLAN_TEXT'), 'active plan restored');
-    assert.ok(wsText1.includes(bgTask.id), 'running background task restored');
+    assert.ok(wsText1.includes(bgTask.agentPath), 'running background task restored');
     assert.ok(wsText1.includes('m9_proc_alive'), 'running background process restored');
     assert.ok(wsText1.includes('gamma.txt') && wsText1.includes('alpha.txt'), 'recent file paths restored');
 

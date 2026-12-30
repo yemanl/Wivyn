@@ -84,7 +84,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
                 'if (load(key) !== undefined || load("[REDACTED]") !== "distinct") throw Error("key collision");',
                 'store(key, undefined);',
                 'store("saved_key", undefined);',
-                'const forbidden = ["ask_owner", "plan_ready", "spawn_agent", "send_input", "wait_agent", "close_agent", "resume_agent", "agent_branch", "codemode"];',
+                'const forbidden = ["ask_owner", "plan_ready", "spawn_agent", "send_message", "followup_task", "wait_agent", "interrupt_agent", "list_agents", "agent_branch", "codemode"];',
                 'const results = {};',
                 'for (const name of forbidden) {',
                 '  const inAll = ALL_TOOLS.some(t => t.name === name);',
@@ -178,7 +178,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
     const loadBody = capturedBodies.at(-1)!;
     const loadRes = toolMsgsAfterLastUser(loadBody)[0]!.content;
     assert.match(loadRes, /"loaded":\{"sum":42\}/);
-    for (const forbidden of ['ask_owner', 'plan_ready', 'spawn_agent', 'send_input', 'wait_agent', 'close_agent', 'resume_agent', 'agent_branch', 'codemode']) {
+    for (const forbidden of ['ask_owner', 'plan_ready', 'spawn_agent', 'send_message', 'followup_task', 'wait_agent', 'interrupt_agent', 'list_agents', 'agent_branch', 'codemode']) {
       assert.match(
         loadRes,
         new RegExp(`"${forbidden}":\\{"inAll":false,"callErr":".+?"\\}`),
@@ -300,8 +300,8 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
     const tools = toolMsgsAfterLastUser(body);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
 
-    if (prompt.startsWith('[Subagent ')) {
-      response.end(streamed('Ack.'));
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Subagent finished.'));
       return;
     }
     if (prompt.includes('CHILD_EXPLORE_CM')) {
@@ -357,41 +357,47 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
       return;
     }
 
-    if (prompt.includes('PARENT_RUN_SUBAGENTS')) {
+    if (prompt.includes('PARENT_RUN_PLAN_SUBAGENT')) {
       if (tools.length === 0) {
         response.end(
-          toolCalls(
-            {
-              id: 'task-explore',
-              name: 'spawn_agent',
-              arguments: {
-                agent_type: 'explorer',
-                message: 'CHILD_EXPLORE_CM',
-              },
+          toolCalls({
+            id: 'task-explore',
+            name: 'spawn_agent',
+            arguments: {
+              task_name: 'plan_cm',
+              message: 'CHILD_EXPLORE_CM',
             },
-            {
-              id: 'task-general',
-              name: 'spawn_agent',
-              arguments: {
-                agent_type: 'worker',
-                message: 'CHILD_GENERAL_CM',
-              },
-            },
-          ),
+          }),
         );
         return;
       }
-      if (tools.length === 2) {
-        const ids = tools.map(t => (JSON.parse(t.content) as { agent_id: string }).agent_id);
+      if (tools.length === 1) {
+        response.end(toolCalls({ id: 'wait-explore', name: 'wait_agent', arguments: {} }));
+        return;
+      }
+      response.end(streamed('Plan subagent finished.'));
+      return;
+    }
+
+    if (prompt.includes('PARENT_RUN_SHARED_SUBAGENT')) {
+      if (tools.length === 0) {
         response.end(
-          toolCalls(
-            { id: 'wait-explore', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
-            { id: 'wait-general', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
-          ),
+          toolCalls({
+            id: 'task-general',
+            name: 'spawn_agent',
+            arguments: {
+              task_name: 'shared_cm',
+              message: 'CHILD_GENERAL_CM',
+            },
+          }),
         );
         return;
       }
-      response.end(streamed('Both subagents finished.'));
+      if (tools.length === 1) {
+        response.end(toolCalls({ id: 'wait-general', name: 'wait_agent', arguments: {} }));
+        return;
+      }
+      response.end(streamed('Shared subagent finished.'));
       return;
     }
 
@@ -402,7 +408,12 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
   try {
     const conversationId = await core.root();
 
-    await submit(core, conversationId, 'PARENT_RUN_SUBAGENTS');
+    await core.plan.set({ conversationId, on: true });
+    await submit(core, conversationId, 'PARENT_RUN_PLAN_SUBAGENT');
+    await settled(core, conversationId);
+
+    await core.plan.set({ conversationId, on: false });
+    await submit(core, conversationId, 'PARENT_RUN_SHARED_SUBAGENT');
     await settled(core, conversationId);
 
     assert.ok(exploreOffered.includes('codemode'), 'explore subagent must be offered codemode');
@@ -509,6 +520,12 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
       response.end(streamed('Applied staged branch.'));
       return;
     }
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
+      const match = /staged on branch `([^`]+)`/.exec(prompt);
+      if (match?.[1]) stagedBranch = match[1];
+      response.end(streamed('LayerFS dry_run staged.'));
+      return;
+    }
     if (prompt === 'Run LayerFS dry_run general subagent.') {
       if (tools.length === 0) {
         response.end(
@@ -516,7 +533,7 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
             id: 'task-lfs',
             name: 'spawn_agent',
             arguments: {
-              agent_type: 'worker',
+              task_name: 'dry_cm',
               mode: 'dry_run',
               message: 'CHILD_LAYERFS_CM',
             },
@@ -525,21 +542,16 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
         return;
       }
       if (tools.length === 1) {
-        const parsed = JSON.parse(tools[0]!.content) as { agent_id: string };
+        JSON.parse(tools[0]!.content);
         response.end(
           toolCalls({
             id: 'task-lfs-wait',
             name: 'wait_agent',
-            arguments: { targets: [parsed.agent_id] },
+            arguments: {},
           }),
         );
         return;
       }
-      const waitParsed = JSON.parse(tools[1]?.content ?? '{}') as {
-        status?: Record<string, { stagedBranch?: string }>;
-      };
-      const foundBranch = Object.values(waitParsed.status ?? {})[0]?.stagedBranch;
-      if (foundBranch) stagedBranch = foundBranch;
       response.end(streamed('LayerFS dry_run staged.'));
       return;
     }

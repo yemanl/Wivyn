@@ -642,7 +642,7 @@ test('H7 & L2: renderWorkingStateReminder strictly enforces 1,200-token hard cap
     recentFiles: [],
     originalDelegation: null,
   });
-  assert.ok(taskOverflow && taskOverflow.includes('use wait_agent or close_agent'));
+  assert.ok(taskOverflow && taskOverflow.includes('use list_agents or wait_agent'));
 });
 
 test('L1, H3 & M9: truncateHeadTail tiny budgets, multi-constraint UTF-8/line bounds, symlink rejection, and collision retries', async () => {

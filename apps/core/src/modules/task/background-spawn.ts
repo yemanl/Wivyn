@@ -245,6 +245,7 @@ export async function spawnSubagent(
 
     let childNativeId = current.childNativeId as Conversation['id'] | null;
     let childConversationId = current.childConversationId;
+    let inheritedParentContext = false;
     try {
       const lease = activeLeases.get(input.agentId);
 
@@ -277,12 +278,15 @@ export async function spawnSubagent(
             subDoc.workspaceMode = input.mode;
             subDoc.delegatedTask = input.message;
             subDoc.delegatedRequestId = input.childRequestId;
-            subDoc.workspaceProjectCwd = lease?.projectCwd ?? null;
+            subDoc.workspaceProjectCwd = lease?.projectCwd ?? input.projectCwd ?? null;
             subDoc.workspaceBranch = lease?.branch ?? null;
             subDoc.workspaceMountPath = lease?.mountPath ?? null;
             subDoc.role = null;
             if (ctx.has('plan')) {
               await ctx.use('plan').clearInTx(tx, native);
+            }
+            if (ctx.has('todo')) {
+              await ctx.use('todo').writeInTx(tx, native, []);
             }
             return conversations().child(tx, native, {
               parent: input.ownerConversationId,
@@ -319,7 +323,7 @@ export async function spawnSubagent(
               const parentView = await parentHandle.context(BACKGROUND_CONTEXT);
               const { forkAtEntryId, omitEntryIds } = planNativeForkPoint(parentView);
               if (forkAtEntryId !== undefined) {
-                const noteText = buildInheritedContextNote(input.taskName, agentPath);
+                inheritedParentContext = true;
                 created = await parentHandle.fork(
                   forkAtEntryId,
                   {
@@ -336,7 +340,6 @@ export async function spawnSubagent(
                       }
                       await tx.appendEntry(native, {
                         kind: FORKED_CONTEXT_NOTE_ENTRY_KIND,
-                        model: [{ role: 'user', content: noteText, timestamp: ctx.now() }],
                         data: {
                           sourceConversationId: input.ownerConversationId,
                           agentPath,
@@ -355,7 +358,9 @@ export async function spawnSubagent(
                 agentPath,
                 classification: classified?.classification,
                 now: ctx.now(),
+                includeNote: false,
               });
+              inheritedParentContext = portableMessages.length > 0;
               created = await ctx.harness().createConversation(
                 {
                   ownership: { kind: 'ownerless' },
@@ -458,12 +463,15 @@ export async function spawnSubagent(
 
       const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
       if (!handle) throw new Error('Subagent conversation is unavailable.');
-      const taskPrompt = renderInterAgentPlainText({
+      const basePrompt = renderInterAgentPlainText({
         kind: 'NEW_TASK',
         taskName: input.taskName,
         senderPath: input.parentAgentPath || ROOT_AGENT_PATH,
         payload: input.message,
       });
+      const taskPrompt = inheritedParentContext
+        ? `${buildInheritedContextNote(input.taskName, agentPath)}\n\n${basePrompt}`
+        : basePrompt;
       const submission = await handle.submit(
         { type: 'input', content: taskPrompt, requestId: input.childRequestId },
         BACKGROUND_CONTEXT,

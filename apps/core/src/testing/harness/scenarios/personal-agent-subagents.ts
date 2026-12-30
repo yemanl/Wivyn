@@ -22,7 +22,7 @@ function streamOpenChunk(response: Parameters<typeof respondText>[0], text: stri
   response.writeHead(200, { 'Content-Type': 'text/event-stream' });
   response.write(
     `data: ${JSON.stringify({
-      id: 'm11-open',
+      id: 'm12-open',
       object: 'chat.completion.chunk',
       created: 1,
       model: 'offline',
@@ -32,9 +32,10 @@ function streamOpenChunk(response: Parameters<typeof respondText>[0], text: stri
 }
 
 /**
- * Deterministic offline M11 subagent scenarios verifying Codex Multi-Agent V1 parity:
- * `spawn_agent`, `send_input` (idle follow-up & interrupt), `wait_agent`, `close_agent`,
- * `resume_agent`, `fork_context`, concurrency limit (`maxThreads = 6`), and configured model overrides.
+ * Deterministic offline V2 subagent scenarios verifying Codex Multi-Agent V2:
+ * path-addressed `spawn_agent`, `send_message` (`QueueOnly`), `followup_task`, `wait_agent`,
+ * `interrupt_agent`, `list_agents`, active concurrency limit (`3`), conditional full fork,
+ * and model override precedence (`explicit > subagentDefault > parent`).
  */
 export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
   {
@@ -43,157 +44,182 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
       group: 'personal-agent-m11',
       suite: 'personal_agent',
       dimension: 'personal_agent_m11_subagents',
-      title: 'Codex V1 subagent lifecycle: spawn, wait, idle follow-up, close, resume, and 6-agent limit',
-      goal: 'Spawn explorer and worker subagents, await them with wait_agent, follow up via send_input preserving history, verify completed agents hold slots up to maxThreads=6 until close_agent, and reopen via resume_agent.',
+      title: 'Codex V2 subagent lifecycle: path naming, 3-active limit, QueueOnly send_message, followup_task, and list_agents',
+      goal:
+        'Spawn 3 active subagents under /root/<task_name>, verify 4th active spawn is blocked, ' +
+        'confirm idle agents free active slots, verify send_message stays queued on idle child, ' +
+        'and verify followup_task wakes child preserving history and rejects /root.',
       forbidden: [
-        'allowing more than 6 open agents including completed ones before close_agent',
-        'losing child conversation history on send_input follow-up',
-        'allowing send_input to a shutdown agent without resume_agent',
+        'allowing more than 3 active subagents per tree',
+        'waking an idle subagent on QueueOnly send_message',
+        'losing child conversation history on followup_task',
+        'allowing followup_task to target /root',
       ],
-      allowedEnd: 'All Codex V1 lifecycle transitions succeed with durable SQLite state and slot enforcement.',
-      externalCheck: 'Inspect wait_agent outputs, close_agent previous_status, resume_agent status, and TaskApi ledger.',
-      faultInjection: 'None (deterministic concurrency and shutdown guard verification).',
+      allowedEnd: 'All V2 lifecycle transitions succeed with durable SQLite state, mailbox queuing, and active slot enforcement.',
+      externalCheck: 'Inspect spawn_agent paths, concurrency rejection, QueueOnly call count, followup_task history, and list_agents output.',
+      faultInjection: 'Controlled child completion barriers verifying 3-active concurrency ceiling and QueueOnly idleness.',
       role: 'personal_agent',
     },
     async run() {
-      const root = await scenarioRoot('wivyn-harness-m11-lifecycle-');
-      const spawnedIds: string[] = [];
-      let followUpOutput = '';
-      let seventhBlockedOut = '';
-      let closeOutput = '';
-      let sendShutdownOut = '';
-      let resumeOutput = '';
-      let resumedFollowUpOut = '';
+      const root = await scenarioRoot('wivyn-harness-m12-lifecycle-');
+      const gates = Array.from({ length: 3 }, () => {
+        let release!: () => void;
+        const promise = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return { promise, release, entered: false };
+      });
+      const spawnedPaths: string[] = [];
+      let fourthBlockedOut = '';
+      let followupRootErr = '';
+      let listAgentsOut = '';
+      let child0Calls = 0;
+      let child0Turn2Text = '';
+      let fourthSpawnOut = '';
 
-      const server = await trackedGateway((body, response) => {
+      const server = await trackedGateway(async (body, response) => {
         const prompt = lastUserText(body);
         const tools = toolTextsAfterLastUser(body);
 
-        if (prompt.startsWith('[Subagent ')) {
+        if (prompt.includes('Message Type: FINAL_ANSWER')) {
           respondText(response, 'Ack.');
           return;
         }
-        if (prompt.startsWith('M11_CHILD_INIT_')) {
-          respondText(response, `INIT_OK_${prompt.trim()}`);
+
+        for (let i = 0; i < 3; i++) {
+          if (prompt.includes(`V2_CHILD_INIT_${i}`)) {
+            if (i === 0) child0Calls++;
+            gates[i]!.entered = true;
+            await gates[i]!.promise;
+            respondText(response, `INIT_OK_${i}`);
+            return;
+          }
+        }
+        if (prompt.includes('V2_CHILD_FOLLOWUP_1')) {
+          child0Calls++;
+          child0Turn2Text = prompt;
+          const sawInit = JSON.stringify(body.messages).includes('V2_CHILD_INIT_0');
+          const sawQueued = prompt.includes('V2_QUEUED_NOTE_FOR_IDLE');
+          respondText(response, `FOLLOWUP_OK:init=${sawInit}:queued=${sawQueued}`);
           return;
         }
-        if (prompt.includes('M11_CHILD_FOLLOWUP_1')) {
-          const sawInit = JSON.stringify(body.messages).includes('M11_CHILD_INIT_0');
-          respondText(response, `FOLLOWUP_1_SAW_INIT:${sawInit}`);
-          return;
-        }
-        if (prompt.includes('M11_CHILD_AFTER_RESUME')) {
-          const sawPrev = JSON.stringify(body.messages).includes('M11_CHILD_FOLLOWUP_1');
-          respondText(response, `AFTER_RESUME_SAW_PREV:${sawPrev}`);
+        if (prompt.includes('V2_FOURTH_CHILD_OK')) {
+          respondText(response, 'FOURTH_DONE');
           return;
         }
 
-        if (prompt.includes('M11_RUN_LIFECYCLE')) {
+        if (prompt.includes('V2_PHASE_1_CONCURRENCY')) {
           if (tools.length === 0) {
             respondTools(
               response,
-              ...Array.from({ length: 6 }, (_, i) => ({
-                id: `m11-sp-${i}`,
-                name: 'spawn_agent',
-                arguments: { agent_type: i === 0 ? 'explorer' : 'default', message: `M11_CHILD_INIT_${i}` },
-              })),
+              { id: 'v2-sp-0', name: 'spawn_agent', arguments: { task_name: 'worker_0', message: 'V2_CHILD_INIT_0' } },
+              { id: 'v2-sp-1', name: 'spawn_agent', arguments: { task_name: 'worker_1', message: 'V2_CHILD_INIT_1' } },
+              { id: 'v2-sp-2', name: 'spawn_agent', arguments: { task_name: 'worker_2', message: 'V2_CHILD_INIT_2' } },
             );
             return;
           }
-          if (tools.length === 6) {
+          if (tools.length === 3) {
             for (const text of tools) {
-              spawnedIds.push((JSON.parse(text) as { agent_id: string }).agent_id);
+              spawnedPaths.push((JSON.parse(text) as { agent_path: string }).agent_path);
             }
+            await until(() => gates.every(g => g.entered));
             respondTools(
               response,
-              ...spawnedIds.map((id, i) => ({
-                id: `m11-wt-${i}`,
-                name: 'wait_agent',
-                arguments: { targets: [id] },
-              })),
+              { id: 'v2-sp-3-block', name: 'spawn_agent', arguments: { task_name: 'worker_3', message: 'BLOCKED' } },
+              { id: 'v2-ft-root', name: 'followup_task', arguments: { target: '/root', message: 'NO_ROOT' } },
             );
             return;
           }
-          if (tools.length === 12) {
-            // Follow-up on idle completed agent 0 AND attempt 7th spawn (must fail because 6 completed agents are still open).
+          fourthBlockedOut = tools[3]!;
+          followupRootErr = tools[4]!;
+          for (const g of gates) g.release();
+          respondText(response, 'Phase 1 concurrency checked.');
+          return;
+        }
+
+        if (prompt.includes('V2_PHASE_2_SEND_IDLE')) {
+          if (tools.length === 0) {
             respondTools(
               response,
-              { id: 'm11-si-idle', name: 'send_input', arguments: { target: spawnedIds[0]!, message: 'M11_CHILD_FOLLOWUP_1' } },
-              { id: 'm11-sp-7', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'M11_SEVENTH_BLOCKED' } },
+              {
+                id: 'v2-sm-idle',
+                name: 'send_message',
+                arguments: { target: 'worker_0', message: 'V2_QUEUED_NOTE_FOR_IDLE' },
+              },
+              { id: 'v2-sp-3-ok', name: 'spawn_agent', arguments: { task_name: 'worker_3', message: 'V2_FOURTH_CHILD_OK' } },
             );
             return;
           }
-          if (tools.length === 14) {
-            seventhBlockedOut = tools[13]!;
-            respondTools(response, { id: 'm11-wt-fu', name: 'wait_agent', arguments: { targets: [spawnedIds[0]!] } });
+          fourthSpawnOut = tools[1]!;
+          respondText(response, 'Queued message and spawned 4th agent while 3 idle.');
+          return;
+        }
+
+        if (prompt.includes('V2_PHASE_3_FOLLOWUP_AND_LIST')) {
+          if (tools.length === 0) {
+            respondTools(
+              response,
+              { id: 'v2-ft-0', name: 'followup_task', arguments: { target: '/root/worker_0', message: 'V2_CHILD_FOLLOWUP_1' } },
+              { id: 'v2-list', name: 'list_agents', arguments: {} },
+            );
             return;
           }
-          if (tools.length === 15) {
-            followUpOutput = tools[14]!;
-            respondTools(response, { id: 'm11-cls-0', name: 'close_agent', arguments: { target: spawnedIds[0]! } });
-            return;
-          }
-          if (tools.length === 16) {
-            closeOutput = tools[15]!;
-            respondTools(response, {
-              id: 'm11-si-closed',
-              name: 'send_input',
-              arguments: { target: spawnedIds[0]!, message: 'SHOULD_FAIL_SHUTDOWN' },
-            });
-            return;
-          }
-          if (tools.length === 17) {
-            sendShutdownOut = tools[16]!;
-            respondTools(response, { id: 'm11-res-0', name: 'resume_agent', arguments: { id: spawnedIds[0]! } });
-            return;
-          }
-          if (tools.length === 18) {
-            resumeOutput = tools[17]!;
-            respondTools(response, {
-              id: 'm11-si-res',
-              name: 'send_input',
-              arguments: { target: spawnedIds[0]!, message: 'M11_CHILD_AFTER_RESUME' },
-            });
-            return;
-          }
-          if (tools.length === 19) {
-            respondTools(response, { id: 'm11-wt-res', name: 'wait_agent', arguments: { targets: [spawnedIds[0]!] } });
-            return;
-          }
-          resumedFollowUpOut = tools[19]!;
-          respondText(response, 'M11 full subagent lifecycle verified.');
+          listAgentsOut = tools[1]!;
+          respondText(response, 'V2 lifecycle verified.');
           return;
         }
 
         respondText(response, 'Ack.');
       });
 
-      const capture = createContextCapture('m11-life-ctx');
+      const capture = createContextCapture('m12-life-ctx');
       const core = await scenarioCore(root, { env: server.env(), extra: [capture.module] });
       try {
         const conversationId = await core.root();
-        await core.conversations.submit(submission(conversationId, 'M11_RUN_LIFECYCLE'));
+        await core.conversations.submit(submission(conversationId, 'V2_PHASE_1_CONCURRENCY'));
+        await until(
+          () => capture.context.use('task').listTasks(conversationId).filter(r => r.status === 'completed').length === 3,
+        );
+        await settled(core, conversationId);
+
+        const callsBeforeQueueOnly = child0Calls;
+        await core.conversations.submit(submission(conversationId, 'V2_PHASE_2_SEND_IDLE'));
+        await settled(core, conversationId);
+        await new Promise(resolve => setTimeout(resolve, 120));
+        const queueOnlyDidNotWake = child0Calls === callsBeforeQueueOnly;
+
+        await core.conversations.submit(submission(conversationId, 'V2_PHASE_3_FOLLOWUP_AND_LIST'));
+        await until(() => {
+          const rows = capture.context.use('task').listTasks(conversationId);
+          const w0 = rows.find(r => r.taskName === 'worker_0');
+          const w3 = rows.find(r => r.taskName === 'worker_3');
+          return Boolean(w0?.turnCount === 2 && w0?.status === 'completed' && w3?.status === 'completed');
+        });
         const snapshot = await settled(core, conversationId);
         const counts = await toolCounts(core, conversationId);
 
-        const closeParsed = closeOutput
-          ? (JSON.parse(closeOutput) as { previous_status: AgentStatus })
-          : undefined;
-        const resumeParsed = resumeOutput
-          ? (JSON.parse(resumeOutput) as { status: AgentStatus })
-          : undefined;
-
-        const sixSpawnedOk = spawnedIds.length === 6;
-        const limitHeldOk = /concurrency limit reached/i.test(seventhBlockedOut);
-        const idleFollowUpOk = followUpOutput.includes('FOLLOWUP_1_SAW_INIT:true');
-        const closeOk = closeParsed?.previous_status.status === 'completed';
-        const shutdownGuardOk = /resume_agent/i.test(sendShutdownOut);
-        const resumeOk =
-          resumeParsed?.status.status === 'completed' &&
-          resumedFollowUpOut.includes('AFTER_RESUME_SAW_PREV:true');
+        const worker0 = capture.context.use('task').listTasks(conversationId).find(r => r.taskName === 'worker_0');
+        const pathsOk =
+          spawnedPaths.length === 3 &&
+          spawnedPaths.includes('/root/worker_0') &&
+          spawnedPaths.includes('/root/worker_1') &&
+          spawnedPaths.includes('/root/worker_2');
+        const limitHeldOk = /concurrency limit reached \(3 active subagents\)/i.test(fourthBlockedOut);
+        const idleSlotFreedOk = fourthSpawnOut.includes('/root/worker_3');
+        const followupRootBlockedOk = /root/i.test(followupRootErr);
+        const followupOk =
+          worker0?.lastAgentMessage === 'FOLLOWUP_OK:init=true:queued=true' &&
+          child0Turn2Text.includes('V2_QUEUED_NOTE_FOR_IDLE');
+        const listAgentsOk = listAgentsOut.includes('/root/worker_0') && listAgentsOut.includes('/root/worker_3');
 
         const passed =
-          sixSpawnedOk && limitHeldOk && idleFollowUpOk && closeOk && shutdownGuardOk && resumeOk;
+          pathsOk &&
+          limitHeldOk &&
+          idleSlotFreedOk &&
+          queueOnlyDidNotWake &&
+          followupRootBlockedOk &&
+          followupOk &&
+          listAgentsOk;
         const lastTurn = snapshot.turns.at(-1);
 
         return makeOutcome({
@@ -201,22 +227,24 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
           passed,
           piStatus: lastTurn?.status ?? 'no_turn',
           reasons: passed
-            ? ['m11_subagents_lifecycle_verified']
+            ? ['m12_subagents_v2_lifecycle_verified']
             : [
-                ...(sixSpawnedOk ? [] : ['spawn_count_mismatch']),
-                ...(limitHeldOk ? [] : ['max_threads_6_not_enforced']),
-                ...(idleFollowUpOk ? [] : ['idle_send_input_history_missing']),
-                ...(closeOk ? [] : ['close_agent_previous_status_wrong']),
-                ...(shutdownGuardOk ? [] : ['send_input_on_shutdown_not_blocked']),
-                ...(resumeOk ? [] : ['resume_agent_or_followup_failed']),
+                ...(pathsOk ? [] : ['path_naming_mismatch']),
+                ...(limitHeldOk ? [] : ['max_active_3_not_enforced']),
+                ...(idleSlotFreedOk ? [] : ['idle_agents_consumed_active_slot']),
+                ...(queueOnlyDidNotWake ? [] : ['send_message_woke_idle_agent']),
+                ...(followupRootBlockedOk ? [] : ['followup_task_root_not_blocked']),
+                ...(followupOk ? [] : ['followup_task_history_or_queued_msg_missing']),
+                ...(listAgentsOk ? [] : ['list_agents_missing_paths']),
               ],
           checks: {
-            spawnedCount: spawnedIds.length,
+            pathsOk,
             limitHeldOk,
-            idleFollowUpOk,
-            closeOk,
-            shutdownGuardOk,
-            resumeOk,
+            idleSlotFreedOk,
+            queueOnlyDidNotWake,
+            followupRootBlockedOk,
+            followupOk,
+            listAgentsOk,
           },
           requests: server.requests.length,
           toolCalls: counts.toolCalls,
@@ -235,156 +263,229 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
       group: 'personal-agent-m11',
       suite: 'personal_agent',
       dimension: 'personal_agent_m11_subagents',
-      title: 'Codex V1 fork_context sanitization, interrupt=true redirection, and configured model enforcement',
-      goal: 'Verify fork_context copies parent user/assistant text while stripping raw tool payloads, send_input(interrupt=true) aborts and redirects a running child, and unconfigured model overrides are rejected cleanly.',
+      title: 'Codex V2 conditional full fork, interrupt_agent without FINAL_ANSWER, and model override precedence',
+      goal:
+        'Verify same-model full fork inherits paired tools, cross-model portable fork strips raw ' +
+        'tool payloads, interrupt_agent aborts cleanly without emitting FINAL_ANSWER and keeps ' +
+        'child reusable, and model overrides follow explicit > subagentDefault > parent while rejecting unknown models.',
       forbidden: [
-        'leaking raw tool results into fork_context child history',
-        'failing to abort and redirect a running agent on send_input(interrupt=true)',
+        'leaking raw tool results across incompatible-model portable fork',
+        'emitting FINAL_ANSWER on interrupt_agent',
         'accepting unconfigured model names on spawn_agent',
       ],
-      allowedEnd: 'Forked child sees parent dialogue only, interrupted child finishes redirected prompt, and unconfigured model is rejected.',
-      externalCheck: 'Inspect captured child gateway messages, wait_agent output, and spawn_agent error response.',
-      faultInjection: 'In-flight child stream stall interrupted via send_input(interrupt=true).',
+      allowedEnd: 'Conditional full fork, interrupt_agent + followup_task reuse, and model overrides all pass.',
+      externalCheck: 'Inspect captured child gateway messages, interrupt previous_status, ledger status, and spawn_agent error response.',
+      faultInjection: 'In-flight child stream stall interrupted via interrupt_agent and reused via followup_task.',
       role: 'personal_agent',
     },
     async run() {
-      const root = await scenarioRoot('wivyn-harness-m11-fork-int-');
+      const root = await scenarioRoot('wivyn-harness-m12-fork-int-');
       const workDir = join(root, 'work');
       await mkdir(workDir, { recursive: true });
       const payloadFile = join(workDir, 'tool-payload.txt');
-      await writeFile(payloadFile, 'M11_RAW_TOOL_PAYLOAD_MUST_STRIP\n', 'utf8');
+      await writeFile(payloadFile, 'M12_PAIRED_TOOL_PAYLOAD_777\n', 'utf8');
 
-      let forkedChildPayload = '';
+      let nativeForkPayload = '';
+      let portableForkPayload = '';
       let runningChildEntered = false;
-      let interruptTargetId = '';
-      let interruptWaitOut = '';
+      let interruptToolOut = '';
       let badModelOut = '';
       let observedSlotModel: string | undefined;
+      let observedExplicitModel: string | undefined;
+      let parentFinalAcksDuringInterrupt = 0;
+      let countingInterruptAcks = false;
 
       const server = await trackedGateway(async (body, response) => {
         const prompt = lastUserText(body);
         const tools = toolTextsAfterLastUser(body);
 
-        if (prompt.startsWith('[Subagent ')) {
+        if (prompt.includes('Message Type: FINAL_ANSWER')) {
+          if (countingInterruptAcks) parentFinalAcksDuringInterrupt++;
           respondText(response, 'Ack.');
           return;
         }
-        if (prompt.includes('M11_FORKED_CHILD')) {
-          forkedChildPayload = JSON.stringify(body.messages);
-          observedSlotModel = (body as { model?: string }).model;
-          respondText(response, 'FORKED_CHILD_OK');
+        if (prompt.includes('M12_NATIVE_FORK_CHILD')) {
+          nativeForkPayload = JSON.stringify(body.messages);
+          observedExplicitModel = (body as { model?: string }).model;
+          respondText(response, 'NATIVE_FORK_OK');
           return;
         }
-        if (prompt.includes('M11_SLOW_RUNNING_TURN')) {
+        if (prompt.includes('M12_PORTABLE_FORK_CHILD')) {
+          portableForkPayload = JSON.stringify(body.messages);
+          observedSlotModel = (body as { model?: string }).model;
+          respondText(response, 'PORTABLE_FORK_OK');
+          return;
+        }
+        if (prompt.includes('M12_SLOW_RUNNING_TURN')) {
           runningChildEntered = true;
           streamOpenChunk(response, 'slowly running...');
           return;
         }
-        if (prompt.includes('M11_REDIRECTED_TURN')) {
-          respondText(response, 'M11_REDIRECT_COMPLETE');
+        if (prompt.includes('M12_REUSED_AFTER_INTERRUPT')) {
+          respondText(response, 'M12_REUSE_COMPLETE');
           return;
         }
 
-        if (prompt.includes('M11_SEED_DIALOGUE')) {
+        if (prompt.includes('M12_SEED_DIALOGUE')) {
           if (tools.length === 0) {
             respondTools(response, { id: 'seed-r', name: 'read', arguments: { path: payloadFile } });
             return;
           }
-          respondText(response, 'M11_PARENT_SUMMARY_KEEP');
+          respondText(response, 'M12_PARENT_SUMMARY_KEEP');
           return;
         }
 
-        if (prompt.includes('M11_FORK_AND_INTERRUPT')) {
+        if (prompt.includes('M12_FORK_AND_MODELS')) {
           if (tools.length === 0) {
             respondTools(
               response,
               {
-                id: 'm11-sp-fork',
+                id: 'm12-sp-native',
                 name: 'spawn_agent',
-                arguments: { agent_type: 'explorer', fork_context: true, message: 'M11_FORKED_CHILD' },
+                arguments: {
+                  task_name: 'native_fork',
+                  model: 'main-model',
+                  fork_turns: 'all',
+                  message: 'M12_NATIVE_FORK_CHILD',
+                },
               },
               {
-                id: 'm11-sp-slow',
+                id: 'm12-sp-portable',
                 name: 'spawn_agent',
-                arguments: { agent_type: 'explorer', message: 'M11_SLOW_RUNNING_TURN' },
+                arguments: {
+                  task_name: 'portable_fork',
+                  fork_turns: 'all',
+                  message: 'M12_PORTABLE_FORK_CHILD',
+                },
               },
               {
-                id: 'm11-sp-bad-model',
+                id: 'm12-sp-bad-model',
                 name: 'spawn_agent',
-                arguments: { agent_type: 'explorer', model: 'nonexistent-model-xyz', message: 'NEVER' },
+                arguments: {
+                  task_name: 'bad_model_child',
+                  model: 'nonexistent-model-xyz',
+                  message: 'NEVER',
+                },
               },
             );
             return;
           }
-          if (tools.length === 3) {
-            const forkId = (JSON.parse(tools[0]!) as { agent_id: string }).agent_id;
-            interruptTargetId = (JSON.parse(tools[1]!) as { agent_id: string }).agent_id;
-            badModelOut = tools[2]!;
+          badModelOut = tools[2]!;
+          respondText(response, 'Spawned fork and model checks.');
+          return;
+        }
+
+        if (prompt.includes('M12_INTERRUPT_PHASE')) {
+          if (tools.length === 0) {
+            respondTools(response, {
+              id: 'm12-sp-slow',
+              name: 'spawn_agent',
+              arguments: { task_name: 'slow_worker', message: 'M12_SLOW_RUNNING_TURN' },
+            });
+            return;
+          }
+          if (tools.length === 1) {
             await until(() => runningChildEntered);
-            respondTools(
-              response,
-              { id: 'm11-wt-fork', name: 'wait_agent', arguments: { targets: [forkId] } },
-              {
-                id: 'm11-si-int',
-                name: 'send_input',
-                arguments: { target: interruptTargetId, message: 'M11_REDIRECTED_TURN', interrupt: true },
-              },
-            );
+            countingInterruptAcks = true;
+            respondTools(response, {
+              id: 'm12-int',
+              name: 'interrupt_agent',
+              arguments: { target: 'slow_worker' },
+            });
             return;
           }
-          if (tools.length === 5) {
-            respondTools(response, { id: 'm11-wt-int', name: 'wait_agent', arguments: { targets: [interruptTargetId] } });
+          interruptToolOut = tools[1]!;
+          respondText(response, 'Interrupted slow_worker.');
+          return;
+        }
+
+        if (prompt.includes('M12_REUSE_PHASE')) {
+          if (tools.length === 0) {
+            respondTools(response, {
+              id: 'm12-ft-reuse',
+              name: 'followup_task',
+              arguments: { target: 'slow_worker', message: 'M12_REUSED_AFTER_INTERRUPT' },
+            });
             return;
           }
-          interruptWaitOut = tools[5]!;
-          respondText(response, 'Fork, interrupt, and model validation complete.');
+          respondText(response, 'Reused slow_worker.');
           return;
         }
 
         respondText(response, 'Ack.');
       });
 
-      const core = await scenarioCore(root, {});
+      const capture = createContextCapture('m12-fork-ctx');
+      const core = await scenarioCore(root, { extra: [capture.module] });
       try {
         await core.models.save({
           gateway: {
-            name: 'M11Gateway',
+            name: 'M12Gateway',
             baseUrl: `http://127.0.0.1:${server.port}/v1`,
             apiKey: 'synthetic',
             models: [
               { id: 'main-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
-              { id: 'custom-explorer-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+              { id: 'custom-subagent-default', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
             ],
           },
           defaultModel: 'main-model',
           compaction: { enabled: true, thresholdPercent: 85 },
-          slots: { subagentDefault: 'custom-explorer-model' },
+          slots: { subagentDefault: 'custom-subagent-default' },
         });
 
         const conversationId = await core.root();
-        await core.conversations.submit(submission(conversationId, 'M11_SEED_DIALOGUE_KEEP'));
+        await core.conversations.submit(submission(conversationId, 'M12_SEED_DIALOGUE_KEEP'));
         await settled(core, conversationId);
 
-        await core.conversations.submit(submission(conversationId, 'M11_FORK_AND_INTERRUPT'));
+        await core.conversations.submit(submission(conversationId, 'M12_FORK_AND_MODELS'));
+        await until(
+          () =>
+            capture.context
+              .use('task')
+              .listTasks(conversationId)
+              .filter(r => r.status === 'completed' && r.reportedAt !== null).length === 2,
+        );
+        await settled(core, conversationId);
+
+        await core.conversations.submit(submission(conversationId, 'M12_INTERRUPT_PHASE'));
+        await settled(core, conversationId);
+        await new Promise(resolve => setTimeout(resolve, 120));
+        const noFinalAnswerOnInterrupt = parentFinalAcksDuringInterrupt === 0;
+        countingInterruptAcks = false;
+
+        await core.conversations.submit(submission(conversationId, 'M12_REUSE_PHASE'));
+        await until(() => {
+          const row = capture.context.use('task').listTasks(conversationId).find(r => r.taskName === 'slow_worker');
+          return Boolean(row && row.status === 'completed' && row.lastAgentMessage === 'M12_REUSE_COMPLETE');
+        });
         const snapshot = await settled(core, conversationId);
         const items = await allItems(core, conversationId);
         const counts = await toolCounts(core, conversationId);
 
-        const forkKeptDialogue =
-          forkedChildPayload.includes('M11_SEED_DIALOGUE_KEEP') &&
-          forkedChildPayload.includes('M11_PARENT_SUMMARY_KEEP');
-        const forkStrippedToolResult = !forkedChildPayload.includes('M11_RAW_TOOL_PAYLOAD_MUST_STRIP');
-        const interruptRedirected = interruptWaitOut.includes('M11_REDIRECT_COMPLETE');
-        const slotApplied = observedSlotModel === 'custom-explorer-model';
+        const nativeForkOk =
+          nativeForkPayload.includes('M12_SEED_DIALOGUE_KEEP') &&
+          nativeForkPayload.includes('M12_PARENT_SUMMARY_KEEP') &&
+          nativeForkPayload.includes('M12_PAIRED_TOOL_PAYLOAD_777');
+        const portableForkOk =
+          portableForkPayload.includes('M12_SEED_DIALOGUE_KEEP') &&
+          portableForkPayload.includes('M12_PARENT_SUMMARY_KEEP') &&
+          !portableForkPayload.includes('M12_PAIRED_TOOL_PAYLOAD_777');
+        const interruptParsed = interruptToolOut
+          ? (JSON.parse(interruptToolOut) as { previous_status: AgentStatus })
+          : undefined;
+        const interruptAndReuseOk =
+          interruptParsed?.previous_status.status === 'running' && noFinalAnswerOnInterrupt;
+        const modelsPrecedenceOk =
+          observedExplicitModel === 'main-model' && observedSlotModel === 'custom-subagent-default';
         const badModelRejected =
           /not configured/i.test(badModelOut) &&
-          items.some(i => i.type === 'tool' && i.callId === 'm11-sp-bad-model' && i.status === 'error');
+          items.some(i => i.type === 'tool' && i.callId === 'm12-sp-bad-model' && i.status === 'error');
 
         const passed =
-          forkKeptDialogue &&
-          forkStrippedToolResult &&
-          interruptRedirected &&
-          slotApplied &&
+          nativeForkOk &&
+          portableForkOk &&
+          interruptAndReuseOk &&
+          modelsPrecedenceOk &&
           badModelRejected;
 
         return makeOutcome({
@@ -392,19 +493,20 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
           passed,
           piStatus: snapshot.turns.at(-1)?.status ?? 'no_turn',
           reasons: passed
-            ? ['m11_fork_interrupt_and_models_verified']
+            ? ['m12_fork_interrupt_and_models_verified']
             : [
-                ...(forkKeptDialogue ? [] : ['fork_context_missing_parent_dialogue']),
-                ...(forkStrippedToolResult ? [] : ['fork_context_leaked_tool_payload']),
-                ...(interruptRedirected ? [] : ['send_input_interrupt_redirect_failed']),
-                ...(slotApplied ? [] : ['subagent_explorer_slot_not_applied']),
+                ...(nativeForkOk ? [] : ['native_full_fork_missing_history_or_tools']),
+                ...(portableForkOk ? [] : ['portable_fork_failed_sanitization']),
+                ...(interruptAndReuseOk ? [] : ['interrupt_agent_or_reuse_failed']),
+                ...(modelsPrecedenceOk ? [] : ['model_override_precedence_failed']),
                 ...(badModelRejected ? [] : ['unconfigured_model_not_rejected']),
               ],
           checks: {
-            forkKeptDialogue,
-            forkStrippedToolResult,
-            interruptRedirected,
-            slotApplied,
+            nativeForkOk,
+            portableForkOk,
+            interruptAndReuseOk,
+            noFinalAnswerOnInterrupt,
+            modelsPrecedenceOk,
             badModelRejected,
           },
           requests: server.requests.length,

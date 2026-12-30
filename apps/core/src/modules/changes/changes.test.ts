@@ -99,26 +99,34 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
       }
       return;
     }
+    if (lastUser.includes('Message Type: FINAL_ANSWER')) {
+      const waitTool = [...body.messages].reverse().find(m => m.role === 'tool');
+      if (waitTool && !waitStatusJson) {
+        waitStatusJson = typeof waitTool.content === 'string' ? waitTool.content : JSON.stringify(waitTool.content);
+      }
+      res.end(streamed('Turn 2 done.'));
+      return;
+    }
     if (lastUser.includes('TURN_2_SUBAGENT')) {
       if (!toolMsgs.length) {
         res.end(toolCalls({
           id: 't_sub',
           name: 'spawn_agent',
-          arguments: { agent_type: 'worker', message: 'SUBAGENT_WRITE_TASK' },
+          arguments: { task_name: 'gitignore_writer', message: 'SUBAGENT_WRITE_TASK' },
         }));
       } else if (toolMsgs.length === 1) {
-        let agentId: string | undefined;
+        let agentPath: string | undefined;
         try {
-          agentId = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_id?: string }).agent_id;
+          agentPath = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_path?: string }).agent_path;
         } catch {
-          agentId = undefined;
+          agentPath = undefined;
         }
-        if (agentId) {
-          spawnedAgentId = agentId;
+        if (agentPath) {
+          spawnedAgentId = agentPath;
           res.end(toolCalls({
             id: 't_wait',
             name: 'wait_agent',
-            arguments: { targets: [agentId] },
+            arguments: {},
           }));
         } else {
           res.end(streamed('Subagent failed to start.'));
@@ -163,10 +171,10 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
     await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r3, message: 'TURN_3_BASH_FIRST' }));
     await settled(core, convId);
 
-    // Assert worker spawn, wait completion, and host `.gitignore` creation explicitly before checking aggregates.
-    assert.ok(spawnedAgentId, 'worker subagent must spawn successfully');
-    const waitParsed = JSON.parse(waitStatusJson) as { status?: Record<string, { status?: string }> };
-    assert.equal(waitParsed.status?.[spawnedAgentId]?.status, 'completed', 'worker subagent must complete cleanly');
+    // Assert subagent spawn, wait completion, and host `.gitignore` creation explicitly before checking aggregates.
+    assert.equal(spawnedAgentId, '/root/gitignore_writer', 'shared subagent must spawn successfully');
+    const waitParsed = JSON.parse(waitStatusJson) as { timed_out?: boolean };
+    assert.equal(waitParsed.timed_out, false, 'subagent wait must complete cleanly');
     assert.equal(await readFile(join(project, '.gitignore'), 'utf8'), 'node_modules/\n');
 
     // Blobs live strictly in <dataDirectory>/modules/changes/blobs, never in home!

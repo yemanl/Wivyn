@@ -8,6 +8,7 @@ import {
 } from './helpers.js';
 import {
   deterministicUuidV5,
+  reportRequestIdFor,
   type MailboxMessageRecord,
   type TasksLedger,
 } from './ledger.js';
@@ -269,6 +270,7 @@ export function createMailboxController(deps: {
                 ? (primaryProv?.description ?? taskNameOf(primary.senderPath))
                 : `${undelivered.length} subagent updates`,
             messageIds: ids,
+            inTurn: true,
           },
           model: [{ role: 'user', content: rendered, timestamp: ctx.now() }],
         },
@@ -279,7 +281,7 @@ export function createMailboxController(deps: {
     ledger.markMailboxDelivered(ids, writeRequestId);
     for (const msg of undelivered) {
       if (msg.kind === 'FINAL_ANSWER') {
-        ledger.markReported(msg.senderAgentId);
+        ledger.markReported(msg.senderAgentId, { turnNumber: msg.subagentTurnNumber });
       }
     }
     return undelivered.length;
@@ -335,7 +337,15 @@ export function createMailboxController(deps: {
       if (!batch.some(m => m.wakeParent)) return false;
 
       const messageIds = batch.map(m => m.messageId);
-      const batchRequestId = deterministicUuidV5(`mailbox-wake:${treeId}:${messageIds.join(',')}`);
+      const singleFinal =
+        batch.length === 1 &&
+        batch[0]!.kind === 'FINAL_ANSWER' &&
+        batch[0]!.subagentTurnNumber !== null
+          ? batch[0]!
+          : undefined;
+      const batchRequestId = singleFinal
+        ? reportRequestIdFor(singleFinal.senderAgentId, singleFinal.subagentTurnNumber!)
+        : deterministicUuidV5(`mailbox-wake:${treeId}:${messageIds.join(',')}`);
       const rendered = renderCoalescedMailboxMessages(batch);
       const primary = batch.find(m => m.kind === 'FINAL_ANSWER') ?? batch[0]!;
       const primaryProv = parseProvenance(primary.provenanceJson);
@@ -361,7 +371,7 @@ export function createMailboxController(deps: {
           ledger.markMailboxDelivered(messageIds, batchRequestId);
           for (const msg of batch) {
             if (msg.kind === 'FINAL_ANSWER') {
-              ledger.markReported(msg.senderAgentId);
+              ledger.markReported(msg.senderAgentId, { turnNumber: msg.subagentTurnNumber });
             }
           }
           retryCounts.delete(treeId);
@@ -374,7 +384,10 @@ export function createMailboxController(deps: {
               ledger.markMailboxDelivered(messageIds, `skipped:${error.code}`);
               for (const msg of batch) {
                 if (msg.kind === 'FINAL_ANSWER') {
-                  ledger.markReported(msg.senderAgentId, { note: `report_skipped:${error.code}` });
+                  ledger.markReported(msg.senderAgentId, {
+                    note: `report_skipped:${error.code}`,
+                    turnNumber: msg.subagentTurnNumber,
+                  });
                 }
               }
             }

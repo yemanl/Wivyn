@@ -311,6 +311,7 @@ export async function extractPortableForkMessages(
     readonly agentPath: string;
     readonly classification?: EntryClassification | undefined;
     readonly now?: number | undefined;
+    readonly includeNote?: boolean | undefined;
   },
 ): Promise<Message[]> {
   const view: ContextView = await parentConversation.context(BACKGROUND_CONTEXT);
@@ -318,7 +319,10 @@ export async function extractPortableForkMessages(
   return sanitizeEntriesForPortableFork(view.entries, {
     classification: params.classification,
     contributions: view.contributions,
-    note: buildInheritedContextNote(params.taskName, params.agentPath),
+    note:
+      params.includeNote === false
+        ? undefined
+        : buildInheritedContextNote(params.taskName, params.agentPath),
     now: params.now,
   });
 }

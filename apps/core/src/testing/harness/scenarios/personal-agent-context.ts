@@ -102,7 +102,10 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
       const prompt = lastUserText(body);
       const toolTexts = toolTextsAfterLastUser(body);
 
-      if (prompt.includes('M9_BG_CHILD_AUDIT') || prompt.includes('M9_CHILD_POST_COMPACT_CHECK')) {
+      if (
+        (prompt.includes('Message Type: NEW_TASK') && prompt.includes('M9_BG_CHILD_AUDIT')) ||
+        prompt.includes('M9_CHILD_POST_COMPACT_CHECK')
+      ) {
         capturedChild.push(body);
         if (prompt.includes('M9_CHILD_POST_COMPACT_CHECK')) {
           respondText(response, 'Child post-compaction check complete.');
@@ -157,7 +160,8 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
               id: 'm9-bg-task',
               name: 'spawn_agent',
               arguments: {
-                agent_type: 'explorer',
+                task_name: 'm9_bg_audit',
+                fork_turns: 'none',
                 message: `M9_BG_CHILD_AUDIT ${'childpadding '.repeat(200)}`,
               },
             },
@@ -242,7 +246,7 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
         wsText.includes('- [x] Read spec.md') &&
         wsText.includes('- [>] Verify after compaction') &&
         wsText.includes('M9_PLAN_BLUEPRINT') &&
-        wsText.includes(`${bgTask.id} [running]`) &&
+        wsText.includes(`${bgTask.agentPath} [running]`) &&
         wsText.includes('notes.md') &&
         wsText.includes('spec.md');
 

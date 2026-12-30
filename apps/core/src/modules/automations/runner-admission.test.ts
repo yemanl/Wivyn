@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import {
   AGENT_BRANCH_TOOL,
@@ -252,12 +253,12 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
           toolCalls({
             id: 'call_single_dry',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['11111111-1111-4111-8111-111111111111'] },
+            arguments: {},
           }),
         );
         return;
       }
-      // Reply prose intentionally states a DIFFERENT branch name than structured tool details.
+      // Reply prose intentionally states a DIFFERENT branch name than persisted ledger staged branch.
       response.end(streamed('Completed! Changes staged on branch wrong-prose-branch.'));
       return;
     }
@@ -268,7 +269,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
           toolCalls({
             id: 'call_batch_dry',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['22222222-2222-4222-8222-222222222222'] },
+            arguments: {},
           }),
         );
         return;
@@ -284,7 +285,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
           toolCalls({
             id: 'call_stage_1',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['33333333-3333-4333-8333-333333333333'] },
+            arguments: {},
           }),
         );
         return;
@@ -312,7 +313,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
           toolCalls({
             id: 'call_stage_apply_1',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['44444444-4444-4444-8444-444444444444'] },
+            arguments: {},
           }),
         );
         return;
@@ -340,7 +341,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
           toolCalls({
             id: 'call_stage_a',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['55555555-5555-4555-8555-555555555555'] },
+            arguments: { timeout_ms: 10_000 },
           }),
         );
         return;
@@ -350,7 +351,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
           toolCalls({
             id: 'call_stage_b',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['66666666-6666-4666-8666-666666666666'] },
+            arguments: { timeout_ms: 20_000 },
           }),
         );
         return;
@@ -374,7 +375,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
 
   type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
 
-  const stubTaskDetails = defineModule(() => ({
+  const stubTaskDetails = defineModule(c => ({
     name: 'stub-task-details',
     wraps: [
       {
@@ -398,9 +399,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         tool: WAIT_AGENT_TOOL,
         wrap: (tool: ModuleTool): ModuleTool => ({
           ...tool,
-          async execute(rawArgs) {
-            const args = rawArgs as { targets: string[] };
-            const targetId = args.targets[0] ?? randomUUID();
+          async execute(rawArgs, api) {
+            const args = rawArgs as { timeout_ms?: number };
             const branch =
               scenario === 'single_structured_contradictory_prose'
                 ? 't-structured-real-42'
@@ -409,23 +409,28 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
                   : scenario === 'staged_then_applied'
                     ? 't-applied-branch'
                     : scenario === 'two_staged_second_discarded'
-                      ? targetId.startsWith('5555')
+                      ? args.timeout_ms === 10_000
                         ? 't-branch-first'
                         : 't-branch-second'
                       : 't-discarded-branch';
+            const ownerConvId = (await c.use('conversations').idOf(api.conversationId))!;
+            const activeTurn = await c.use('conversations').activeTurnOf(api.conversationId);
+            const db = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+            try {
+              db.prepare(
+                `INSERT OR REPLACE INTO subagent_staged_branches (
+                  branch, agent_id, owner_conversation_id, parent_request_id, turn_number,
+                  project_cwd, description, edits_json, baselines_json, status, created_at
+                ) VALUES (?, ?, ?, ?, 1, ?, 'Staged candidate', '[]', '[]', 'staged', ?)`,
+              ).run(branch, randomUUID(), ownerConvId, activeTurn?.rootRequestId ?? null, root, Date.now());
+            } finally {
+              db.close();
+            }
             const details = WaitAgentDetailsSchema.parse({
-              status: {
-                [targetId]: {
-                  status: 'completed',
-                  last_agent_message: `Staged ${branch}.`,
-                  changedFiles: ['src/index.ts'],
-                  stagedBranch: branch,
-                },
-              },
+              message: 'Agent updates received in your mailbox.',
               timed_out: false,
-              stagedBranches: [branch],
             }) as ToolDetails;
-            return { output: [{ type: 'text', text: `Staged ${branch}.` }], details };
+            return { output: [{ type: 'text', text: JSON.stringify(details) }], details };
           },
         }),
       },
@@ -601,9 +606,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
                     type: 'function',
                     function: {
                       name: WAIT_AGENT_TOOL,
-                      arguments: JSON.stringify({
-                        targets: ['77777777-7777-4777-8777-777777777777'],
-                      }),
+                      arguments: JSON.stringify({}),
                     },
                   },
                 ],
@@ -632,7 +635,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
           toolCalls({
             id: 'call_trunc_stage_text',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['77777777-7777-4777-8777-777777777777'] },
+            arguments: {},
           }),
         );
         return;
@@ -647,7 +650,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
           toolCalls({
             id: 'call_trunc_stage_tool',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['88888888-8888-4888-8888-888888888888'] },
+            arguments: {},
           }),
         );
         return;
@@ -657,7 +660,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
           {
             id: 'call_cut_mid_args',
             name: WAIT_AGENT_TOOL,
-            rawArguments: '{"targets":["trunc',
+            rawArguments: '{"timeout_ms":10',
           },
           'Checking one more detail before finishing...',
         ),
@@ -671,7 +674,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
           toolCalls({
             id: 'call_trunc_stage_discard',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: ['99999999-9999-4999-8999-999999999999'] },
+            arguments: {},
           }),
         );
         return;
@@ -695,7 +698,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
 
   type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
 
-  const stubTaskDetails = defineModule(() => ({
+  const stubTaskDetails = defineModule(c => ({
     name: 'stub-task-details-trunc',
     wraps: [
       {
@@ -718,28 +721,31 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
         tool: WAIT_AGENT_TOOL,
         wrap: (tool: ModuleTool): ModuleTool => ({
           ...tool,
-          async execute(rawArgs) {
-            const args = rawArgs as { targets: string[] };
-            const targetId = args.targets[0] ?? randomUUID();
+          async execute(_rawArgs, api) {
             const branch =
               scenario === 'staged_then_tool_call_truncated'
                 ? 't-truncated-staged-2'
                 : scenario === 'staged_discarded_then_text_truncated'
                   ? 't-truncated-discarded-3'
                   : 't-truncated-staged-1';
+            const ownerConvId = (await c.use('conversations').idOf(api.conversationId))!;
+            const activeTurn = await c.use('conversations').activeTurnOf(api.conversationId);
+            const db = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+            try {
+              db.prepare(
+                `INSERT OR REPLACE INTO subagent_staged_branches (
+                  branch, agent_id, owner_conversation_id, parent_request_id, turn_number,
+                  project_cwd, description, edits_json, baselines_json, status, created_at
+                ) VALUES (?, ?, ?, ?, 1, ?, 'Truncated staged', '[]', '[]', 'staged', ?)`,
+              ).run(branch, randomUUID(), ownerConvId, activeTurn?.rootRequestId ?? null, root, Date.now());
+            } finally {
+              db.close();
+            }
             const details = WaitAgentDetailsSchema.parse({
-              status: {
-                [targetId]: {
-                  status: 'completed',
-                  last_agent_message: `Staged ${branch}.`,
-                  changedFiles: ['src/candidate.ts'],
-                  stagedBranch: branch,
-                },
-              },
+              message: 'Agent updates received in your mailbox.',
               timed_out: false,
-              stagedBranches: [branch],
             }) as ToolDetails;
-            return { output: [{ type: 'text', text: `Staged ${branch}.` }], details };
+            return { output: [{ type: 'text', text: JSON.stringify(details) }], details };
           },
         }),
       },

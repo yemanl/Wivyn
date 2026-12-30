@@ -421,13 +421,19 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
         return;
       }
       const toolMsgs = body.messages.filter(m => m.role === 'tool');
-      if (body.messages.at(-1)?.role === 'user') {
+      const lastMsg = body.messages.at(-1);
+      const lastText = lastMsg ? JSON.stringify(lastMsg.content) : '';
+      if (lastText.includes('Message Type: FINAL_ANSWER')) {
+        response.end(streamed('Parent finished.'));
+        return;
+      }
+      if (lastMsg?.role === 'user') {
         response.end(
           toolCalls({
             id: 'parent_task_1',
             name: SPAWN_AGENT_TOOL,
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'hangzhou_recall',
               message: 'Call memory_recall for Hangzhou.',
             },
           }),
@@ -435,12 +441,12 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
         return;
       }
       if (toolMsgs.length === 1) {
-        const parsed = JSON.parse(String(toolMsgs[0]!.content)) as { agent_id: string };
+        JSON.parse(String(toolMsgs[0]!.content));
         response.end(
           toolCalls({
             id: 'parent_wait_1',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: [parsed.agent_id] },
+            arguments: {},
           }),
         );
         return;

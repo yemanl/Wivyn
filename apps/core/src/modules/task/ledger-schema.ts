@@ -827,6 +827,7 @@ export function migrateV1SchemaIfNeeded(db: DatabaseSync, now: () => number): vo
   }
 
   if (tableExists(db, 'background_tasks')) {
+    db.exec(SUBAGENTS_V2_SCHEMA);
     const rows = db.prepare('SELECT * FROM background_tasks').all() as DbRow[];
     db.exec('BEGIN IMMEDIATE');
     try {

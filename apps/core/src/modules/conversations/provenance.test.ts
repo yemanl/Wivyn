@@ -925,7 +925,11 @@ test(
           respondText(response, 'CANDIDATE_AUTOMATION');
           return;
         }
-        if (user.startsWith('[Subagent ') || user.includes('Background task')) {
+        if (user.includes('Message Type: FINAL_ANSWER') && user.includes('FINAL_SYNC_CHILD')) {
+          respondText(response, `PARENT_GOT_SYNC:${user}`);
+          return;
+        }
+        if (user.includes('Message Type: FINAL_ANSWER')) {
           respondText(response, 'PARENT_ACKED_BG');
           return;
         }
@@ -934,18 +938,18 @@ test(
             id: 'call_sync_child',
             name: SPAWN_AGENT_TOOL,
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'sync_child',
               message: 'CHILD_SYNC_PROMPT',
             },
           });
           return;
         }
         if (user.includes('RUN_SYNC_CHILD') && tools.length === 1) {
-          const parsed = JSON.parse(tools[0]!) as { agent_id: string };
+          JSON.parse(tools[0]!);
           respondTools(response, {
             id: 'call_sync_wait',
             name: WAIT_AGENT_TOOL,
-            arguments: { targets: [parsed.agent_id] },
+            arguments: {},
           });
           return;
         }
@@ -962,7 +966,7 @@ test(
             id: 'call_bg_child',
             name: SPAWN_AGENT_TOOL,
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'bg_child',
               message: 'CHILD_BG_PROMPT',
             },
           });
@@ -982,20 +986,20 @@ test(
         }
         if (user.includes(continuation)) {
           const allText = JSON.stringify(body.messages);
-          if (allText.includes('CANDIDATE_TELEGRAM')) {
-            respondText(response, 'FINAL_TELEGRAM');
-            return;
-          }
-          if (allText.includes('CANDIDATE_AUTOMATION')) {
-            respondText(response, 'FINAL_AUTOMATION');
+          if (allText.includes('CANDIDATE_BG_CHILD')) {
+            respondText(response, 'FINAL_BG_CHILD');
             return;
           }
           if (allText.includes('CANDIDATE_SYNC_CHILD')) {
             respondText(response, 'FINAL_SYNC_CHILD');
             return;
           }
-          if (allText.includes('CANDIDATE_BG_CHILD')) {
-            respondText(response, 'FINAL_BG_CHILD');
+          if (allText.includes('CANDIDATE_AUTOMATION')) {
+            respondText(response, 'FINAL_AUTOMATION');
+            return;
+          }
+          if (allText.includes('CANDIDATE_TELEGRAM')) {
+            respondText(response, 'FINAL_TELEGRAM');
             return;
           }
         }
@@ -2849,7 +2853,7 @@ test(
           id: 'bg-long-1',
           name: SPAWN_AGENT_TOOL,
           arguments: {
-            agent_type: 'explorer',
+            task_name: 'long_bg_child',
             message: 'CHILD_LONG_BG_PROMPT',
           },
         });
@@ -2884,8 +2888,11 @@ test(
 
     await core.conversations.submit(submission(convId, 'DISPATCH_LONG_BG'));
     await until(
-      () => taskApi.listTasks(convId)[0]?.status === 'completed',
-      'background task did not finish',
+      () => {
+        const task = taskApi.listTasks(convId)[0];
+        return Boolean(task && task.status === 'completed' && task.reportedAt !== null);
+      },
+      'background task did not finish and report',
     );
     await settled(core, convId);
 
@@ -3357,7 +3364,7 @@ test(
             id: 'sync-child-1',
             name: SPAWN_AGENT_TOOL,
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'sync_child_1',
               message: syncPrompt,
             },
           },
@@ -3365,7 +3372,7 @@ test(
             id: 'bg-child-1',
             name: SPAWN_AGENT_TOOL,
             arguments: {
-              agent_type: 'explorer',
+              task_name: 'bg_child_1',
               message: bgPrompt,
             },
           },

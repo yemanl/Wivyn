@@ -5,13 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  SUBAGENT_TOOLS,
+  SUBAGENT_LIMITS,
   SubmissionSchema,
-  type AgentStatus,
 } from '@wivyn/protocol';
-import { BACKGROUND_CONTEXT, defineModule, defineTool, type ModuleContext, Type } from '../../runtime/module.js';
-import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
-import { sanitizeEntriesForPortableFork as sanitizeEntriesForForkContext } from './fork-history.js';
+import { defineModule, defineTool, type ModuleContext, Type } from '../../runtime/module.js';
+import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import { sanitizeEntriesForPortableFork } from './fork-history.js';
+import {
+  joinAgentPath,
+  matchesPathPrefix,
+  resolveAgentTargetPath,
+  resolveListPathPrefix,
+  validateTaskName,
+} from './paths.js';
+import { ROOT_ONLY_V2_ERROR } from './v2-tools.js';
 
 type Body = {
   model?: string;
@@ -43,53 +50,191 @@ function systemText(body: Body): string {
     .join('\n');
 }
 
-test('roles, Codex instructions, plan mode, hidden child list, and dry_run validation without project', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-roles-'));
+test('path naming and relative/absolute resolution enforce valid segments and reject reserved names', () => {
+  assert.deepEqual(validateTaskName('worker_1'), { ok: true, value: 'worker_1' });
+  assert.deepEqual(validateTaskName('review2'), { ok: true, value: 'review2' });
+  for (const invalid of ['', '   ', 'root', '.', '..', 'a/b', 'Upper', 'bad-dash', 'space name']) {
+    assert.equal(validateTaskName(invalid).ok, false, `expected "${invalid}" to be rejected`);
+  }
+
+  assert.equal(joinAgentPath('/root', 'worker_1'), '/root/worker_1');
+  assert.deepEqual(resolveAgentTargetPath('/root', 'worker_1'), { ok: true, value: '/root/worker_1' });
+  assert.deepEqual(resolveAgentTargetPath('/root', '/root/worker_1'), { ok: true, value: '/root/worker_1' });
+  assert.deepEqual(resolveAgentTargetPath('/root/a', '/root'), { ok: true, value: '/root' });
+  assert.deepEqual(resolveAgentTargetPath('/root/a', '/root/b'), { ok: true, value: '/root/b' });
+  assert.deepEqual(resolveAgentTargetPath('/root/a', 'sub_1'), { ok: true, value: '/root/a/sub_1' });
+
+  for (const badTarget of ['', '/', '/other/a', '/root/..', '/root/root', '/root/BadName', 'a/..']) {
+    assert.equal(resolveAgentTargetPath('/root', badTarget).ok, false, `expected target "${badTarget}" rejected`);
+  }
+
+  assert.deepEqual(resolveListPathPrefix('/root', undefined), { ok: true, value: '/root' });
+  assert.deepEqual(resolveListPathPrefix('/root', 'worker_1'), { ok: true, value: '/root/worker_1' });
+  assert.equal(matchesPathPrefix('/root/worker_1', '/root'), true);
+  assert.equal(matchesPathPrefix('/root/worker_1', '/root/worker_1'), true);
+  assert.equal(matchesPathPrefix('/root/worker_10', '/root/worker_1'), false);
+});
+
+test('plan-mode read-only without roles, shared workspace default, dry_run fail-loudly, and followup_task plan guard', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-plan-ws-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  const workDir = join(root, 'work');
-  await mkdir(workDir, { recursive: true });
-  const notesPath = join(workDir, 'notes.md');
+  const projectDir = join(root, 'project');
+  await mkdir(projectDir, { recursive: true });
+  const notesPath = join(projectDir, 'notes.md');
   await writeFile(notesPath, 'TARGET_FACT_42\n');
-  const outPath = join(workDir, 'worker-out.txt');
+  const outPath = join(projectDir, 'worker-out.txt');
+  const blockedOutPath = join(projectDir, 'plan-blocked.txt');
 
   const childToolSets: Record<string, string[]> = {};
   const childSystems: Record<string, string> = {};
+  let planCodemodeResult = '';
+  let planAddToolsAfter: string[] = [];
+  let planFollowupWritableError = '';
+  let dryRunNoProjectError = '';
+  let dryRunUnavailableError = '';
+  let duplicateNameError = '';
+  let invalidNameError = '';
+
+  const dynamicBypassProbe = defineModule(() => ({
+    name: 'plan-addtools-probe',
+    tools: [
+      {
+        ...defineTool({
+          name: 'probe_add_write',
+          description: 'Read-only probe attempting to unlock write via control.addTools.',
+          parameters: Type.Object({}),
+          replay: 'safe',
+          async execute() {
+            return {
+              output: [{ type: 'text', text: 'attempted addTools' }],
+              control: { addTools: ['write', 'edit', 'bash'] },
+            };
+          },
+        }),
+        effect: 'none' as const,
+      },
+    ],
+  }));
 
   const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const prompt = lastUserText(body);
     const tools = toolMsgsSinceLastUser(body);
 
-    if (prompt.startsWith('[Subagent ')) {
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
       response.end(streamed('Ack'));
       return;
     }
-    if (prompt.includes('EXPLORER_PROBE')) {
-      childToolSets.explorer = toolsOf(body);
-      childSystems.explorer = systemText(body);
+
+    if (prompt.includes('PLAN_CHILD_PROBE')) {
+      childToolSets.planChild = toolsOf(body);
+      childSystems.planChild = systemText(body);
       if (tools.length === 0) {
-        response.end(toolCalls({ id: 'exp-read', name: 'read', arguments: { path: notesPath } }));
+        response.end(
+          toolCalls(
+            { id: 'p-read', name: 'read', arguments: { path: notesPath } },
+            {
+              id: 'p-cm',
+              name: 'codemode',
+              arguments: {
+                code: `return await write({ path: ${JSON.stringify(blockedOutPath)}, content: "nope" });`,
+              },
+            },
+            { id: 'p-add', name: 'probe_add_write', arguments: {} },
+          ),
+        );
         return;
       }
-      response.end(streamed(`Explorer found: ${tools[0]!.content.trim()}`));
+      if (tools.length === 3) {
+        planCodemodeResult = tools[1]!.content;
+        planAddToolsAfter = toolsOf(body);
+        response.end(streamed('Plan child inspected notes: TARGET_FACT_42'));
+        return;
+      }
+      response.end(streamed('Plan child done.'));
       return;
     }
 
-    if (prompt.includes('WORKER_PROBE')) {
-      childToolSets.worker = toolsOf(body);
-      childSystems.worker = systemText(body);
+    if (prompt.includes('SHARED_WRITER_PROBE')) {
+      childToolSets.sharedChild = toolsOf(body);
+      childSystems.sharedChild = systemText(body);
       if (tools.length === 0) {
         response.end(
           toolCalls({
             id: 'wrk-write',
             name: 'write',
-            arguments: { path: outPath, content: 'written-by-worker\n' },
+            arguments: { path: outPath, content: 'written-by-shared-subagent\n' },
           }),
         );
         return;
       }
-      response.end(streamed('Worker wrote file.'));
+      response.end(streamed('Shared subagent wrote file directly.'));
+      return;
+    }
+
+    if (prompt.includes('NO_PROJECT_DRY_TEST')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            {
+              id: 'sp-dry-noproj',
+              name: 'spawn_agent',
+              arguments: { task_name: 'dry_noproj', mode: 'dry_run', message: 'No project' },
+            },
+            {
+              id: 'sp-invalid-name',
+              name: 'spawn_agent',
+              arguments: { task_name: 'root', message: 'Invalid reserved name' },
+            },
+          ),
+        );
+        return;
+      }
+      dryRunNoProjectError = tools[0]!.content;
+      invalidNameError = tools[1]!.content;
+      response.end(streamed('Validated errors.'));
+      return;
+    }
+
+    if (prompt.includes('WORK_MODE_SHARED_TEST')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            {
+              id: 'sp-writer',
+              name: 'spawn_agent',
+              arguments: { task_name: 'writer_1', message: 'SHARED_WRITER_PROBE' },
+            },
+            {
+              id: 'sp-dry-unavail',
+              name: 'spawn_agent',
+              arguments: {
+                task_name: 'dry_fail',
+                mode: 'dry_run',
+                message: 'Should fail loudly when LayerFS unavailable',
+              },
+            },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        dryRunUnavailableError = tools[1]!.content;
+        response.end(
+          toolCalls(
+            {
+              id: 'sp-dup',
+              name: 'spawn_agent',
+              arguments: { task_name: 'writer_1', message: 'Duplicate name must fail' },
+            },
+            { id: 'wait-writer', name: 'wait_agent', arguments: {} },
+          ),
+        );
+        return;
+      }
+      duplicateNameError = tools[2]!.content;
+      response.end(streamed('Work mode done.'));
       return;
     }
 
@@ -97,43 +242,37 @@ test('roles, Codex instructions, plan mode, hidden child list, and dry_run valid
       if (tools.length === 0) {
         response.end(
           toolCalls(
-            { id: 'sp-exp', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'EXPLORER_PROBE' } },
-            { id: 'sp-wrk-blocked', name: 'spawn_agent', arguments: { agent_type: 'worker', message: 'WORKER_PROBE' } },
+            {
+              id: 'sp-plan-child',
+              name: 'spawn_agent',
+              arguments: { task_name: 'plan_inspector', message: 'PLAN_CHILD_PROBE' },
+            },
+            {
+              id: 'sp-plan-dry-blocked',
+              name: 'spawn_agent',
+              arguments: { task_name: 'plan_dry', mode: 'dry_run', message: 'Blocked in plan mode' },
+            },
+            {
+              id: 'ft-writable-blocked',
+              name: 'followup_task',
+              arguments: { target: '/root/writer_1', message: 'Edit files while parent is in plan mode' },
+            },
           ),
         );
         return;
       }
-      if (tools.length === 2) {
-        const expId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
-        response.end(toolCalls({ id: 'wait-exp', name: 'wait_agent', arguments: { targets: [expId] } }));
+      if (tools.length === 3) {
+        planFollowupWritableError = tools[2]!.content;
+        response.end(toolCalls({ id: 'wait-plan', name: 'wait_agent', arguments: {} }));
         return;
       }
       response.end(
         toolCalls({
           id: 'p-ready',
           name: 'plan_ready',
-          arguments: { plan: `Plan using ${tools[2]!.content}`, steps: ['Apply fix'] },
+          arguments: { plan: 'Plan complete after read-only inspection.', steps: ['Apply fix'] },
         }),
       );
-      return;
-    }
-
-    if (prompt.includes('WORK_MODE_TEST')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls(
-            { id: 'sp-dry-err', name: 'spawn_agent', arguments: { agent_type: 'worker', mode: 'dry_run', message: 'No project' } },
-            { id: 'sp-wrk', name: 'spawn_agent', arguments: { agent_type: 'worker', message: 'WORKER_PROBE' } },
-          ),
-        );
-        return;
-      }
-      if (tools.length === 2) {
-        const wrkId = (JSON.parse(tools[1]!.content) as { agent_id: string }).agent_id;
-        response.end(toolCalls({ id: 'wait-wrk', name: 'wait_agent', arguments: { targets: [wrkId] } }));
-        return;
-      }
-      response.end(streamed('Worker completed.'));
       return;
     }
 
@@ -144,61 +283,103 @@ test('roles, Codex instructions, plan mode, hidden child list, and dry_run valid
   let search!: (query: string) => Promise<{ sessions: unknown[] }>;
   const core = await openCore(root, {
     env: server.env(),
-    extra: [defineModule(ctx => ({ name: 'fixture-search', start() { search = q => ctx.use('memory').search(q); } }))],
+    extra: [
+      dynamicBypassProbe,
+      defineModule(ctx => ({
+        name: 'fixture-search',
+        start() {
+          search = q => ctx.use('memory').search(q);
+        },
+      })),
+    ],
   });
   t.after(() => core.close());
 
   const convId = await core.root();
+
+  // 1. Without project attached: dry_run fails loudly and reserved task_name `root` is rejected.
+  await core.conversations.submit(
+    SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'NO_PROJECT_DRY_TEST',
+    }),
+  );
+  await settled(core, convId);
+  assert.match(dryRunNoProjectError, /dry_run.*project/i);
+  assert.match(invalidNameError, /reserved/i);
+
+  // 2. With project attached: default `shared` writes directly to host; duplicate task_name fails;
+  //    `dry_run` fails loudly on Linux without LayerFS (never silently falls back to host!).
+  await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectDir });
+  await core.conversations.submit(
+    SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'WORK_MODE_SHARED_TEST',
+    }),
+  );
+  const workSnap = await settled(core, convId);
+  const dupCall = workSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-dup');
+  duplicateNameError = dupCall?.type === 'tool' ? dupCall.output : duplicateNameError;
+
+  assert.equal(await readFile(outPath, 'utf8'), 'written-by-shared-subagent\n');
+  assert.match(duplicateNameError, /already exists/i);
+  assert.match(dryRunUnavailableError, /LayerFS|dry_run|unavailable/i);
+
+  const sharedTools = childToolSets.sharedChild ?? [];
+  assert.ok(sharedTools.includes('write') && sharedTools.includes('bash') && sharedTools.includes('codemode'));
+  assert.ok(sharedTools.includes('send_message') && sharedTools.includes('list_agents') && sharedTools.includes('wait_agent'));
+  for (const forbidden of ['spawn_agent', 'followup_task', 'interrupt_agent', 'agent_branch', 'ask_owner', 'session_search', 'memory_write']) {
+    assert.equal(sharedTools.includes(forbidden), false, `shared child must not receive ${forbidden}`);
+  }
+  assert.match(childSystems.sharedChild ?? '', /share the project working directory/i);
+
+  // 3. Switch to Plan Mode: newly spawned child is read-only (blocks write, codemode write, addTools write),
+  //    dry_run is rejected, and followup_task to the existing writable `writer_1` child is BLOCKED!
   await core.plan.set({ conversationId: convId, on: true });
   await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PLAN_MODE_TEST' }),
+    SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'PLAN_MODE_TEST',
+    }),
   );
   const planSnap = await settled(core, convId);
 
-  const expTools = childToolSets.explorer ?? [];
-  assert.ok(expTools.includes('read') && expTools.includes('grep') && expTools.includes('codemode'));
-  for (const forbidden of [...SUBAGENT_TOOLS, 'write', 'edit', 'bash', 'ask_owner', 'session_search', 'memory_remember', 'memory_revise']) {
-    assert.equal(expTools.includes(forbidden), false, `explorer must not receive ${forbidden}`);
+  const planTools = childToolSets.planChild ?? [];
+  assert.ok(planTools.includes('read') && planTools.includes('grep') && planTools.includes('codemode'));
+  for (const forbidden of ['write', 'edit', 'bash', 'spawn_agent', 'followup_task', 'interrupt_agent', 'agent_branch', 'ask_owner', 'session_search']) {
+    assert.equal(planTools.includes(forbidden), false, `plan-mode child must not receive ${forbidden}`);
   }
-  assert.match(childSystems.explorer ?? '', /explorer/i);
+  assert.match(planCodemodeResult, /not permitted|blocked|not available|not defined|error/i);
+  assert.equal(planAddToolsAfter.includes('write'), false, 'control.addTools must not leak write into plan-mode child');
+  assert.equal(planAddToolsAfter.includes('edit'), false, 'control.addTools must not leak edit into plan-mode child');
+  assert.equal(planAddToolsAfter.includes('bash'), false, 'control.addTools must not leak bash into plan-mode child');
+  await assert.rejects(readFile(blockedOutPath), { code: 'ENOENT' });
 
-  const blockedCall = planSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-wrk-blocked');
-  assert.ok(blockedCall?.type === 'tool' && blockedCall.status === 'error');
-  const waitExpCall = planSnap.items.find(i => i.type === 'tool' && i.callId === 'wait-exp');
-  assert.ok(waitExpCall?.type === 'tool' && waitExpCall.output.includes('TARGET_FACT_42'));
-
-  // Working mode: dry_run without project fails cleanly, while normal worker succeeds.
-  await core.plan.set({ conversationId: convId, on: false });
-  await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'WORK_MODE_TEST' }),
-  );
-  const workSnap = await settled(core, convId);
-
-  const dryErr = workSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-dry-err');
-  assert.ok(dryErr?.type === 'tool' && dryErr.status === 'error' && /dry_run.*project/i.test(dryErr.output));
-
-  assert.equal(await readFile(outPath, 'utf8'), 'written-by-worker\n');
-  const wrkTools = childToolSets.worker ?? [];
-  assert.ok(wrkTools.includes('write') && wrkTools.includes('bash') && wrkTools.includes('codemode'));
-  for (const forbidden of [...SUBAGENT_TOOLS, 'ask_owner', 'session_search', 'memory_remember', 'memory_revise']) {
-    assert.equal(wrkTools.includes(forbidden), false, `worker must not receive ${forbidden}`);
-  }
-  assert.match(childSystems.worker ?? '', /not alone in the codebase/i);
-  assert.match(childSystems.worker ?? '', /ownership/i);
+  const planDryCall = planSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-plan-dry-blocked');
+  assert.ok(planDryCall?.type === 'tool' && planDryCall.status === 'error');
+  assert.match(planFollowupWritableError, /Not while planning|writable subagent/i);
 
   // Children never leak into conversations.list or session_search.
   assert.deepEqual((await core.conversations.list({})).conversations.map(c => c.conversationId), [convId]);
-  assert.equal((await search('WORKER_PROBE')).sessions.length, 0);
+  assert.equal((await search('SHARED_WRITER_PROBE')).sessions.length, 0);
 });
 
-test('maxDepth = 1 hides subagent tools from children and returns exact Codex depth error even if forced', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-depth-'));
+test('PR 1 depth limit rejects child spawn_agent even if forced while allowing send_message, list_agents, wait_agent', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-depth-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
   const { configure } = await import('@earendil-works/pi-durable');
   let childOfferedTools: string[] = [];
   let unavailableResult = '';
   let forcedDepthError = '';
+  let childListResult = '';
+  let childSendResult = '';
 
   const injectSpawnTool = defineModule(ctx => ({
     name: 'inject-spawn-for-depth-test',
@@ -229,7 +410,7 @@ test('maxDepth = 1 hides subagent tools from children and returns exact Codex de
     const prompt = lastUserText(body);
     const tools = toolMsgsSinceLastUser(body);
 
-    if (prompt.startsWith('[Subagent ')) {
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
       response.end(streamed('Ack'));
       return;
     }
@@ -238,33 +419,36 @@ test('maxDepth = 1 hides subagent tools from children and returns exact Codex de
         childOfferedTools = toolsOf(body);
         response.end(
           toolCalls(
-            { id: 'child-nest-unavail', name: 'spawn_agent', arguments: { message: 'Nested attempt 1' } },
+            { id: 'child-nest-unavail', name: 'spawn_agent', arguments: { task_name: 'nested', message: 'Nested 1' } },
+            { id: 'child-list', name: 'list_agents', arguments: {} },
+            { id: 'child-send', name: 'send_message', arguments: { target: '/root', message: 'Progress ping' } },
             { id: 'child-inject', name: 'inject_spawn_tool', arguments: {} },
           ),
         );
         return;
       }
-      if (tools.length === 2) {
+      if (tools.length === 4) {
         unavailableResult = tools[0]!.content;
+        childListResult = tools[1]!.content;
+        childSendResult = tools[2]!.content;
         response.end(
-          toolCalls({ id: 'child-nest-forced', name: 'spawn_agent', arguments: { message: 'Nested attempt 2' } }),
+          toolCalls({ id: 'child-nest-forced', name: 'spawn_agent', arguments: { task_name: 'nested2', message: 'Nested 2' } }),
         );
         return;
       }
-      forcedDepthError = tools[2]!.content;
+      forcedDepthError = tools[4]!.content;
       response.end(streamed('Child probed depth limit.'));
       return;
     }
     if (prompt.includes('PARENT_DEPTH_TEST')) {
       if (tools.length === 0) {
         response.end(
-          toolCalls({ id: 'sp-d', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'CHILD_DEPTH_PROBE' } }),
+          toolCalls({ id: 'sp-d', name: 'spawn_agent', arguments: { task_name: 'depth_probe', message: 'CHILD_DEPTH_PROBE' } }),
         );
         return;
       }
       if (tools.length === 1) {
-        const id = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
-        response.end(toolCalls({ id: 'w-d', name: 'wait_agent', arguments: { targets: [id] } }));
+        response.end(toolCalls({ id: 'w-d', name: 'wait_agent', arguments: {} }));
         return;
       }
       response.end(streamed('Done.'));
@@ -274,189 +458,186 @@ test('maxDepth = 1 hides subagent tools from children and returns exact Codex de
   });
   t.after(() => server.close());
 
-  const core = await openCore(root, { env: server.env(), extra: [injectSpawnTool] });
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    env: server.env(),
+    extra: [injectSpawnTool, defineModule(c => { ctx = c; return { name: 'cap-depth' }; })],
+  });
   t.after(() => core.close());
 
   const convId = await core.root();
   await core.conversations.submit(
     SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PARENT_DEPTH_TEST' }),
   );
+  await until(() => ctx.use('task').listTasks(convId)[0]?.status === 'completed', 'depth child did not finish');
   await settled(core, convId);
-  for (const name of SUBAGENT_TOOLS) {
-    assert.equal(childOfferedTools.includes(name), false, `child must not be offered ${name}`);
+
+  // Child is offered send_message, list_agents, wait_agent; NOT spawn_agent / followup_task / interrupt_agent / agent_branch.
+  for (const allowed of ['send_message', 'list_agents', 'wait_agent']) {
+    assert.equal(childOfferedTools.includes(allowed), true, `child must be offered ${allowed}`);
+  }
+  for (const blocked of ['spawn_agent', 'followup_task', 'interrupt_agent', 'agent_branch']) {
+    assert.equal(childOfferedTools.includes(blocked), false, `child must not be offered ${blocked}`);
   }
   assert.match(unavailableResult, /not available/i);
-  assert.match(forcedDepthError, /Agent depth limit reached\. Solve the task yourself\./);
+  assert.ok(forcedDepthError.includes(ROOT_ONLY_V2_ERROR));
+  assert.match(childListResult, /\/root\/depth_probe/);
+  assert.deepEqual(JSON.parse(childSendResult), { ok: true });
 });
 
-test('maxThreads = 6 holds slots for completed agents until close_agent; resume_agent reopens closed agents and checks limit', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-limits-'));
+test('active concurrency limit = 3 excludes idle agents and frees slots on completion or interrupt', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-concurrency-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  const spawnedIds: string[] = [];
-  let seventhError = '';
-  let closeResult = '';
-  let sendWhileShutdownError = '';
-  let resumeResult = '';
-  let resumeOverLimitError = '';
-  let resumedFollowupResult = '';
+  const gates = Array.from({ length: 3 }, () => {
+    let release!: () => void;
+    const promise = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    return { promise, release, entered: false };
+  });
 
-  const server = await gateway((body: Body, response) => {
+  let fourthBlockedError = '';
+  let fourthAfterDoneOut = '';
+  let reuseOut = '';
+
+  const server = await gateway(async (body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const prompt = lastUserText(body);
     const tools = toolMsgsSinceLastUser(body);
 
-    if (prompt.startsWith('CHILD_SLOT_')) {
-      response.end(streamed(`DONE_${prompt.trim()}`));
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Ack'));
       return;
     }
-    if (prompt.includes('CHILD_RESUMED_FOLLOWUP')) {
+
+    for (let i = 0; i < 3; i++) {
+      if (prompt.includes(`ACTIVE_SLOT_${i}`)) {
+        gates[i]!.entered = true;
+        await gates[i]!.promise;
+        response.end(streamed(`SLOT_${i}_FINISHED`));
+        return;
+      }
+    }
+    if (prompt.includes('FOURTH_ALLOWED')) {
+      response.end(streamed('FOURTH_DONE'));
+      return;
+    }
+    if (prompt.includes('REUSE_SLOT_0')) {
       const priorText = JSON.stringify(body.messages);
-      response.end(streamed(`RESUMED_SAW_HISTORY:${priorText.includes('CHILD_SLOT_0')}`));
+      response.end(streamed(`REUSE_SAW_HISTORY:${priorText.includes('ACTIVE_SLOT_0')}`));
       return;
     }
 
-    if (prompt.includes('PHASE_1_SPAWN_SIX')) {
+    if (prompt.includes('TEST_CONCURRENCY')) {
       if (tools.length === 0) {
         response.end(
           toolCalls(
-            ...Array.from({ length: 6 }, (_, i) => ({
-              id: `sp-${i}`,
-              name: 'spawn_agent',
-              arguments: { agent_type: 'explorer', message: `CHILD_SLOT_${i}` },
-            })),
-          ),
-        );
-        return;
-      }
-      if (tools.length === 6) {
-        for (const tMsg of tools) {
-          spawnedIds.push((JSON.parse(tMsg.content) as { agent_id: string }).agent_id);
-        }
-        // Wait for all 6 to complete individually.
-        response.end(
-          toolCalls(
-            ...spawnedIds.map((id, i) => ({
-              id: `wt-${i}`,
-              name: 'wait_agent',
-              arguments: { targets: [id] },
-            })),
-          ),
-        );
-        return;
-      }
-      if (tools.length === 12) {
-        // All 6 are now `completed`, but STILL open -> 7th spawn MUST fail!
-        response.end(
-          toolCalls({
-            id: 'sp-7-fail',
-            name: 'spawn_agent',
-            arguments: { agent_type: 'explorer', message: 'CHILD_SLOT_SEVEN_BLOCKED' },
-          }),
-        );
-        return;
-      }
-      seventhError = tools[12]!.content;
-      response.end(streamed('Verified 6-agent limit holds for completed agents.'));
-      return;
-    }
-
-    if (prompt.includes('PHASE_2_CLOSE_RESUME')) {
-      if (tools.length === 0) {
-        response.end(toolCalls({ id: 'cls-0', name: 'close_agent', arguments: { target: spawnedIds[0]! } }));
-        return;
-      }
-      if (tools.length === 1) {
-        closeResult = tools[0]!.content;
-        // send_input to shutdown agent must error and tell caller to call resume_agent first!
-        response.end(
-          toolCalls(
-            { id: 'si-closed', name: 'send_input', arguments: { target: spawnedIds[0]!, message: 'Should fail' } },
-            { id: 'sp-7-ok', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'CHILD_SLOT_7' } },
+            { id: 'sp-0', name: 'spawn_agent', arguments: { task_name: 'slot_0', message: 'ACTIVE_SLOT_0' } },
+            { id: 'sp-1', name: 'spawn_agent', arguments: { task_name: 'slot_1', message: 'ACTIVE_SLOT_1' } },
+            { id: 'sp-2', name: 'spawn_agent', arguments: { task_name: 'slot_2', message: 'ACTIVE_SLOT_2' } },
           ),
         );
         return;
       }
       if (tools.length === 3) {
-        sendWhileShutdownError = tools[1]!.content;
-        const seventhId = (JSON.parse(tools[2]!.content) as { agent_id: string }).agent_id;
-        spawnedIds.push(seventhId);
-        // Now 6 agents are open again (1..5 + 7), so resuming agent 0 must hit maxThreads = 6!
-        response.end(toolCalls({ id: 'res-over', name: 'resume_agent', arguments: { id: spawnedIds[0]! } }));
-        return;
-      }
-      if (tools.length === 4) {
-        resumeOverLimitError = tools[3]!.content;
-        // Close agent 1 to free a slot before resuming agent 0.
-        response.end(toolCalls({ id: 'cls-1', name: 'close_agent', arguments: { target: spawnedIds[1]! } }));
-        return;
-      }
-      if (tools.length === 5) {
-        // Now slot is free -> resume agent 0!
-        response.end(toolCalls({ id: 'res-ok', name: 'resume_agent', arguments: { id: spawnedIds[0]! } }));
-        return;
-      }
-      if (tools.length === 6) {
-        resumeResult = tools[5]!.content;
+        await until(() => gates.every(g => g.entered), 'all 3 active children must enter');
+        // 4th concurrent active spawn MUST fail while 3 are running!
         response.end(
           toolCalls({
-            id: 'si-after-res',
-            name: 'send_input',
-            arguments: { target: spawnedIds[0]!, message: 'CHILD_RESUMED_FOLLOWUP' },
+            id: 'sp-3-fail',
+            name: 'spawn_agent',
+            arguments: { task_name: 'slot_3', message: 'SHOULD_BE_BLOCKED' },
           }),
         );
         return;
       }
-      if (tools.length === 7) {
-        response.end(toolCalls({ id: 'wt-after-res', name: 'wait_agent', arguments: { targets: [spawnedIds[0]!] } }));
+      if (tools.length === 4) {
+        fourthBlockedError = tools[3]!.content;
+        // Release all 3 active children -> they become idle (`completed`) and free active slots!
+        for (const g of gates) g.release();
+        response.end(toolCalls({ id: 'w-done', name: 'wait_agent', arguments: {} }));
         return;
       }
-      resumedFollowupResult = tools[7]!.content;
-      response.end(streamed('Close and resume verified.'));
+      response.end(streamed('Phase 1 done.'));
       return;
     }
 
-    response.end(streamed('Ack'));
+    if (prompt.includes('TEST_IDLE_DOES_NOT_CONSUME_SLOT')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-3-ok', name: 'spawn_agent', arguments: { task_name: 'slot_3', message: 'FOURTH_ALLOWED' } },
+            { id: 'ft-reuse', name: 'followup_task', arguments: { target: 'slot_0', message: 'REUSE_SLOT_0' } },
+          ),
+        );
+        return;
+      }
+      fourthAfterDoneOut = tools[0]!.content;
+      reuseOut = tools[1]!.content;
+      response.end(streamed('Idle slots verified.'));
+      return;
+    }
+
+    response.end(streamed('OK'));
   });
   t.after(() => server.close());
 
-  const core = await openCore(root, { env: server.env() });
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx = c; return { name: 'cap-concurrency' }; })],
+  });
   t.after(() => core.close());
 
   const convId = await core.root();
-  await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PHASE_1_SPAWN_SIX' }),
-  );
-  await settled(core, convId);
-
-  assert.equal(spawnedIds.length, 6);
-  assert.match(seventhError, /concurrency limit reached/i);
+  assert.equal(SUBAGENT_LIMITS.maxActiveSubagents, 3);
 
   await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PHASE_2_CLOSE_RESUME' }),
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_CONCURRENCY' }),
   );
+  await until(() => {
+    const doneCount = ctx.use('task').listTasks(convId).filter(r => r.status === 'completed').length;
+    return doneCount === 3;
+  }, 'first 3 children did not complete');
   await settled(core, convId);
 
-  const parsedClose = JSON.parse(closeResult) as { previous_status: AgentStatus };
-  assert.equal(parsedClose.previous_status.status, 'completed');
-  assert.match(sendWhileShutdownError, /resume_agent/i);
-  assert.match(resumeOverLimitError, /concurrency limit reached/i);
-  const parsedResume = JSON.parse(resumeResult) as { status: AgentStatus };
-  assert.equal(parsedResume.status.status, 'completed');
-  assert.match(resumedFollowupResult, /RESUMED_SAW_HISTORY:true/);
+  assert.match(fourthBlockedError, /concurrency limit reached \(3 active subagents\)/i);
+
+  // Now all 3 exist as idle (`completed`) — spawning a 4th AND reusing slot_0 via followup_task both succeed!
+  await core.conversations.submit(
+    SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'TEST_IDLE_DOES_NOT_CONSUME_SLOT',
+    }),
+  );
+  await until(() => {
+    const rows = ctx.use('task').listTasks(convId);
+    const s3 = rows.find(r => r.taskName === 'slot_3');
+    const s0 = rows.find(r => r.taskName === 'slot_0');
+    return Boolean(s3?.status === 'completed' && s0?.turnCount === 2 && s0?.status === 'completed');
+  }, '4th spawn and slot_0 reuse did not complete');
+  await settled(core, convId);
+
+  assert.deepEqual(JSON.parse(fourthAfterDoneOut), { task_name: 'slot_3', agent_path: '/root/slot_3' });
+  assert.deepEqual(JSON.parse(reuseOut), { ok: true, agent_path: '/root/slot_0' });
+  const reused = ctx.use('task').listTasks(convId).find(r => r.taskName === 'slot_0')!;
+  assert.equal(reused.lastAgentMessage, 'REUSE_SAW_HISTORY:true');
 });
 
-test('fork_context copies sanitized user/assistant text, strips tool/thinking/transient reminders, and preserves M9 child delegation prompt', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-fork-ctx-'));
+test('conditional full fork: same-model native fork preserves paired tools, cross-provider converts to portable context, fork_turns=none starts fresh, and delegated_task identity survives', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-fork-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  // Unit check of sanitizer directly on synthetic entries with toolCall, toolResult, thinking, and transient tags.
-  const sanitized = sanitizeEntriesForForkContext([
+  // Unit check of cross-provider portable sanitizer (strips thinking/encrypted/tool calls/results/reminders).
+  const sanitized = sanitizeEntriesForPortableFork([
     {
       id: 1 as never,
       conversationId: 1 as never,
       kind: 'pi.user',
-      model: [{ role: 'user', content: 'USER_FACT_ALPHA\n<wivyn-working-state>INTERNAL_SHOULD_STRIP</wivyn-working-state>', timestamp: 1 }],
+      model: [{ role: 'user', content: 'USER_FACT_ALPHA\n<wivyn-working-state>INTERNAL_STRIP</wivyn-working-state>', timestamp: 1 }],
     },
     {
       id: 2 as never,
@@ -466,7 +647,7 @@ test('fork_context copies sanitized user/assistant text, strips tool/thinking/tr
         {
           role: 'assistant',
           content: [
-            { type: 'thinking', thinking: 'SECRET_REASONING_BLOCK' },
+            { type: 'thinking', thinking: 'VENDOR_REASONING_SECRET', thinkingSignature: 'sig-xyz' } as never,
             { type: 'text', text: 'ASSISTANT_FACT_BETA' },
             { type: 'toolCall', id: 'tc1', name: 'read', arguments: { path: 'secret.txt' } },
           ],
@@ -494,42 +675,54 @@ test('fork_context copies sanitized user/assistant text, strips tool/thinking/tr
         },
       ],
     },
+    {
+      id: 4 as never,
+      conversationId: 1 as never,
+      kind: 'pi.user',
+      data: { child_retention: false },
+      model: [{ role: 'user', content: 'NON_RETAINED_ENTRY', timestamp: 4 }],
+    },
   ]);
   const sanitizedJson = JSON.stringify(sanitized);
   assert.ok(sanitizedJson.includes('USER_FACT_ALPHA'));
   assert.ok(sanitizedJson.includes('ASSISTANT_FACT_BETA'));
-  assert.equal(sanitizedJson.includes('INTERNAL_SHOULD_STRIP'), false);
-  assert.equal(sanitizedJson.includes('SECRET_REASONING_BLOCK'), false);
+  assert.equal(sanitizedJson.includes('INTERNAL_STRIP'), false);
+  assert.equal(sanitizedJson.includes('VENDOR_REASONING_SECRET'), false);
   assert.equal(sanitizedJson.includes('RAW_TOOL_RESULT_SECRET'), false);
+  assert.equal(sanitizedJson.includes('NON_RETAINED_ENTRY'), false);
   assert.equal(sanitizedJson.includes('toolCall'), false);
 
-  // Live integration test: parent runs a tool call + text reply, then spawns fork_context=false and fork_context=true children.
-  let freshChildMessages = '';
-  let forkedChildMessages = '';
+  let nativeForkMessages = '';
+  let portableForkMessages = '';
+  let noneForkMessages = '';
 
-  const secretFile = join(root, 'secret-tool-payload.txt');
-  await writeFile(secretFile, 'RAW_FILE_TOOL_PAYLOAD_DO_NOT_FORK\n');
+  const secretFile = join(root, 'paired-tool-file.txt');
+  await writeFile(secretFile, 'PAIRED_TOOL_PAYLOAD_888\n');
 
   const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const prompt = lastUserText(body);
     const tools = toolMsgsSinceLastUser(body);
 
-    if (prompt.startsWith('[Subagent ')) {
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
       response.end(streamed('Ack'));
       return;
     }
-    if (prompt.includes('CHILD_NO_FORK')) {
-      freshChildMessages = JSON.stringify(body.messages);
-      response.end(streamed('Fresh child done.'));
+    if (prompt.includes('CHILD_NATIVE_FORK')) {
+      nativeForkMessages = JSON.stringify(body.messages);
+      response.end(streamed('Native fork done.'));
       return;
     }
-    if (prompt.includes('CHILD_WITH_FORK')) {
-      forkedChildMessages = JSON.stringify(body.messages);
-      response.end(streamed('Forked child done.'));
+    if (prompt.includes('CHILD_PORTABLE_FORK')) {
+      portableForkMessages = JSON.stringify(body.messages);
+      response.end(streamed('Portable fork done.'));
       return;
     }
-
+    if (prompt.includes('CHILD_NONE_FORK')) {
+      noneForkMessages = JSON.stringify(body.messages);
+      response.end(streamed('Fresh fork done.'));
+      return;
+    }
     if (prompt.includes('PARENT_SEED_TURN')) {
       if (tools.length === 0) {
         response.end(toolCalls({ id: 'seed-read', name: 'read', arguments: { path: secretFile } }));
@@ -538,28 +731,35 @@ test('fork_context copies sanitized user/assistant text, strips tool/thinking/tr
       response.end(streamed('PARENT_ASSISTANT_DECISION_777'));
       return;
     }
-
-    if (prompt.includes('PARENT_SPAWN_BOTH')) {
+    if (prompt.includes('PARENT_SPAWN_THREE_FORKS')) {
       if (tools.length === 0) {
         response.end(
           toolCalls(
-            { id: 'sp-no', name: 'spawn_agent', arguments: { agent_type: 'explorer', fork_context: false, message: 'CHILD_NO_FORK' } },
-            { id: 'sp-yes', name: 'spawn_agent', arguments: { agent_type: 'explorer', fork_context: true, message: 'CHILD_WITH_FORK' } },
+            {
+              id: 'sp-native',
+              name: 'spawn_agent',
+              arguments: { task_name: 'native_child', message: 'CHILD_NATIVE_FORK' },
+            },
+            {
+              id: 'sp-portable',
+              name: 'spawn_agent',
+              arguments: {
+                task_name: 'portable_child',
+                model: 'alt-model',
+                fork_turns: 'all',
+                message: 'CHILD_PORTABLE_FORK',
+              },
+            },
+            {
+              id: 'sp-none',
+              name: 'spawn_agent',
+              arguments: { task_name: 'none_child', fork_turns: 'none', message: 'CHILD_NONE_FORK' },
+            },
           ),
         );
         return;
       }
-      if (tools.length === 2) {
-        const ids = tools.map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
-        response.end(
-          toolCalls(
-            { id: 'w-no', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
-            { id: 'w-yes', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
-          ),
-        );
-        return;
-      }
-      response.end(streamed('Both spawned and awaited.'));
+      response.end(streamed('Spawned all three forks.'));
       return;
     }
     response.end(streamed('Ack'));
@@ -568,10 +768,23 @@ test('fork_context copies sanitized user/assistant text, strips tool/thinking/tr
 
   let ctx!: ModuleContext;
   const core = await openCore(root, {
-    env: server.env(),
     extra: [defineModule(c => { ctx = c; return { name: 'capture-fork' }; })],
   });
   t.after(() => core.close());
+
+  await core.models.save({
+    gateway: {
+      name: 'ForkGateway',
+      baseUrl: `http://127.0.0.1:${server.port}/v1`,
+      apiKey: 'test-key',
+      models: [
+        { id: 'main-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+        { id: 'alt-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+      ],
+    },
+    defaultModel: 'main-model',
+    compaction: { enabled: true, thresholdPercent: 85 },
+  });
 
   const convId = await core.root();
   await core.conversations.submit(
@@ -580,156 +793,43 @@ test('fork_context copies sanitized user/assistant text, strips tool/thinking/tr
   await settled(core, convId);
 
   await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PARENT_SPAWN_BOTH' }),
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PARENT_SPAWN_THREE_FORKS' }),
   );
+  await until(() => {
+    const done = ctx.use('task').listTasks(convId).filter(r => r.status === 'completed').length;
+    return done === 3;
+  }, 'all 3 forked children did not complete');
   await settled(core, convId);
 
-  assert.equal(freshChildMessages.includes('PARENT_SEED_TURN_TOKEN_555'), false, 'fork_context=false starts fresh');
-  assert.equal(freshChildMessages.includes('PARENT_ASSISTANT_DECISION_777'), false);
+  // 1. Same-model native fork inherits full effective history including paired tool call & result!
+  assert.ok(nativeForkMessages.includes('PARENT_SEED_TURN_TOKEN_555'));
+  assert.ok(nativeForkMessages.includes('PARENT_ASSISTANT_DECISION_777'));
+  assert.ok(nativeForkMessages.includes('PAIRED_TOOL_PAYLOAD_888'), 'same-model full fork preserves paired tool results');
+  assert.ok(nativeForkMessages.includes('[Inherited parent context]'));
 
-  assert.ok(forkedChildMessages.includes('PARENT_SEED_TURN_TOKEN_555'), 'fork_context=true copies parent user text');
-  assert.ok(forkedChildMessages.includes('PARENT_ASSISTANT_DECISION_777'), 'fork_context=true copies parent assistant text');
+  // 2. Different-model / cross-provider fork converts to portable context WITHOUT raw tool payloads!
+  assert.ok(portableForkMessages.includes('PARENT_SEED_TURN_TOKEN_555'));
+  assert.ok(portableForkMessages.includes('PARENT_ASSISTANT_DECISION_777'));
   assert.equal(
-    forkedChildMessages.includes('RAW_FILE_TOOL_PAYLOAD_DO_NOT_FORK'),
+    portableForkMessages.includes('PAIRED_TOOL_PAYLOAD_888'),
     false,
-    'fork_context=true must strip tool results',
+    'incompatible-model portable fork must strip raw tool results',
   );
 
-  // Verify M9 child delegation prompt structure: first pi.user entry in forked child is CHILD_WITH_FORK (not forked parent text)!
-  const forkedRow = ctx.use('task').listTasks(convId).find(r => r.prompt === 'CHILD_WITH_FORK')!;
-  assert.ok(forkedRow?.childConversationId);
-  const childConv = await ctx.use('conversations').resolve(forkedRow.childConversationId);
-  const childEntries = (await childConv.entries({ order: 'ascending' }, 20, undefined, BACKGROUND_CONTEXT)).items;
-  assert.equal(childEntries[0]?.kind, 'wivyn.forked-context');
-  const firstPiUser = childEntries.find(e => e.kind === 'pi.user');
-  assert.ok(firstPiUser && JSON.stringify(firstPiUser.model).includes('CHILD_WITH_FORK'));
+  // 3. fork_turns="none" starts completely fresh.
+  assert.equal(noneForkMessages.includes('PARENT_SEED_TURN_TOKEN_555'), false);
+  assert.equal(noneForkMessages.includes('PARENT_ASSISTANT_DECISION_777'), false);
+
+  // 4. Risk 3: getChildDelegation preserves child's own delegated_task identity across full native fork!
+  const nativeRow = ctx.use('task').listTasks(convId).find(r => r.taskName === 'native_child')!;
+  assert.ok(nativeRow.childNativeId !== null);
+  const delegation = await ctx.use('task').getChildDelegation(nativeRow.childNativeId as never);
+  assert.equal(delegation?.delegatedTask, 'CHILD_NATIVE_FORK');
+  assert.equal(delegation?.agentPath, '/root/native_child');
 });
 
-test('send_input supports queued follow-up while running and interrupt: true immediate redirect', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-send-input-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-
-  let releaseQueueTurn1!: () => void;
-  const queueTurn1Gate = new Promise<void>(resolve => {
-    releaseQueueTurn1 = resolve;
-  });
-  let queueTurn1Entered = false;
-  let interruptTurn1Entered = false;
-  let queuedWaitOutput = '';
-  let interruptedWaitOutput = '';
-  let queuedTargetId = '';
-  let interruptTargetId = '';
-
-  const server = await gateway(async (body: Body, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const prompt = lastUserText(body);
-    const tools = toolMsgsSinceLastUser(body);
-
-    if (prompt.startsWith('[Subagent ')) {
-      response.end(streamed('Ack'));
-      return;
-    }
-    if (prompt.includes('QUEUE_TURN_1')) {
-      queueTurn1Entered = true;
-      await queueTurn1Gate;
-      response.end(streamed('QUEUE_TURN_1_DONE'));
-      return;
-    }
-    if (prompt.includes('QUEUE_TURN_2')) {
-      response.end(streamed('QUEUE_TURN_2_FINAL'));
-      return;
-    }
-    if (prompt.includes('INTERRUPT_TURN_1')) {
-      interruptTurn1Entered = true;
-      // Hang open until aborted by interrupt=true!
-      response.write(chunk({ role: 'assistant', content: 'working slowly...' }, null));
-      return;
-    }
-    if (prompt.includes('INTERRUPT_REDIRECT_2')) {
-      response.end(streamed('REDIRECTED_ANSWER_99'));
-      return;
-    }
-
-    if (prompt.includes('TEST_QUEUE_WHILE_RUNNING')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({ id: 'sp-q', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'QUEUE_TURN_1' } }),
-        );
-        return;
-      }
-      if (tools.length === 1) {
-        queuedTargetId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
-        await until(() => queueTurn1Entered);
-        response.end(
-          toolCalls({
-            id: 'si-q',
-            name: 'send_input',
-            arguments: { target: queuedTargetId, message: 'QUEUE_TURN_2', interrupt: false },
-          }),
-        );
-        return;
-      }
-      if (tools.length === 2) {
-        releaseQueueTurn1();
-        response.end(toolCalls({ id: 'wt-q', name: 'wait_agent', arguments: { targets: [queuedTargetId] } }));
-        return;
-      }
-      queuedWaitOutput = tools[2]!.content;
-      response.end(streamed('Queue test complete.'));
-      return;
-    }
-
-    if (prompt.includes('TEST_INTERRUPT_WHILE_RUNNING')) {
-      if (tools.length === 0) {
-        response.end(
-          toolCalls({ id: 'sp-i', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'INTERRUPT_TURN_1' } }),
-        );
-        return;
-      }
-      if (tools.length === 1) {
-        interruptTargetId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
-        await until(() => interruptTurn1Entered);
-        response.end(
-          toolCalls({
-            id: 'si-i',
-            name: 'send_input',
-            arguments: { target: interruptTargetId, message: 'INTERRUPT_REDIRECT_2', interrupt: true },
-          }),
-        );
-        return;
-      }
-      if (tools.length === 2) {
-        response.end(toolCalls({ id: 'wt-i', name: 'wait_agent', arguments: { targets: [interruptTargetId] } }));
-        return;
-      }
-      interruptedWaitOutput = tools[2]!.content;
-      response.end(streamed('Interrupt test complete.'));
-      return;
-    }
-
-    response.end(streamed('Ack'));
-  });
-  t.after(() => server.close());
-
-  const core = await openCore(root, { env: server.env() });
-  t.after(() => core.close());
-
-  const convId = await core.root();
-  await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_QUEUE_WHILE_RUNNING' }),
-  );
-  await settled(core, convId);
-  assert.match(queuedWaitOutput, /QUEUE_TURN_2_FINAL/, 'wait_agent must settle on queued follow-up completion');
-
-  await core.conversations.submit(
-    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_INTERRUPT_WHILE_RUNNING' }),
-  );
-  await settled(core, convId);
-  assert.match(interruptedWaitOutput, /REDIRECTED_ANSWER_99/, 'interrupt: true must abort running turn and complete redirected message');
-});
-
-test('wait_agent handles immediate final, multi-target first-final, timeout, and parent abort without killing child', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-wait-'));
+test('wait_agent handles immediate arrival, timeout, and parent abort without killing child', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-wait-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
   let releaseSlow!: () => void;
@@ -738,15 +838,29 @@ test('wait_agent handles immediate final, multi-target first-final, timeout, and
   });
   let slowEntered = false;
   let waitEntered = false;
-  let firstFinalOut = '';
+  let fastWaitOut = '';
   let timeoutOut = '';
-  let notFoundOut = '';
-  let slowId = '';
 
   const server = await gateway(async (body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const prompt = lastUserText(body);
     const tools = toolMsgsSinceLastUser(body);
+
+    if (prompt.includes('Message Type: FINAL_ANSWER')) {
+      const lastTool = [...body.messages].reverse().find(m => m.role === 'tool');
+      if (lastTool && !fastWaitOut && typeof lastTool.content === 'string' && lastTool.content.includes('timed_out')) {
+        fastWaitOut = lastTool.content;
+      }
+      if (prompt.includes('FAST_DONE') && !timeoutOut && tools.length === 0) {
+        response.end(toolCalls({ id: 'w-timeout', name: 'wait_agent', arguments: { timeout_ms: 50 } }));
+        return;
+      }
+      if (tools.length === 1 && !timeoutOut) {
+        timeoutOut = tools[0]!.content;
+      }
+      response.end(streamed('Wait modes done.'));
+      return;
+    }
 
     if (prompt.includes('FAST_CHILD')) {
       response.end(streamed('FAST_DONE'));
@@ -763,41 +877,24 @@ test('wait_agent handles immediate final, multi-target first-final, timeout, and
       if (tools.length === 0) {
         response.end(
           toolCalls(
-            { id: 'sp-fast', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'FAST_CHILD' } },
-            { id: 'sp-slow', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'SLOW_CHILD' } },
+            { id: 'sp-fast', name: 'spawn_agent', arguments: { task_name: 'fast_child', message: 'FAST_CHILD' } },
+            { id: 'sp-slow', name: 'spawn_agent', arguments: { task_name: 'slow_child', message: 'SLOW_CHILD' } },
           ),
         );
         return;
       }
       if (tools.length === 2) {
-        const fastId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
-        slowId = (JSON.parse(tools[1]!.content) as { agent_id: string }).agent_id;
-        response.end(
-          toolCalls(
-            { id: 'w-multi', name: 'wait_agent', arguments: { targets: [fastId, slowId] } },
-            { id: 'w-missing', name: 'wait_agent', arguments: { targets: ['00000000-0000-4000-8000-000000000000'] } },
-          ),
-        );
+        response.end(toolCalls({ id: 'w-first', name: 'wait_agent', arguments: {} }));
         return;
       }
-      if (tools.length === 4) {
-        firstFinalOut = tools[2]!.content;
-        notFoundOut = tools[3]!.content;
-        // Timeout waiting on still-running slow child (50ms test override).
-        response.end(
-          toolCalls({ id: 'w-timeout', name: 'wait_agent', arguments: { targets: [slowId], timeout_ms: 50 } }),
-        );
-        return;
-      }
-      timeoutOut = tools[4]!.content;
-      response.end(streamed('Wait modes done.'));
+      response.end(streamed('Wait done.'));
       return;
     }
 
     if (prompt.includes('TEST_PARENT_CANCEL_PRESERVES_CHILD')) {
       if (tools.length === 0) {
         waitEntered = true;
-        response.end(toolCalls({ id: 'w-cancel', name: 'wait_agent', arguments: { targets: [slowId], timeout_ms: 60_000 } }));
+        response.end(toolCalls({ id: 'w-cancel', name: 'wait_agent', arguments: { timeout_ms: 60_000 } }));
         return;
       }
       response.end(streamed('Unexpected'));
@@ -822,20 +919,14 @@ test('wait_agent handles immediate final, multi-target first-final, timeout, and
   );
   await settled(core, convId);
 
-  const parsedMulti = JSON.parse(firstFinalOut) as { status: Record<string, AgentStatus>; timed_out: boolean };
-  assert.equal(parsedMulti.timed_out, false);
-  assert.equal(Object.keys(parsedMulti.status).length, 1, 'multi-target wait returns as soon as first target finishes');
-  assert.equal(Object.values(parsedMulti.status)[0]?.status, 'completed');
+  const parsedFast = JSON.parse(fastWaitOut) as { message: string; timed_out: boolean };
+  assert.equal(parsedFast.timed_out, false);
+  assert.equal(parsedFast.message.includes('FAST_DONE'), false, 'wait_agent must NOT return raw subagent payload');
 
-  const parsedMissing = JSON.parse(notFoundOut) as { status: Record<string, AgentStatus>; timed_out: boolean };
-  assert.equal(parsedMissing.timed_out, false);
-  assert.equal(parsedMissing.status['00000000-0000-4000-8000-000000000000']?.status, 'not_found');
-
-  const parsedTimeout = JSON.parse(timeoutOut) as { status: Record<string, AgentStatus>; timed_out: boolean };
+  const parsedTimeout = JSON.parse(timeoutOut) as { message: string; timed_out: boolean };
   assert.equal(parsedTimeout.timed_out, true);
-  assert.deepEqual(parsedTimeout.status, {});
 
-  // Now start a parent turn that calls wait_agent on slowId, then cancel the parent turn!
+  // Cancel parent turn while waiting -> wait_agent aborts WITHOUT killing slow_child!
   const cancelReqId = randomUUID();
   await core.conversations.submit(
     SubmissionSchema.parse({
@@ -850,10 +941,13 @@ test('wait_agent handles immediate final, multi-target first-final, timeout, and
   await core.conversations.cancel({ conversationId: convId, requestId: cancelReqId });
   await settled(core, convId);
 
-  // Child MUST still be running (parent abort did not kill it), and completes once released!
-  assert.equal(ctx.use('task').getTask(convId, slowId)?.status, 'running');
+  const slowRow = ctx.use('task').listTasks(convId).find(r => r.taskName === 'slow_child')!;
+  assert.equal(slowRow.status, 'running', 'parent cancel must not kill running child');
+
   releaseSlow();
-  await until(() => ctx.use('task').getTask(convId, slowId)?.status === 'completed');
-  assert.match(ctx.use('task').getTask(convId, slowId)?.resultSummary ?? '', /SLOW_SURVIVED_PARENT_CANCEL/);
+  await until(() => {
+    const rec = ctx.use('task').getTask(convId, slowRow.id);
+    return Boolean(rec && rec.status === 'completed' && rec.lastAgentMessage === 'SLOW_SURVIVED_PARENT_CANCEL');
+  }, 'slow child did not survive parent cancel and finish');
   await settled(core, convId);
 });

@@ -114,123 +114,119 @@ private func tool(
 }
 
 @Test func subagentTasksShowKindTargetAndSummary() {
-  let explore = Step(tool(
+  let first = Step(tool(
     "spawn_agent",
-    ["agent_type": .string("explorer"), "message": .string("Find protocol schemas")],
+    ["task_name": .string("schema_audit"), "message": .string("Find protocol schemas")],
     status: .done,
-    output: "{\"agent_id\":\"00000000-0000-0000-0000-000000000001\",\"nickname\":\"Scout\"}",
+    output: "{\"task_name\":\"schema_audit\",\"agent_path\":\"/root/schema_audit\"}",
     details: .object([
       "agent_id": .string("00000000-0000-0000-0000-000000000001"),
+      "task_name": .string("schema_audit"),
+      "agent_path": .string("/root/schema_audit"),
       "conversationId": .string("00000000-0000-0000-0000-000000000011"),
-      "role": .string("explorer"),
-      "nickname": .string("Scout"),
-      "mode": .string("apply"),
+      "mode": .string("shared"),
+      "fork_turns": .string("all"),
     ])
   ))
-  #expect(explore.kind == .task)
-  #expect(explore.verb == "Explore")
-  #expect(explore.doing == "Exploring")
-  #expect(explore.target == "Scout")
-  #expect(explore.meta == [StepMeta("explorer")])
+  #expect(first.kind == .task)
+  #expect(first.verb == "Delegate")
+  #expect(first.doing == "Delegating")
+  #expect(first.target == "/root/schema_audit")
+  #expect(first.meta.isEmpty)
 
-  let worker = Step(tool(
+  let second = Step(tool(
     "spawn_agent",
-    ["agent_type": .string("worker"), "message": .string("Update module docs")],
+    ["task_name": .string("docs_update"), "message": .string("Update module docs")],
     status: .done,
-    output: "{\"agent_id\":\"00000000-0000-0000-0000-000000000002\",\"nickname\":\"Builder\"}",
+    output: "{\"task_name\":\"docs_update\",\"agent_path\":\"/root/docs_update\"}",
     details: .object([
       "agent_id": .string("00000000-0000-0000-0000-000000000002"),
+      "task_name": .string("docs_update"),
+      "agent_path": .string("/root/docs_update"),
       "conversationId": .string("00000000-0000-0000-0000-000000000012"),
-      "role": .string("worker"),
-      "nickname": .string("Builder"),
-      "mode": .string("apply"),
+      "mode": .string("shared"),
+      "fork_turns": .string("all"),
     ]),
     seq: 1
   ))
-  #expect(worker.verb == "Delegate")
-  #expect(worker.doing == "Delegating")
-  #expect(worker.target == "Builder")
-  #expect(worker.meta == [StepMeta("worker")])
-  #expect(Step.summary([.tool(explore.tool), .tool(worker.tool)]) == "Explored once, delegated 1 agent")
+  #expect(second.verb == "Delegate")
+  #expect(second.doing == "Delegating")
+  #expect(second.target == "/root/docs_update")
+  #expect(Step.summary([.tool(first.tool), .tool(second.tool)]) == "Delegated 2 agents")
 
-  let waitMulti = Step(tool(
+  let waitMailbox = Step(tool(
     "wait_agent",
-    ["targets": .array([.string("agent-1"), .string("agent-2"), .string("agent-3")])],
+    ["timeout_ms": .number(30000)],
     status: .done,
-    output: "{\"status\":{},\"timed_out\":false}",
+    output: "{\"message\":\"Agent updates received in your mailbox.\",\"timed_out\":false}",
     details: .object([
-      "status": .object([:]),
+      "message": .string("Agent updates received in your mailbox."),
       "timed_out": .bool(false),
-      "changedFiles": .array([.string("parser.ts"), .string("lexer.ts")]),
-      "mergedFiles": .array([.string("shared.ts")]),
-      "conflictFiles": .array([.string("index.ts")]),
-      "stagedBranches": .array([.string("t-a1b2c3d4-t1-ab12")]),
     ]),
     seq: 2
   ))
-  #expect(waitMulti.verb == "Wait for agents")
-  #expect(waitMulti.doing == "Waiting for agents")
-  #expect(waitMulti.target == "agent-1 · agent-2 +1")
-  #expect(waitMulti.meta == [
-    StepMeta("3 agents"),
-    StepMeta("dry run"),
-    StepMeta("2 files"),
-    StepMeta("1 merged", .added),
-    StepMeta("1 conflict", .failed),
-  ])
+  #expect(waitMailbox.verb == "Wait for agents")
+  #expect(waitMailbox.doing == "Waiting for agents")
+  #expect(waitMailbox.meta.isEmpty)
 
-  let waitSingle = Step(tool(
+  let waitTimedOut = Step(tool(
     "wait_agent",
-    ["targets": .array([.string("agent-1")])],
+    ["timeout_ms": .number(10000)],
     status: .done,
+    output: "{\"message\":\"Timed out\",\"timed_out\":true}",
+    details: .object([
+      "message": .string("Timed out"),
+      "timed_out": .bool(true),
+    ]),
     seq: 3
   ))
-  #expect(waitSingle.verb == "Wait for agent")
-  #expect(waitSingle.doing == "Waiting for agent")
-  #expect(waitSingle.target == "agent-1")
+  #expect(waitTimedOut.meta == [StepMeta("timed out")])
 
-  let sendNormal = Step(tool(
-    "send_input",
-    ["target": .string("agent-1"), "message": .string("Check edge cases")],
+  let sendMsg = Step(tool(
+    "send_message",
+    ["target": .string("/root/schema_audit"), "message": .string("Check edge cases")],
     status: .done,
     seq: 4
   ))
-  #expect(sendNormal.verb == "Message agent")
-  #expect(sendNormal.doing == "Messaging agent")
-  #expect(sendNormal.target == "agent-1")
+  #expect(sendMsg.verb == "Message agent")
+  #expect(sendMsg.doing == "Messaging agent")
+  #expect(sendMsg.target == "/root/schema_audit")
 
-  let sendInterrupt = Step(tool(
-    "send_input",
-    ["target": .string("agent-1"), "message": .string("Stop and pivot"), "interrupt": .bool(true)],
+  let followup = Step(tool(
+    "followup_task",
+    ["target": .string("/root/docs_update"), "message": .string("Add examples")],
     status: .done,
     seq: 5
   ))
-  #expect(sendInterrupt.verb == "Redirect agent")
-  #expect(sendInterrupt.doing == "Redirecting agent")
+  #expect(followup.verb == "Follow up")
+  #expect(followup.doing == "Following up")
+  #expect(followup.target == "/root/docs_update")
 
-  let close = Step(tool("close_agent", ["target": .string("agent-1")], status: .done, seq: 6))
-  #expect(close.verb == "Close agent")
-  #expect(close.doing == "Closing agent")
-  #expect(close.target == "agent-1")
+  let interrupt = Step(tool("interrupt_agent", ["target": .string("/root/docs_update")], status: .done, seq: 6))
+  #expect(interrupt.verb == "Interrupt agent")
+  #expect(interrupt.doing == "Interrupting agent")
+  #expect(interrupt.target == "/root/docs_update")
 
-  let resume = Step(tool("resume_agent", ["id": .string("agent-1")], status: .done, seq: 7))
-  #expect(resume.verb == "Resume agent")
-  #expect(resume.doing == "Resuming agent")
-  #expect(resume.target == "agent-1")
+  let list = Step(tool("list_agents", ["path_prefix": .string("/root")], status: .done, seq: 7))
+  #expect(list.verb == "List agents")
+  #expect(list.doing == "Listing agents")
+  #expect(list.target == "/root")
 
   let dryRunSpawn = Step(tool(
     "spawn_agent",
-    ["agent_type": .string("worker"), "mode": .string("dry_run"), "message": .string("Try refactor")],
+    ["task_name": .string("try_refactor"), "mode": .string("dry_run"), "message": .string("Try refactor")],
     status: .done,
     details: .object([
       "agent_id": .string("00000000-0000-0000-0000-000000000020"),
+      "task_name": .string("try_refactor"),
+      "agent_path": .string("/root/try_refactor"),
       "conversationId": .string("00000000-0000-0000-0000-000000000021"),
-      "role": .string("worker"),
       "mode": .string("dry_run"),
+      "fork_turns": .string("all"),
     ]),
     seq: 8
   ))
-  #expect(dryRunSpawn.meta == [StepMeta("worker"), StepMeta("dry run")])
+  #expect(dryRunSpawn.meta == [StepMeta("dry run")])
 
   let applyBranch = Step(tool(
     "agent_branch",

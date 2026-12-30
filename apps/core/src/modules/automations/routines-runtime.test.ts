@@ -710,7 +710,7 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
         toolCalls({
           id: 'call_stage_large',
           name: WAIT_AGENT_TOOL,
-          arguments: { targets: ['11111111-1111-4111-8111-111111111111'] },
+          arguments: {},
         }),
       );
       return;
@@ -719,7 +719,7 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
   });
 
   type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
-  const stubTask = defineModule(() => ({
+  const stubTask = defineModule(c => ({
     name: 'stub-task-large-prompt',
     wraps: [
       {
@@ -727,21 +727,33 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
         tool: WAIT_AGENT_TOOL,
         wrap: (tool: ModuleTool): ModuleTool => ({
           ...tool,
-          async execute() {
-            const agentId = '11111111-1111-4111-8111-111111111111';
+          async execute(_rawArgs, api) {
+            const ownerConvId = (await c.use('conversations').idOf(api.conversationId))!;
+            const activeTurn = await c.use('conversations').activeTurnOf(api.conversationId);
+            const db = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+            try {
+              const nowMs = Date.now();
+              db.prepare(
+                `INSERT OR REPLACE INTO subagent_staged_branches (
+                  branch, agent_id, owner_conversation_id, parent_request_id, turn_number,
+                  project_cwd, description, edits_json, baselines_json, status, created_at
+                ) VALUES (?, ?, ?, ?, 1, ?, 'Large dry run', '[]', '[]', 'staged', ?)`,
+              ).run(
+                't-large-dry-1',
+                '11111111-1111-4111-8111-111111111111',
+                ownerConvId,
+                activeTurn?.rootRequestId ?? null,
+                root,
+                nowMs,
+              );
+            } finally {
+              db.close();
+            }
             const details = WaitAgentDetailsSchema.parse({
-              status: {
-                [agentId]: {
-                  status: 'completed',
-                  last_agent_message: 'Staged t-large-dry-1',
-                  changedFiles: ['src/a.ts'],
-                  stagedBranch: 't-large-dry-1',
-                },
-              },
+              message: 'Agent updates received in your mailbox.',
               timed_out: false,
-              stagedBranches: ['t-large-dry-1'],
             }) as ToolDetails;
-            return { output: [{ type: 'text', text: 'Staged t-large-dry-1' }], details };
+            return { output: [{ type: 'text', text: JSON.stringify(details) }], details };
           },
         }),
       },

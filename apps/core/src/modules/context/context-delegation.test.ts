@@ -115,7 +115,7 @@ test('M9 R2 M2, M3 & L3: compaction preserves cross-category file recency, rejec
     reservedReminder.includes('### Background Tasks'),
     'L3: reserved budget keeps tasks section visible',
   );
-  assert.ok(reservedReminder.includes('use wait_agent or close_agent'), 'L3: task recovery hint preserved');
+  assert.ok(reservedReminder.includes('use list_agents or wait_agent'), 'L3: task recovery hint preserved');
   assert.ok(!reservedReminder.includes('use read to inspect'), 'L3: never recommends bare read without path');
 });
 

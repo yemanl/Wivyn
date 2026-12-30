@@ -221,22 +221,145 @@ test('H1: one-time storage migration upgrades pre-M11 Admissions (explore/genera
   assert.equal(stoppedRec.status, 'shutdown');
 
   await until(() => Boolean(ctx2.use('task').getTask(convId, untypedId)?.reportedAt));
-  for (const native of [rootNative, forkNative]) {
-    const stored = await ctx2.harness().snapshot(Admissions, native, BACKGROUND_CONTEXT);
-    const untyped = stored?.requests.find(item => item.requestId === untypedRequest);
-    assert.equal(untyped?.origin, 'backgroundTask');
-    assert.equal(untyped?.report?.taskId, untypedId);
-    assert.equal(untyped?.message, oldMessage);
-  }
   assert.equal(duplicate, before);
-  assert.equal(
-    (await ctx2.harness().snapshot(SubagentDoc, forkNative, BACKGROUND_CONTEXT))?.role,
-    'explorer',
-  );
+  const migratedSubDoc = await ctx2.harness().snapshot(SubagentDoc, forkNative, BACKGROUND_CONTEXT);
+  assert.equal(migratedSubDoc?.isSubagent, true);
+  assert.equal(migratedSubDoc?.parentPlanning, true);
+  assert.equal(migratedSubDoc?.role, null);
   const checkDb = new DatabaseSync(dbPath);
   const oldTable = checkDb
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'background_tasks'")
     .get();
   checkDb.close();
   assert.equal(oldTable, undefined, 'legacy background_tasks table must be dropped after migration');
+});
+
+test('V1 (M11) subagents rows (shutdown, UUID-only, role/nickname, missing agent_path/tree_id) migrate cleanly on startup without crashing', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-v1-to-v2-migrate-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const server = await gateway((_body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('OK'));
+  });
+  t.after(() => server.close());
+
+  let core = await openCore(root, { env: server.env() });
+  const convId = await core.root();
+  await core.close();
+
+  const dbPath = join(root, 'data', 'modules', 'task', 'tasks.sqlite');
+  await rm(dbPath, { force: true });
+  await rm(`${dbPath}-wal`, { force: true });
+  await rm(`${dbPath}-shm`, { force: true });
+
+  const v1AgentActive = randomUUID();
+  const v1AgentShutdown = randomUUID();
+  const v1Db = new DatabaseSync(dbPath);
+  v1Db.exec(`
+    CREATE TABLE subagents (
+      id TEXT PRIMARY KEY,
+      owner_conversation_id TEXT NOT NULL,
+      parent_request_id TEXT,
+      outreach_origin TEXT NOT NULL DEFAULT 'unknown',
+      child_conversation_id TEXT,
+      child_native_id INTEGER,
+      child_request_id TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('default', 'explorer', 'worker')),
+      nickname TEXT,
+      description TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'apply',
+      model_id TEXT,
+      thinking_level TEXT,
+      workspace_project_cwd TEXT,
+      workspace_branch TEXT,
+      workspace_handle TEXT,
+      workspace_mount_path TEXT,
+      workspace_home_dir TEXT,
+      status TEXT NOT NULL,
+      last_idle_status TEXT,
+      last_agent_message TEXT,
+      result_summary TEXT,
+      error TEXT,
+      workspace_report_json TEXT,
+      turn_count INTEGER NOT NULL DEFAULT 1,
+      report_request_id TEXT NOT NULL UNIQUE,
+      reported_at INTEGER,
+      cleanup_pending INTEGER NOT NULL DEFAULT 0,
+      redirect_submission_id TEXT,
+      initialized INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      started_at INTEGER,
+      ended_at INTEGER
+    );
+    CREATE TABLE subagent_report_outbox (
+      report_request_id TEXT PRIMARY KEY,
+      agent_id TEXT NOT NULL,
+      owner_conversation_id TEXT NOT NULL,
+      turn_number INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      role TEXT NOT NULL,
+      description TEXT NOT NULL,
+      rendered_message TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      reported_at INTEGER,
+      note TEXT
+    );
+  `);
+  v1Db
+    .prepare(
+      `INSERT INTO subagents (
+        id, owner_conversation_id, parent_request_id, outreach_origin,
+        child_conversation_id, child_native_id, child_request_id,
+        role, nickname, description, prompt, mode, model_id, thinking_level,
+        status, last_idle_status, last_agent_message, result_summary,
+        turn_count, report_request_id, reported_at, cleanup_pending, initialized,
+        created_at, started_at, ended_at
+      ) VALUES (?, ?, NULL, 'owner', NULL, NULL, ?, 'explorer', 'Atlas', 'V1 running', 'Investigate', 'apply', NULL, NULL, 'completed', 'completed', 'V1 done', 'V1 done', 1, ?, 1200, 0, 1, 1000, 1050, 1100)`,
+    )
+    .run(v1AgentActive, convId, randomUUID(), randomUUID());
+  v1Db
+    .prepare(
+      `INSERT INTO subagents (
+        id, owner_conversation_id, parent_request_id, outreach_origin,
+        child_conversation_id, child_native_id, child_request_id,
+        role, nickname, description, prompt, mode, model_id, thinking_level,
+        status, last_idle_status, last_agent_message, result_summary,
+        turn_count, report_request_id, reported_at, cleanup_pending, initialized,
+        created_at, started_at, ended_at
+      ) VALUES (?, ?, NULL, 'owner', NULL, NULL, ?, 'worker', 'Bolt', 'V1 shutdown', 'Edit', 'dry_run', NULL, 'high', 'shutdown', 'interrupted', NULL, NULL, 2, ?, 1500, 0, 1, 1200, 1250, 1300)`,
+    )
+    .run(v1AgentShutdown, convId, randomUUID(), randomUUID());
+  v1Db
+    .prepare(
+      `INSERT INTO subagent_report_outbox (
+        report_request_id, agent_id, owner_conversation_id, turn_number,
+        status, role, description, rendered_message, created_at, reported_at, note
+      ) VALUES (?, ?, ?, 1, 'completed', 'explorer', 'V1 running', 'V1 done', 1100, NULL, NULL)`,
+    )
+    .run(randomUUID(), v1AgentActive, convId);
+  v1Db.close();
+
+  let ctx2!: ModuleContext;
+  core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx2 = c; return { name: 'cap-v1-v2' }; })],
+  });
+  t.after(() => core.close());
+
+  const rec1 = ctx2.use('task').getTask(convId, v1AgentActive);
+  const rec2 = ctx2.use('task').getTask(convId, v1AgentShutdown);
+  assert.ok(rec1 && rec2, 'migrated V1 rows remain queryable by id');
+  assert.equal(rec1.retired, true);
+  assert.equal(rec1.status, 'shutdown');
+  assert.equal(rec1.treeId, convId);
+  assert.equal(rec1.agentPath, `/legacy/${v1AgentActive}`);
+  assert.equal(rec1.workspaceMode, 'shared');
+  assert.equal(rec2.retired, true);
+  assert.equal(rec2.status, 'shutdown');
+  assert.equal(rec2.workspaceMode, 'dry_run');
+  // Retired legacy rows do not appear as active/open V2 agents or consume concurrency slots.
+  assert.equal(ctx2.use('task').listTasks(convId).length, 0);
+  assert.equal(ctx2.use('task').listOpenTasks(convId).total, 0);
 });

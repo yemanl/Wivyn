@@ -666,13 +666,26 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
-  function markReported(id: string, options?: { note?: string }): boolean {
+  function markReported(id: string, options?: { note?: string; turnNumber?: number | null }): boolean {
     const current = get(id);
     if (!current) return false;
     const ts = now();
     return inTransaction(() => {
-      const result =
-        options?.note !== undefined
+      const targetReportId =
+        options?.turnNumber !== undefined && options.turnNumber !== null
+          ? reportRequestIdFor(id, options.turnNumber)
+          : current.reportRequestId;
+      const reportUpdate = db
+        .prepare(
+          'UPDATE subagent_reports SET reported_at = COALESCE(reported_at, ?) WHERE report_request_id = ?',
+        )
+        .run(ts, targetReportId);
+      const shouldMarkRow =
+        options?.turnNumber === undefined ||
+        options.turnNumber === null ||
+        options.turnNumber === current.turnCount;
+      const result = shouldMarkRow
+        ? options?.note !== undefined
           ? db
               .prepare(
                 `UPDATE subagents SET reported_at = ?, error = COALESCE(error, ?)
@@ -684,14 +697,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
                 `UPDATE subagents SET reported_at = ?
                  WHERE id = ? AND status IN ('completed', 'errored') AND reported_at IS NULL`,
               )
-              .run(ts, id);
-      if (Number(result.changes) > 0) {
-        db.prepare(
-          'UPDATE subagent_reports SET reported_at = COALESCE(reported_at, ?) WHERE report_request_id = ?',
-        ).run(ts, current.reportRequestId);
-        return true;
-      }
-      return false;
+              .run(ts, id)
+        : { changes: 0 };
+      return Number(result.changes) > 0 || Number(reportUpdate.changes) > 0;
     });
   }
 

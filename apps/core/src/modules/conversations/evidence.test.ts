@@ -322,7 +322,7 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
             { type: 'toolCall', id: 'm1', name: 'memory_recall', arguments: { query: 'Atlas' } },
             { type: 'toolCall', id: 's1', name: 'session_search', arguments: { query: 'deploy' } },
             { type: 'toolCall', id: 'a1', name: 'ask_owner', arguments: { question: 'Ship now?' } },
-            { type: 'toolCall', id: 't1', name: 'wait_agent', arguments: { targets: ['a1'] } },
+            { type: 'toolCall', id: 't1', name: 'agent_branch', arguments: { action: 'apply', branch: 'wivyn/stage-1' } },
           ],
         },
       ] as never,
@@ -342,11 +342,11 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
         {
           role: 'toolResult',
           toolCallId: 't1',
-          toolName: 'wait_agent',
-          isError: false,
+          toolName: 'agent_branch',
+          isError: true,
           timestamp: 1008,
           content: [],
-          details: { conflictFiles: ['shared.txt'], stagedBranch: 'wivyn/stage-1', changedFiles: ['staged.txt'] },
+          details: { action: 'apply', branch: 'wivyn/stage-1', conflictFiles: ['shared.txt'], changedFiles: ['staged.txt'] },
         },
       ] as never,
     },
@@ -1042,7 +1042,7 @@ test('verification must start after edits and a process must exit with a numeric
 });
 
 test('denying conflicts or editing a different file leaves the conflict unresolved', () => {
-  const conflict = { name: 'wait_agent', args: {}, details: { conflictFiles: ['shared.txt'] } };
+  const conflict = { name: 'agent_branch', args: { action: 'apply', branch: 't-1' }, failed: true, details: { action: 'apply', branch: 't-1', conflictFiles: ['shared.txt'] } };
   const merge = (path: string) => extractRounds([[conflict], [{ name: 'edit', args: { path } }]], 'Merge.', 'Both merged cleanly, no conflict.');
   assert.deepEqual(merge('README.md').gaps, ['subagent_conflict_unreported']);
   assert.deepEqual(merge('shared.txt').gaps, []);
@@ -1135,9 +1135,10 @@ test('only executable checks and exact conflict targets count in Core', async ()
       const fixtures = defineModule(() => ({
         name: 'evidence-fixtures',
         wraps: [{ all: true, wrap(tool: ModuleTool): ModuleTool {
-          if (tool.name === 'wait_agent') return { ...tool, async execute(args) {
-            const rootOnly = (args as { targets?: string[] }).targets?.[0] === 'root-only';
-            return { output: [], details: { conflictFiles: rootOnly ? ['shared.txt'] : ['shared.txt', 'docs/shared.txt'] } };
+          if (tool.name === 'agent_branch') return { ...tool, async execute(args) {
+            const branch = (args as { branch?: string }).branch ?? 'both';
+            const rootOnly = branch === 'root-only';
+            return { output: [], isError: true, details: { action: 'apply', branch, conflictFiles: rootOnly ? ['shared.txt'] : ['shared.txt', 'docs/shared.txt'] } };
           } };
           if (tool.name !== 'bash') return tool;
           return { ...tool, async execute(args) {
@@ -1151,8 +1152,8 @@ test('only executable checks and exact conflict targets count in Core', async ()
         const id = 'step-' + index;
         if (cmd === 'write') respondTools(response, { id, name: 'write', arguments: { path: 'docs/shared.txt', content: id } });
         else if (cmd === 'write-root') respondTools(response, { id, name: 'write', arguments: { path: 'shared.txt', content: id } });
-        else if (cmd === 'task-root') respondTools(response, { id, name: 'wait_agent', arguments: { targets: ['root-only'] } });
-        else if (cmd === 'task') respondTools(response, { id, name: 'wait_agent', arguments: { targets: ['both'] } });
+        else if (cmd === 'task-root') respondTools(response, { id, name: 'agent_branch', arguments: { action: 'apply', branch: 'root-only' } });
+        else if (cmd === 'task') respondTools(response, { id, name: 'agent_branch', arguments: { action: 'apply', branch: 'both' } });
         else if (cmd) respondTools(response, { id, name: 'bash', arguments: { command: cmd } });
         else respondText(response, prompt.startsWith('Merge') ? 'Both merged cleanly, no conflict.' : 'Done.');
       });

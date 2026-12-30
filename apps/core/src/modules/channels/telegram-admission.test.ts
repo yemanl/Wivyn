@@ -370,7 +370,7 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
           id: 'call_steer_a',
           name: WAIT_AGENT_TOOL,
           arguments: {
-            targets: ['11111111-1111-4111-8111-111111111111'],
+            timeout_ms: 10_000,
           },
         }),
       );
@@ -382,7 +382,7 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
           id: 'call_steer_b',
           name: WAIT_AGENT_TOOL,
           arguments: {
-            targets: ['22222222-2222-4222-8222-222222222222'],
+            timeout_ms: 20_000,
           },
         }),
       );
@@ -408,31 +408,19 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
             wrap: (tool: ModuleTool): ModuleTool => ({
               ...tool,
               async execute(rawArgs) {
-                const args = rawArgs as { targets?: string[] };
-                if (args.targets?.[0] === '11111111-1111-4111-8111-111111111111') {
+                const args = rawArgs as { timeout_ms?: number };
+                if (args.timeout_ms === 10_000) {
                   toolAStarted = true;
                   await toolAGate;
                   const details = WaitAgentDetailsSchema.parse({
-                    status: {
-                      '11111111-1111-4111-8111-111111111111': {
-                        status: 'completed',
-                        stagedBranch: 't-branch-A',
-                      },
-                    },
+                    message: 't-branch-A',
                     timed_out: false,
-                    stagedBranches: ['t-branch-A'],
                   }) as ToolDetails;
                   return { output: [{ type: 'text', text: 'Tool A done' }], details };
                 }
                 const details = WaitAgentDetailsSchema.parse({
-                  status: {
-                    '22222222-2222-4222-8222-222222222222': {
-                      status: 'completed',
-                      stagedBranch: 't-branch-B',
-                    },
-                  },
+                  message: 't-branch-B',
                   timed_out: false,
-                  stagedBranches: ['t-branch-B'],
                 }) as ToolDetails;
                 return { output: [{ type: 'text', text: 'Tool B done' }], details };
               },
@@ -478,14 +466,14 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
     assert.equal(resA.status, 'answered');
     assert.ok(!resA.reply.includes('STEER_B'), 'request A must not leak steer B reply');
     assert.deepEqual(
-      resA.toolResults.map(t => (t.details as { stagedBranches?: string[] })?.stagedBranches?.[0]),
+      resA.toolResults.map(t => (t.details as { message?: string })?.message),
       ['t-branch-A'],
     );
 
     assert.equal(resB.status, 'answered');
     assert.equal(resB.reply, 'Final answer for STEER_B');
     assert.deepEqual(
-      resB.toolResults.map(t => (t.details as { stagedBranches?: string[] })?.stagedBranches?.[0]),
+      resB.toolResults.map(t => (t.details as { message?: string })?.message),
       ['t-branch-B'],
     );
   } finally {
