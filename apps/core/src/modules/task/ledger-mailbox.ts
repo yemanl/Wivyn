@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type DbRow,
+  type MailboxBatchDeliveryKind,
+  type MailboxBatchRecord,
+  type MailboxBatchReportMeta,
   type MailboxMessageKind,
   type MailboxMessageRecord,
+  reportRequestIdFor,
   type SubagentFileChangeRecord,
   toFileChangeRecord,
+  toMailboxBatchRecord,
   toMailboxRecord,
 } from './ledger-schema.js';
 
@@ -23,6 +28,17 @@ export type EnqueueMailboxInput = {
   readonly originRequestId?: string | null | undefined;
   readonly provenanceJson: string;
   readonly submissionId?: string | null | undefined;
+};
+
+export type CreateMailboxBatchInput = {
+  readonly batchId: string;
+  readonly treeId: string;
+  readonly recipientAgentId: string;
+  readonly deliveryKind: MailboxBatchDeliveryKind;
+  readonly submissionId: string;
+  readonly messageIds: readonly string[];
+  readonly renderedPayload: string;
+  readonly reportMeta?: MailboxBatchReportMeta | null | undefined;
 };
 
 export type RecordFileChangeInput = {
@@ -90,6 +106,19 @@ export function createMailboxAndEvidenceStore(
     return row ? toMailboxRecord(row) : undefined;
   }
 
+  function getMailboxMessagesByIds(messageIds: readonly string[]): MailboxMessageRecord[] {
+    if (messageIds.length === 0) return [];
+    const placeholders = messageIds.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagent_mailbox
+         WHERE message_id IN (${placeholders})
+         ORDER BY seq ASC`,
+      )
+      .all(...messageIds) as DbRow[];
+    return rows.map(toMailboxRecord);
+  }
+
   function listUndeliveredMailbox(
     treeId: string,
     recipientAgentId: string,
@@ -131,9 +160,14 @@ export function createMailboxAndEvidenceStore(
   function listTreesWithPendingParentWake(): string[] {
     const rows = db
       .prepare(
-        `SELECT DISTINCT tree_id FROM subagent_mailbox
-         WHERE wake_parent = 1 AND delivered_at IS NULL
-         ORDER BY seq ASC`,
+        `SELECT DISTINCT tree_id FROM (
+           SELECT tree_id, seq AS ord FROM subagent_mailbox
+           WHERE wake_parent = 1 AND delivered_at IS NULL
+           UNION ALL
+           SELECT tree_id, created_at AS ord FROM subagent_mailbox_batches
+           WHERE delivery_kind = 'parent_wake' AND status = 'pending'
+         )
+         ORDER BY ord ASC`,
       )
       .all() as Array<{ tree_id: string }>;
     return rows.map(r => r.tree_id);
@@ -170,6 +204,207 @@ export function createMailboxAndEvidenceStore(
       }
       return updated;
     });
+  }
+
+  /** Durably retires suppressed mailbox rows (e.g., cancelled origin, shutdown sender, archived parent). */
+  function retireMailboxMessages(messageIds: readonly string[], reason: string): number {
+    if (messageIds.length === 0) return 0;
+    const ts = now();
+    return inTransaction(() => {
+      let updated = 0;
+      const stmt = db.prepare(
+        `UPDATE subagent_mailbox
+         SET delivered_at = COALESCE(delivered_at, ?),
+             wake_parent = 0,
+             submission_id = ?
+         WHERE message_id = ? AND delivered_at IS NULL`,
+      );
+      for (const id of messageIds) {
+        const res = stmt.run(ts, reason, id);
+        updated += Number(res.changes);
+      }
+      return updated;
+    });
+  }
+
+  function createMailboxBatch(input: CreateMailboxBatchInput): {
+    readonly record: MailboxBatchRecord;
+    readonly inserted: boolean;
+  } {
+    const ts = now();
+    return inTransaction(() => {
+      const existing = db
+        .prepare('SELECT * FROM subagent_mailbox_batches WHERE batch_id = ? OR submission_id = ? LIMIT 1')
+        .get(input.batchId, input.submissionId) as DbRow | undefined;
+      if (existing) return { record: toMailboxBatchRecord(existing), inserted: false };
+      db.prepare(
+        `INSERT INTO subagent_mailbox_batches (
+          batch_id, tree_id, recipient_agent_id, delivery_kind, submission_id,
+          message_ids_json, rendered_payload, report_meta_json, status, created_at, delivered_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)`,
+      ).run(
+        input.batchId,
+        input.treeId,
+        input.recipientAgentId,
+        input.deliveryKind,
+        input.submissionId,
+        JSON.stringify([...input.messageIds]),
+        input.renderedPayload,
+        input.reportMeta ? JSON.stringify(input.reportMeta) : null,
+        ts,
+      );
+      const inserted = db
+        .prepare('SELECT * FROM subagent_mailbox_batches WHERE batch_id = ?')
+        .get(input.batchId) as DbRow;
+      return { record: toMailboxBatchRecord(inserted), inserted: true };
+    });
+  }
+
+  function getMailboxBatchBySubmission(submissionId: string): MailboxBatchRecord | undefined {
+    const row = db
+      .prepare('SELECT * FROM subagent_mailbox_batches WHERE submission_id = ?')
+      .get(submissionId) as DbRow | undefined;
+    return row ? toMailboxBatchRecord(row) : undefined;
+  }
+
+  function listPendingMailboxBatches(filter?: {
+    readonly treeId?: string | undefined;
+    readonly recipientAgentId?: string | undefined;
+    readonly deliveryKind?: MailboxBatchDeliveryKind | undefined;
+  }): MailboxBatchRecord[] {
+    const clauses = ["status = 'pending'"];
+    const params: Array<string> = [];
+    if (filter?.treeId !== undefined) {
+      clauses.push('tree_id = ?');
+      params.push(filter.treeId);
+    }
+    if (filter?.recipientAgentId !== undefined) {
+      clauses.push('recipient_agent_id = ?');
+      params.push(filter.recipientAgentId);
+    }
+    if (filter?.deliveryKind !== undefined) {
+      clauses.push('delivery_kind = ?');
+      params.push(filter.deliveryKind);
+    }
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagent_mailbox_batches
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all(...params) as DbRow[];
+    return rows.map(toMailboxBatchRecord);
+  }
+
+  /**
+   * Atomically marks a durable delivery batch `delivered`, acknowledges every exact mailbox row
+   * in that batch, and marks `FINAL_ANSWER` senders reported (H2).
+   */
+  function acknowledgeMailboxBatch(
+    batchId: string,
+    options?: { readonly markReported?: boolean | undefined },
+  ): boolean {
+    const ts = now();
+    return inTransaction(() => {
+      const row = db
+        .prepare('SELECT * FROM subagent_mailbox_batches WHERE batch_id = ?')
+        .get(batchId) as DbRow | undefined;
+      if (!row) return false;
+      const batch = toMailboxBatchRecord(row);
+      db.prepare(
+        `UPDATE subagent_mailbox_batches
+         SET status = 'delivered', delivered_at = COALESCE(delivered_at, ?)
+         WHERE batch_id = ?`,
+      ).run(ts, batchId);
+
+      const markMsg = db.prepare(
+        `UPDATE subagent_mailbox
+         SET delivered_at = COALESCE(delivered_at, ?),
+             submission_id = ?
+         WHERE message_id = ?`,
+      );
+      for (const id of batch.messageIds) {
+        markMsg.run(ts, batch.submissionId, id);
+      }
+
+      if (options?.markReported) {
+        const msgs = getMailboxMessagesByIds(batch.messageIds);
+        for (const msg of msgs) {
+          if (msg.kind !== 'FINAL_ANSWER') continue;
+          const targetReportId =
+            msg.subagentTurnNumber !== null
+              ? reportRequestIdFor(msg.senderAgentId, msg.subagentTurnNumber)
+              : reportRequestIdFor(msg.senderAgentId, 1);
+          db.prepare(
+            'UPDATE subagent_reports SET reported_at = COALESCE(reported_at, ?) WHERE report_request_id = ?',
+          ).run(ts, targetReportId);
+          db.prepare(
+            `UPDATE subagents SET reported_at = COALESCE(reported_at, ?)
+             WHERE id = ? AND status IN ('completed', 'errored') AND reported_at IS NULL
+               AND (? IS NULL OR turn_count = ?)`,
+          ).run(ts, msg.senderAgentId, msg.subagentTurnNumber, msg.subagentTurnNumber);
+        }
+      }
+      return true;
+    });
+  }
+
+  function retireMailboxBatch(
+    batchId: string,
+    reason: string,
+    options?: { readonly retireMessages?: boolean | undefined; readonly markReportedNote?: string | undefined },
+  ): boolean {
+    const ts = now();
+    return inTransaction(() => {
+      const row = db
+        .prepare('SELECT * FROM subagent_mailbox_batches WHERE batch_id = ?')
+        .get(batchId) as DbRow | undefined;
+      if (!row) return false;
+      const batch = toMailboxBatchRecord(row);
+      db.prepare(
+        `UPDATE subagent_mailbox_batches
+         SET status = 'retired', delivered_at = COALESCE(delivered_at, ?)
+         WHERE batch_id = ?`,
+      ).run(ts, batchId);
+
+      if (options?.retireMessages) {
+        const stmt = db.prepare(
+          `UPDATE subagent_mailbox
+           SET delivered_at = COALESCE(delivered_at, ?),
+               wake_parent = 0,
+               submission_id = ?
+           WHERE message_id = ? AND delivered_at IS NULL`,
+        );
+        for (const id of batch.messageIds) {
+          stmt.run(ts, reason, id);
+        }
+        if (options.markReportedNote) {
+          const msgs = getMailboxMessagesByIds(batch.messageIds);
+          for (const msg of msgs) {
+            if (msg.kind !== 'FINAL_ANSWER') continue;
+            const targetReportId =
+              msg.subagentTurnNumber !== null
+                ? reportRequestIdFor(msg.senderAgentId, msg.subagentTurnNumber)
+                : reportRequestIdFor(msg.senderAgentId, 1);
+            db.prepare(
+              'UPDATE subagent_reports SET reported_at = COALESCE(reported_at, ?) WHERE report_request_id = ?',
+            ).run(ts, targetReportId);
+            db.prepare(
+              `UPDATE subagents SET reported_at = COALESCE(reported_at, ?), error = COALESCE(error, ?)
+               WHERE id = ? AND status IN ('completed', 'errored') AND reported_at IS NULL`,
+            ).run(ts, options.markReportedNote, msg.senderAgentId);
+          }
+        }
+      }
+      return true;
+    });
+  }
+
+  function deletePendingMailboxBatch(batchId: string): boolean {
+    const res = db
+      .prepare("DELETE FROM subagent_mailbox_batches WHERE batch_id = ? AND status = 'pending'")
+      .run(batchId);
+    return Number(res.changes) > 0;
   }
 
   function listMailboxByTree(treeId: string, limit = 200): MailboxMessageRecord[] {
@@ -237,11 +472,19 @@ export function createMailboxAndEvidenceStore(
   return {
     enqueueMailboxMessage,
     getMailboxMessage,
+    getMailboxMessagesByIds,
     listUndeliveredMailbox,
     hasUndeliveredMailbox,
     listTreesWithPendingParentWake,
     listPendingParentWakeMessages,
     markMailboxDelivered,
+    retireMailboxMessages,
+    createMailboxBatch,
+    getMailboxBatchBySubmission,
+    listPendingMailboxBatches,
+    acknowledgeMailboxBatch,
+    retireMailboxBatch,
+    deletePendingMailboxBatch,
     listMailboxByTree,
     recordSubagentFileChange,
     listFileChangesByRequest,

@@ -521,6 +521,8 @@ export async function executeRecordedSubmissionUnlocked(
     const postLedger = getLedger();
     if (!postLedger || isStopped()) return { ok: true, submissionId: sub.submissionId };
     postLedger.markSubmissionPiSubmitted(row.id, sub.submissionId);
+    const pendingBatch = postLedger.getMailboxBatchBySubmission(sub.submissionId);
+    if (pendingBatch) postLedger.acknowledgeMailboxBatch(pendingBatch.batchId);
     const updated = postLedger.activateSubmission(row.id, sub.submissionId, {
       fromRunning: sub.kind === 'interrupt',
     });
@@ -568,6 +570,8 @@ export async function executeRecordedSubmissionUnlocked(
         }
         if (existing) {
           ledger.markSubmissionPiSubmitted(row.id, sub.submissionId);
+          const pendingBatch = ledger.getMailboxBatchBySubmission(sub.submissionId);
+          if (pendingBatch) ledger.acknowledgeMailboxBatch(pendingBatch.batchId);
           ledger.activateSubmission(row.id, sub.submissionId, {
             fromRunning: sub.kind === 'interrupt',
           });
@@ -580,6 +584,8 @@ export async function executeRecordedSubmissionUnlocked(
           );
           return { ok: true, submissionId: sub.submissionId };
         }
+        const failedBatch = ledger.getMailboxBatchBySubmission(sub.submissionId);
+        if (failedBatch) ledger.deletePendingMailboxBatch(failedBatch.batchId);
         await deps.failTurnWithCleanupUnlocked({
           agentId: row.id,
           current,

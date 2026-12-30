@@ -122,21 +122,6 @@ export function resolveStagedBranchForRun(
   return null;
 }
 
-/** Legacy helper kept for pure tool-result inspection; V2 `code_dry_run` uses `resolveStagedBranchForRun`. */
-export function extractStagedBranchFromTools(
-  toolResults: readonly RequestToolResult[],
-): string | null {
-  for (let i = toolResults.length - 1; i >= 0; i--) {
-    const tool = toolResults[i]!;
-    if (tool.isError) continue;
-    if (tool.name === AGENT_BRANCH_TOOL) {
-      const parsed = AgentBranchDetailsSchema.safeParse(tool.details);
-      if (parsed.success) return null;
-    }
-  }
-  return null;
-}
-
 /** Reads a structured `routine_report_silent` tool result from the terminating answer round. */
 export function extractSilentFromTools(
   toolResults: readonly RequestToolResult[],

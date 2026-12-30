@@ -245,11 +245,23 @@ export function createLedgerAuxiliaryStores(
       ) as DbRow[];
       const records = rows.map(toSubmissionRecord);
       for (const rec of records) {
+        const abortReason = options?.reason ?? 'aborted';
         db.prepare(
           `UPDATE subagent_submissions
            SET status = 'aborted', error = COALESCE(error, ?), ended_at = COALESCE(ended_at, ?)
            WHERE agent_id = ? AND submission_id = ?`,
-        ).run(options?.reason ?? 'aborted', ts, agentId, rec.submissionId);
+        ).run(abortReason, ts, agentId, rec.submissionId);
+        db.prepare(
+          `UPDATE subagent_mailbox_batches
+           SET status = 'retired', delivered_at = COALESCE(delivered_at, ?)
+           WHERE submission_id = ? AND delivery_kind = 'child_turn' AND status = 'pending'`,
+        ).run(ts, rec.submissionId);
+        db.prepare(
+          `UPDATE subagent_mailbox
+           SET delivered_at = COALESCE(delivered_at, ?),
+               submission_id = ?
+           WHERE recipient_agent_id = ? AND submission_id = ? AND kind = 'NEW_TASK' AND delivered_at IS NULL`,
+        ).run(ts, `aborted:${abortReason}`, agentId, rec.submissionId);
       }
       return records;
     });

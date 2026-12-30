@@ -175,7 +175,10 @@ test('send_message is QueueOnly (never wakes idle agent), delivers queued note o
   await core.conversations.submit(
     SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'STEP_1_SPAWN_AND_GUARD' }),
   );
-  await until(() => ctx.use('task').listTasks(convId).find(r => r.taskName === 'helper')?.reportedAt !== null);
+  await until(() => {
+    const rec = ctx.use('task').listTasks(convId).find(r => r.taskName === 'helper');
+    return Boolean(rec && rec.reportedAt !== null);
+  });
   await settled(core, convId);
   assert.match(followupRootErr, /root/i);
   assert.match(interruptRootErr, /root/i);

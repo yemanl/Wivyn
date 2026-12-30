@@ -1,6 +1,6 @@
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import type { ToolExecutionApi } from '@earendil-works/pi-durable';
 import { PROCESS_LIMITS, PROCESS_TOOLS, processes as contract, serve, ModuleError } from '@wivyn/protocol';
 import { defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
@@ -122,8 +122,21 @@ export default defineModule(ctx => {
       async execute({ command, cwd }, call) {
         const turn = await conversations().activeTurnOf(call.conversationId);
         if (!turn) throw new Error('This conversation is not registered.');
-        const folder = resolve(call.env?.cwd ?? homedir(), cwd ?? '.');
+        const baseCwd = call.env?.cwd ?? homedir();
+        const folder = resolve(baseCwd, cwd ?? '.');
         if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`No folder at ${folder}.`);
+        if (ctx.has('task') && ctx.use('task').isIsolatedWorkspace(call.env?.cwd)) {
+          const [realBase, realFolder] = await Promise.all([
+            realpath(baseCwd).catch(() => resolve(baseCwd)),
+            realpath(folder).catch(() => folder),
+          ]);
+          const rel = relative(realBase, realFolder);
+          if (rel === '..' || rel.startsWith('../') || rel.startsWith('/')) {
+            throw new Error(
+              `Dry-run isolation refused process_start: cwd "${folder}" escapes the isolated LayerFS workspace.`,
+            );
+          }
+        }
         const job = table.start(turn.rootConversationId, command, folder, {
           childConversationId: turn.childConversationId,
           rootRequestId: turn.rootRequestId,

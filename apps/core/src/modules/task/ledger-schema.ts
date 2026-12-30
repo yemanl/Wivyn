@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS subagents (
   report_request_id TEXT NOT NULL UNIQUE,
   reported_at INTEGER,
   cleanup_pending INTEGER NOT NULL DEFAULT 0 CHECK(cleanup_pending IN (0, 1)),
+  interrupt_pending INTEGER NOT NULL DEFAULT 0 CHECK(interrupt_pending IN (0, 1)),
   redirect_submission_id TEXT,
   initialized INTEGER NOT NULL DEFAULT 0 CHECK(initialized IN (0, 1)),
   retired INTEGER NOT NULL DEFAULT 0 CHECK(retired IN (0, 1)),
@@ -75,6 +76,20 @@ CREATE TABLE IF NOT EXISTS subagent_mailbox (
   delivered_at INTEGER,
   submission_id TEXT,
   created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS subagent_mailbox_batches (
+  batch_id TEXT PRIMARY KEY,
+  tree_id TEXT NOT NULL,
+  recipient_agent_id TEXT NOT NULL,
+  delivery_kind TEXT NOT NULL CHECK(delivery_kind IN ('parent_wake', 'passive_write', 'child_turn')),
+  submission_id TEXT NOT NULL UNIQUE,
+  message_ids_json TEXT NOT NULL,
+  rendered_payload TEXT NOT NULL,
+  report_meta_json TEXT,
+  status TEXT NOT NULL CHECK(status IN ('pending', 'delivered', 'retired')),
+  created_at INTEGER NOT NULL,
+  delivered_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS subagent_file_changes (
@@ -206,6 +221,13 @@ CREATE INDEX IF NOT EXISTS subagent_mailbox_wake_pending
   ON subagent_mailbox(wake_parent, delivered_at, seq ASC)
   WHERE wake_parent = 1 AND delivered_at IS NULL;
 
+CREATE INDEX IF NOT EXISTS subagent_mailbox_batches_pending
+  ON subagent_mailbox_batches(status, created_at ASC)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS subagent_mailbox_batches_recipient
+  ON subagent_mailbox_batches(tree_id, recipient_agent_id, delivery_kind, status);
+
 CREATE INDEX IF NOT EXISTS subagent_file_changes_by_request
   ON subagent_file_changes(owner_conversation_id, origin_request_id, id ASC);
 
@@ -258,6 +280,39 @@ export type SubagentSubmissionStatus =
   | 'aborted';
 export type StagedBranchStatus = 'staged' | 'applying' | 'applied' | 'discarded' | 'expired';
 export type MailboxMessageKind = 'NEW_TASK' | 'MESSAGE' | 'FINAL_ANSWER';
+export type MailboxBatchDeliveryKind = 'parent_wake' | 'passive_write' | 'child_turn';
+export type MailboxBatchStatus = 'pending' | 'delivered' | 'retired';
+
+export type MailboxBatchContributor = {
+  readonly messageId: string;
+  readonly agentId: string;
+  readonly agentPath: string;
+  readonly kind: MailboxMessageKind;
+  readonly status: 'finished' | 'failed';
+  readonly turnNumber: number | null;
+};
+
+export type MailboxBatchReportMeta = {
+  readonly taskId: string;
+  readonly status: 'finished' | 'failed';
+  readonly kind: 'subagent';
+  readonly description: string;
+  readonly contributors: readonly MailboxBatchContributor[];
+};
+
+export type MailboxBatchRecord = {
+  readonly batchId: string;
+  readonly treeId: string;
+  readonly recipientAgentId: string;
+  readonly deliveryKind: MailboxBatchDeliveryKind;
+  readonly submissionId: string;
+  readonly messageIds: readonly string[];
+  readonly renderedPayload: string;
+  readonly reportMeta: MailboxBatchReportMeta | null;
+  readonly status: MailboxBatchStatus;
+  readonly createdAt: number;
+  readonly deliveredAt: number | null;
+};
 
 export type WorkspaceReport = {
   changedFiles?: string[];
@@ -304,6 +359,7 @@ export type SubagentRecord = {
   reportRequestId: string;
   reportedAt: number | null;
   cleanupPending: boolean;
+  interruptPending: boolean;
   redirectSubmissionId: string | null;
   initialized: boolean;
   retired: boolean;
@@ -560,6 +616,7 @@ export function toRecord(row: DbRow): SubagentRecord {
     reportRequestId: String(row.report_request_id),
     reportedAt: optNum(row.reported_at),
     cleanupPending: Number(row.cleanup_pending) !== 0,
+    interruptPending: Number(row.interrupt_pending ?? 0) !== 0,
     redirectSubmissionId: optStr(row.redirect_submission_id),
     initialized: Number(row.initialized ?? 0) !== 0,
     retired: Number(row.retired ?? 0) !== 0,
@@ -588,6 +645,32 @@ export function toMailboxRecord(row: DbRow): MailboxMessageRecord {
     deliveredAt: optNum(row.delivered_at),
     submissionId: optStr(row.submission_id),
     createdAt: Number(row.created_at),
+  };
+}
+
+export function toMailboxBatchRecord(row: DbRow): MailboxBatchRecord {
+  let reportMeta: MailboxBatchReportMeta | null = null;
+  const rawMeta = optStr(row.report_meta_json);
+  if (rawMeta) {
+    try {
+      const parsed = JSON.parse(rawMeta) as unknown;
+      if (parsed && typeof parsed === 'object') reportMeta = parsed as MailboxBatchReportMeta;
+    } catch {
+      reportMeta = null;
+    }
+  }
+  return {
+    batchId: String(row.batch_id),
+    treeId: String(row.tree_id),
+    recipientAgentId: String(row.recipient_agent_id),
+    deliveryKind: row.delivery_kind as MailboxBatchDeliveryKind,
+    submissionId: String(row.submission_id),
+    messageIds: parseStringArray(optStr(row.message_ids_json)),
+    renderedPayload: String(row.rendered_payload),
+    reportMeta,
+    status: row.status as MailboxBatchStatus,
+    createdAt: Number(row.created_at),
+    deliveredAt: optNum(row.delivered_at),
   };
 }
 
@@ -719,7 +802,28 @@ export function migrateV1SchemaIfNeeded(db: DatabaseSync, now: () => number): vo
               optStr(old.workspace_mount_path) ||
               optStr(old.workspace_home_dir),
           );
-          const cleanupPending = Number(old.cleanup_pending ?? 0) !== 0 || hasPersistedLease ? 1 : 0;
+          const oldStatus = optStr(old.status);
+          const hasPendingSub = tableExists(db, 'subagent_submissions')
+            ? Boolean(
+                db
+                  .prepare(
+                    "SELECT 1 AS found FROM subagent_submissions WHERE agent_id = ? AND status IN ('queued', 'submitting', 'active') LIMIT 1",
+                  )
+                  .get(id),
+              )
+            : false;
+          const wasActive =
+            oldStatus === 'pending_init' ||
+            oldStatus === 'running' ||
+            Boolean(optStr(old.redirect_submission_id)) ||
+            hasPendingSub;
+          const cleanupPending =
+            Number(old.cleanup_pending ?? 0) !== 0 || hasPersistedLease || wasActive ? 1 : 0;
+          if (hasPendingSub) {
+            db.prepare(
+              "UPDATE subagent_submissions SET status = 'aborted', error = COALESCE(error, 'retired_v1_migration'), ended_at = COALESCE(ended_at, ?) WHERE agent_id = ? AND status IN ('queued', 'submitting', 'active')",
+            ).run(ts, id);
+          }
           const rawWsReport = parseWorkspaceReport(optStr(old.workspace_report_json));
           db.prepare(
             `INSERT INTO subagents (
@@ -778,6 +882,8 @@ export function migrateV1SchemaIfNeeded(db: DatabaseSync, now: () => number): vo
         db.exec('ROLLBACK');
         throw err;
       }
+    } else if (!cols.has('interrupt_pending')) {
+      db.exec('ALTER TABLE subagents ADD COLUMN interrupt_pending INTEGER NOT NULL DEFAULT 0 CHECK(interrupt_pending IN (0, 1))');
     }
   }
 
@@ -869,7 +975,11 @@ export function migrateV1SchemaIfNeeded(db: DatabaseSync, now: () => number): vo
           optStr(old.error),
           String(old.report_request_id ?? reportRequestIdFor(id, 1)),
           optNum(old.reported_at) ?? ts,
-          Number(old.cleanup_pending ?? 0) !== 0 ? 1 : 0,
+          Number(old.cleanup_pending ?? 0) !== 0 ||
+            optStr(old.status) === 'pending_init' ||
+            optStr(old.status) === 'running'
+            ? 1
+            : 0,
           Number(old.created_at ?? ts),
           optNum(old.started_at),
           optNum(old.ended_at) ?? ts,

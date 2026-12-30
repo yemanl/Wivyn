@@ -19,13 +19,18 @@ import {
   type WorkspaceReport,
 } from './ledger-schema.js';
 import { createLedgerAuxiliaryStores } from './ledger-stores.js';
-import { matchesPathPrefix, ROOT_AGENT_PATH } from './paths.js';
+import { normalizeCanonicalPath, ROOT_AGENT_PATH } from './paths.js';
 
 export {
   type ChildIdentity,
   deterministicUuidV5,
   type IdleSubagentStatus,
   type InsertPendingAgentInput,
+  type MailboxBatchContributor,
+  type MailboxBatchDeliveryKind,
+  type MailboxBatchRecord,
+  type MailboxBatchReportMeta,
+  type MailboxBatchStatus,
   type MailboxMessageKind,
   type MailboxMessageRecord,
   reportRequestIdFor,
@@ -46,7 +51,7 @@ export {
   toAgentStatus,
   type WorkspaceReport,
 } from './ledger-schema.js';
-export type { EnqueueMailboxInput, RecordFileChangeInput } from './ledger-mailbox.js';
+export type { CreateMailboxBatchInput, EnqueueMailboxInput, RecordFileChangeInput } from './ledger-mailbox.js';
 
 export async function openTasksLedger(directory: string, now: () => number) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -96,31 +101,47 @@ export async function openTasksLedger(directory: string, now: () => number) {
   const mailbox = createMailboxAndEvidenceStore(db, now, inTransaction);
 
   function getByReportRequestId(reportRequestId: string): SubagentRecord | undefined {
+    const ids = getTaskIdsByReportRequestId(reportRequestId);
+    if (ids.length === 0) return undefined;
+    return get(ids[0]!);
+  }
+
+  /** Resolves ALL contributing subagent IDs for a report/wake request ID (preserving coalesced batch provenance, M3). */
+  function getTaskIdsByReportRequestId(reportRequestId: string): string[] {
+    const ids = new Set<string>();
+    const batch = mailbox.getMailboxBatchBySubmission(reportRequestId);
+    if (batch?.reportMeta?.contributors?.length) {
+      for (const c of batch.reportMeta.contributors) {
+        if (c.agentId) ids.add(c.agentId);
+      }
+    }
+    const mailRows = db
+      .prepare('SELECT sender_agent_id FROM subagent_mailbox WHERE submission_id = ? ORDER BY seq ASC')
+      .all(reportRequestId) as Array<{ sender_agent_id?: string }>;
+    for (const row of mailRows) {
+      if (row.sender_agent_id && row.sender_agent_id !== batch?.treeId) ids.add(row.sender_agent_id);
+    }
     const direct = db
-      .prepare('SELECT * FROM subagents WHERE report_request_id = ?')
-      .get(reportRequestId) as DbRow | undefined;
-    if (direct) return toRecord(direct);
+      .prepare('SELECT id FROM subagents WHERE report_request_id = ?')
+      .get(reportRequestId) as { id?: string } | undefined;
+    if (direct?.id) ids.add(direct.id);
     const linked = db
       .prepare('SELECT agent_id FROM subagent_reports WHERE report_request_id = ?')
       .get(reportRequestId) as { agent_id?: string } | undefined;
-    if (linked?.agent_id) return get(linked.agent_id);
+    if (linked?.agent_id) ids.add(linked.agent_id);
     const outbox = db
       .prepare('SELECT agent_id FROM subagent_report_outbox WHERE report_request_id = ?')
       .get(reportRequestId) as { agent_id?: string } | undefined;
-    if (outbox?.agent_id) return get(outbox.agent_id);
-    const mail = db
-      .prepare('SELECT sender_agent_id FROM subagent_mailbox WHERE submission_id = ? LIMIT 1')
-      .get(reportRequestId) as { sender_agent_id?: string } | undefined;
-    if (mail?.sender_agent_id) return get(mail.sender_agent_id);
-    return undefined;
+    if (outbox?.agent_id) ids.add(outbox.agent_id);
+    return [...ids];
   }
 
-  /** Tree-scoped count of active (`pending_init` / `running`) non-retired subagents (idle children do not count). */
+  /** Tree-scoped count of active (`pending_init` / `running` / `interrupt_pending`) non-retired subagents (idle children do not count). */
   function countActiveByTree(treeId: string): number {
     const row = db
       .prepare(
         `SELECT COUNT(*) AS count FROM subagents
-         WHERE tree_id = ? AND retired = 0 AND status IN ('pending_init', 'running')`,
+         WHERE tree_id = ? AND retired = 0 AND (status IN ('pending_init', 'running') OR interrupt_pending = 1)`,
       )
       .get(treeId) as { count: number } | undefined;
     return Number(row?.count ?? 0);
@@ -197,17 +218,30 @@ export async function openTasksLedger(directory: string, now: () => number) {
     options?: { readonly pathPrefix?: string | undefined; readonly limit?: number | undefined },
   ): SubagentRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 200, 1), 500);
+    const normPrefix = options?.pathPrefix ? normalizeCanonicalPath(options.pathPrefix) : ROOT_AGENT_PATH;
+    const activeOrder = `CASE WHEN status IN ('pending_init', 'running') OR interrupt_pending = 1 THEN 0 ELSE 1 END ASC, created_at ASC, rowid ASC`;
+    if (normPrefix === ROOT_AGENT_PATH) {
+      const rows = db
+        .prepare(
+          `SELECT * FROM subagents
+           WHERE tree_id = ? AND retired = 0
+           ORDER BY ${activeOrder}
+           LIMIT ?`,
+        )
+        .all(treeId, limit) as DbRow[];
+      return rows.map(toRecord);
+    }
+    const escaped = normPrefix.replace(/[\\%_]/g, '\\$&');
     const rows = db
       .prepare(
         `SELECT * FROM subagents
          WHERE tree_id = ? AND retired = 0
-         ORDER BY created_at ASC, rowid ASC
+           AND (agent_path = ? OR agent_path LIKE ? ESCAPE '\\')
+         ORDER BY ${activeOrder}
          LIMIT ?`,
       )
-      .all(treeId, limit) as DbRow[];
-    const records = rows.map(toRecord);
-    if (!options?.pathPrefix || options.pathPrefix === ROOT_AGENT_PATH) return records;
-    return records.filter(row => matchesPathPrefix(row.agentPath, options.pathPrefix!));
+      .all(treeId, normPrefix, `${escaped}/%`, limit) as DbRow[];
+    return rows.map(toRecord);
   }
 
   function listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[] {
@@ -317,10 +351,22 @@ export async function openTasksLedger(directory: string, now: () => number) {
          WHERE s.retired = 0 AND s.status != 'shutdown'
            AND (
              s.status IN ('pending_init', 'running')
+             OR s.interrupt_pending = 1
              OR s.redirect_submission_id IS NOT NULL
              OR sub.seq IS NOT NULL
            )
          ORDER BY s.created_at ASC, s.rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows.map(toRecord);
+  }
+
+  function listInterruptPending(): SubagentRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagents
+         WHERE retired = 0 AND interrupt_pending = 1
+         ORDER BY created_at ASC, rowid ASC`,
       )
       .all() as DbRow[];
     return rows.map(toRecord);
@@ -452,17 +498,34 @@ export async function openTasksLedger(directory: string, now: () => number) {
     });
   }
 
+  function setInterruptPending(id: string): boolean {
+    const result = db
+      .prepare(
+        `UPDATE subagents
+         SET interrupt_pending = 1
+         WHERE id = ? AND status IN ('pending_init', 'running')`,
+      )
+      .run(id);
+    return Number(result.changes) > 0;
+  }
+
   function markInterrupted(id: string): boolean {
     const ts = now();
     return inTransaction(() => {
       const current = get(id);
-      if (!current || (current.status !== 'pending_init' && current.status !== 'running')) return false;
+      if (
+        !current ||
+        (current.status !== 'pending_init' && current.status !== 'running' && !current.interruptPending)
+      ) {
+        return false;
+      }
       const result = db
         .prepare(
           `UPDATE subagents
            SET status = 'interrupted', last_idle_status = 'interrupted',
-               workspace_report_json = NULL, ended_at = ?
-           WHERE id = ? AND status IN ('pending_init', 'running')`,
+               interrupt_pending = 0,
+               workspace_report_json = NULL, ended_at = COALESCE(ended_at, ?)
+           WHERE id = ? AND (status IN ('pending_init', 'running') OR interrupt_pending = 1)`,
         )
         .run(ts, id);
       if (Number(result.changes) > 0) {
@@ -475,6 +538,106 @@ export async function openTasksLedger(directory: string, now: () => number) {
       }
       return false;
     });
+  }
+
+  /**
+   * Atomically checks active capacity for `treeId`, enqueues the `NEW_TASK` mailbox row,
+   * records the `follow_up` submission and durable `child_turn` delivery batch, and reserves
+   * the target agent's running slot in ONE `BEGIN IMMEDIATE` transaction (H2 + H7).
+   */
+  function reserveIdleFollowupTurn(input: {
+    readonly treeId: string;
+    readonly maxActiveSubagents: number;
+    readonly agentId: string;
+    readonly submissionId: string;
+    readonly parentRequestId: string | null;
+    readonly effectiveMessage: string;
+    readonly mailboxInput: Parameters<typeof mailbox.enqueueMailboxMessage>[0];
+    readonly batchId: string;
+    readonly batchMessageIds: readonly string[];
+  }):
+    | { readonly ok: true; readonly row: SubagentRecord; readonly submission: ReturnType<typeof aux.getSubmission> }
+    | { readonly ok: false; readonly reason: 'not_found' | 'already_active' | 'capacity_reached' | 'interrupt_pending' | 'cleanup_pending' } {
+    return inTransaction(() => {
+      const current = get(input.agentId);
+      if (!current || current.status === 'shutdown' || current.retired) {
+        return { ok: false as const, reason: 'not_found' as const };
+      }
+      if (current.cleanupPending) return { ok: false as const, reason: 'cleanup_pending' as const };
+      if (current.interruptPending) return { ok: false as const, reason: 'interrupt_pending' as const };
+      if (current.status === 'running' || current.status === 'pending_init') {
+        return { ok: false as const, reason: 'already_active' as const };
+      }
+      if (countActiveByTree(input.treeId) >= input.maxActiveSubagents) {
+        return { ok: false as const, reason: 'capacity_reached' as const };
+      }
+      const ts = now();
+      db.prepare(
+        `INSERT INTO subagent_mailbox (
+          message_id, tree_id, recipient_agent_id, recipient_path,
+          sender_agent_id, sender_path, kind, body,
+          trigger_turn, wake_parent, subagent_turn_number, origin_request_id,
+          provenance_json, delivered_at, submission_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+        ON CONFLICT(message_id) DO NOTHING`,
+      ).run(
+        input.mailboxInput.messageId,
+        input.mailboxInput.treeId,
+        input.mailboxInput.recipientAgentId,
+        input.mailboxInput.recipientPath,
+        input.mailboxInput.senderAgentId,
+        input.mailboxInput.senderPath,
+        input.mailboxInput.kind,
+        input.mailboxInput.body,
+        input.mailboxInput.triggerTurn ? 1 : 0,
+        input.mailboxInput.wakeParent ? 1 : 0,
+        input.mailboxInput.subagentTurnNumber ?? null,
+        input.mailboxInput.originRequestId ?? null,
+        input.mailboxInput.provenanceJson,
+        input.mailboxInput.submissionId ?? null,
+        ts,
+      );
+      db.prepare(
+        `INSERT INTO subagent_submissions (
+          agent_id, submission_id, parent_request_id, message, kind, status,
+          turn_number, pi_submitted, workspace_report_json, error, created_at, started_at, ended_at
+        ) VALUES (?, ?, ?, ?, 'follow_up', 'submitting', NULL, 0, NULL, NULL, ?, NULL, NULL)
+        ON CONFLICT(agent_id, submission_id) DO NOTHING`,
+      ).run(input.agentId, input.submissionId, input.parentRequestId, input.effectiveMessage, ts);
+      db.prepare(
+        `INSERT INTO subagent_mailbox_batches (
+          batch_id, tree_id, recipient_agent_id, delivery_kind, submission_id,
+          message_ids_json, rendered_payload, report_meta_json, status, created_at, delivered_at
+        ) VALUES (?, ?, ?, 'child_turn', ?, ?, ?, NULL, 'pending', ?, NULL)
+        ON CONFLICT(batch_id) DO NOTHING`,
+      ).run(
+        input.batchId,
+        input.treeId,
+        input.agentId,
+        input.submissionId,
+        JSON.stringify([...input.batchMessageIds]),
+        input.effectiveMessage,
+        ts,
+      );
+      const reserved = reserveTurn(input.agentId, input.submissionId);
+      return {
+        ok: true as const,
+        row: reserved,
+        submission: aux.getSubmission(input.agentId, input.submissionId),
+      };
+    });
+  }
+
+  function updateInitialSubmissionMessage(
+    agentId: string,
+    submissionId: string,
+    renderedMessage: string,
+  ): void {
+    db.prepare(
+      `UPDATE subagent_submissions
+       SET message = ?
+       WHERE agent_id = ? AND submission_id = ? AND kind = 'initial'`,
+    ).run(renderedMessage, agentId, submissionId);
   }
 
   function completeTurnAndEnqueueMailbox(params: {
@@ -650,7 +813,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
         .prepare(
           `UPDATE subagents
            SET status = 'shutdown', last_idle_status = ?, ended_at = COALESCE(ended_at, ?),
-               cleanup_pending = ?, redirect_submission_id = NULL
+               cleanup_pending = ?, interrupt_pending = 0, redirect_submission_id = NULL
            WHERE id = ? AND status != 'shutdown'`,
         )
         .run(idleFallback, ts, cleanup ? 1 : 0, id);
@@ -659,6 +822,13 @@ export async function openTasksLedger(directory: string, now: () => number) {
           `UPDATE subagent_submissions
            SET status = 'aborted', ended_at = COALESCE(ended_at, ?)
            WHERE agent_id = ? AND status IN ('queued', 'submitting', 'active')`,
+        ).run(ts, id);
+        db.prepare(
+          `UPDATE subagent_mailbox
+           SET delivered_at = COALESCE(delivered_at, ?),
+               wake_parent = 0,
+               submission_id = COALESCE(submission_id, 'suppressed:sender_shutdown')
+           WHERE sender_agent_id = ? AND kind = 'FINAL_ANSWER' AND delivered_at IS NULL`,
         ).run(ts, id);
         return true;
       }
@@ -728,6 +898,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     getByPath,
     getByChildNativeId,
     getByReportRequestId,
+    getTaskIdsByReportRequestId,
     countActiveByTree,
     insertPending,
     listByTree,
@@ -736,13 +907,17 @@ export async function openTasksLedger(directory: string, now: () => number) {
     listOpenByOwner,
     listTasksForBriefing,
     listAgentsWithPendingWork,
+    listInterruptPending,
     listCleanupPending,
     setChild,
     setWorkspace,
     clearWorkspaceRuntime,
     markRunning,
     failInit,
+    setInterruptPending,
     markInterrupted,
+    reserveIdleFollowupTurn,
+    updateInitialSubmissionMessage,
     completeTurnAndEnqueueMailbox,
     failTurnAndEnqueueMailbox,
     shutdown,

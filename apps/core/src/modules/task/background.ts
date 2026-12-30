@@ -292,6 +292,12 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       pendingFinalizations.delete(agentId);
       return { status: 'skip' };
     }
+    // H4: While an explicit interrupt obligation is pending, never let the turn watcher
+    // clear `interrupt_pending` or free the slot before killForChild + checkpoint reset finish.
+    if (current.interruptPending) {
+      pendingFinalizations.delete(agentId);
+      return { status: 'skip' };
+    }
     if (current.status !== 'pending_init' && current.status !== 'running') {
       pendingFinalizations.delete(agentId);
       return { status: 'skip' };
@@ -427,6 +433,26 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       originRequestId: effectiveParentRequestId,
       subagentTurnNumber: turnNumber,
     });
+
+    // M2: Settle any queued follow_up submissions that were already steered into this SAME run
+    // (joined at `postTools` and settled `done` alongside `childRequestId`).
+    const pendingQueued = postFinalizeLedger.listPendingQueuedSubmissions(agentId);
+    for (const qSub of pendingQueued) {
+      if (!qSub.piSubmitted) continue;
+      const inPi = await conversations()
+        .submission(childConversationId, qSub.submissionId)
+        .catch(() => undefined);
+      const qState = await inPi?.status(BACKGROUND_CONTEXT).catch(() => undefined);
+      if (qState && (qState.status === 'done' || qState.status === 'unanswered')) {
+        postFinalizeLedger.settleSubmission(
+          agentId,
+          qSub.submissionId,
+          qState.status === 'done' ? 'completed' : 'aborted',
+        );
+        const qBatch = postFinalizeLedger.getMailboxBatchBySubmission(qSub.submissionId);
+        if (qBatch) postFinalizeLedger.acknowledgeMailboxBatch(qBatch.batchId);
+      }
+    }
 
     const hasNextQueued = postFinalizeLedger.listPendingQueuedSubmissions(agentId).length > 0;
     const settled = postFinalizeLedger.completeTurnAndEnqueueMailbox({
@@ -660,9 +686,13 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     isStopped: () => stopped,
     stopSignal: () => stopController.signal,
     modelsReady,
+    interruptDrainTimeoutMs,
+    activeSubmissions,
+    activeWatchers,
     activeLeases,
     withAgentLock,
     releaseLeaseFor: leases.releaseLeaseFor,
+    resetToCheckpoint: leases.resetToCheckpoint,
     notifyMailbox: mailboxWaiters.notify,
     flushAllPendingParentWakes: mailbox.flushAllPendingParentWakes,
     finalizeFromSubmissionUnlocked,
@@ -687,6 +717,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     isStopped: () => stopped,
     stopSignal: () => stopController.signal,
     minWaitTimeoutMs,
+    interruptDrainTimeoutMs,
+    activeSubmissions,
     activeWatchers,
     interruptedTurns,
     pendingFinalizations,
@@ -795,6 +827,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     listAgents: messaging.listAgents,
     stopTask,
     onParentRunEnd,
+    drainMailboxToActiveConversation: mailbox.drainMailboxToActiveConversation,
     latestParentEntryId: leases.latestParentEntryId,
     onDispatch(listener: (task: SubagentRecord) => void) {
       dispatchListeners.add(listener);

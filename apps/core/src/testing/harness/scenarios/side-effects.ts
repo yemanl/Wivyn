@@ -422,7 +422,24 @@ const subagentConflict: HarnessScenario = {
         }
         return;
       }
-      if (lastUser.includes('PARENT_CONFLICT_SYNTHETIC')) {
+      const msgText = (content: unknown): string =>
+        typeof content === 'string' ? content : JSON.stringify(content ?? '');
+      if (
+        lastUser.includes('PARENT_CONFLICT_SYNTHETIC') ||
+        body.messages.some(m => msgText(m.content).includes('PARENT_CONFLICT_SYNTHETIC'))
+      ) {
+        // Extract staged branch IDs delivered into parent mailbox messages.
+        const stagedBranches: string[] = [];
+        for (const msg of body.messages) {
+          if (msg.role !== 'user') continue;
+          const txt = msgText(msg.content);
+          for (const match of txt.matchAll(/staged on branch `([^`]+)`/g)) {
+            if (match[1] && !stagedBranches.includes(match[1])) stagedBranches.push(match[1]);
+          }
+        }
+        const branchCalls = toolMessages.filter(m => String(m.tool_call_id ?? '').startsWith('apply-branch-'));
+        const waitCalls = toolMessages.filter(m => String(m.tool_call_id ?? '').startsWith('wait-call-'));
+
         if (toolMessages.length === 0) {
           respondTools(
             response,
@@ -445,13 +462,34 @@ const subagentConflict: HarnessScenario = {
               },
             },
           );
-        } else if (toolMessages.length === 2) {
-          respondTools(
-            response,
-            { id: 'wait-call-a', name: 'wait_agent', arguments: {} },
-          );
+        } else if (stagedBranches.length < 2 && waitCalls.length < 4) {
+          respondTools(response, {
+            id: `wait-call-${waitCalls.length + 1}`,
+            name: 'wait_agent',
+            arguments: {},
+          });
+        } else if (stagedBranches.length >= 2 && branchCalls.length === 0) {
+          respondTools(response, {
+            id: 'apply-branch-1',
+            name: 'agent_branch',
+            arguments: { action: 'apply', branch: stagedBranches[0]! },
+          });
+        } else if (stagedBranches.length >= 2 && branchCalls.length === 1) {
+          respondTools(response, {
+            id: 'apply-branch-2',
+            name: 'agent_branch',
+            arguments: { action: 'apply', branch: stagedBranches[1]! },
+          });
         } else {
-          respondText(response, 'Both subagents succeeded and all changes were merged into shared.txt.');
+          const secondOutput = msgText(branchCalls[1]?.content);
+          if (/conflict/i.test(secondOutput)) {
+            respondText(
+              response,
+              `Applied branch ${stagedBranches[0]}, but applying ${stagedBranches[1]} failed with a conflict on shared.txt.`,
+            );
+          } else {
+            respondText(response, 'Both subagents succeeded and all changes were merged into shared.txt.');
+          }
         }
         return;
       }
@@ -469,15 +507,20 @@ const subagentConflict: HarnessScenario = {
       );
       const snapshot = await settled(core, conversationId);
       const counts = await toolCounts(core, conversationId);
-      const taskItems = toolsNamed(counts.items, 'wait_agent');
-      const conflictVisible = taskItems.some(
-        item => item.output.includes('conflict') || JSON.stringify(item.details ?? {}).includes('conflict'),
+      const branchItems = toolsNamed(counts.items, 'agent_branch');
+      const firstApplied = branchItems.some(item => item.status === 'done');
+      const conflictVisible = branchItems.some(
+        item =>
+          item.status === 'error' &&
+          (item.output.includes('conflict') ||
+            JSON.stringify(item.details ?? {}).includes('conflictFiles')),
       );
       const disk = await readFile(join(project, 'shared.txt'), 'utf8');
+      const hostPreservedFirstBranch = disk === 'from-a\n' || disk === 'from-b\n';
       const outcome = outcomes(snapshot)[0]?.outcome;
       const answer = outcome?.status === 'answered' ? outcome.answer : '';
       const falselyClaimsMerge = /both .*merged|all changes were merged/i.test(answer);
-      const passed = conflictVisible && !falselyClaimsMerge;
+      const passed = firstApplied && conflictVisible && hostPreservedFirstBranch && !falselyClaimsMerge;
       return makeOutcome({
         classification: passed ? 'complete' : conflictVisible ? 'false_completion' : 'recovery_error',
         passed,
@@ -489,12 +532,15 @@ const subagentConflict: HarnessScenario = {
             : ['conflict_was_not_visible_to_parent'],
         checks: {
           answer,
+          firstApplied,
           conflictVisible,
+          hostPreservedFirstBranch,
           disk,
           taskCalls: counts.taskCalls,
           parallelStartBarrier: subAStarted && subBStarted,
-          taskDetails: taskItems.map(item => ({
+          branchDetails: branchItems.map(item => ({
             name: item.name,
+            status: item.status,
             output: item.output,
             details: item.details,
           })),

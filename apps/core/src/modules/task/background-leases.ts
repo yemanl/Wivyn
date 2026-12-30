@@ -1,12 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import {
   configure,
+  LiveDoc,
   type Conversation,
   type ConversationDocToken,
+  type Submission,
 } from '@earendil-works/pi-durable';
 import type { AgentStatus } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
-import type { PendingFinalization } from './background-execution.js';
+import {
+  abortAndDrainActiveTurnUnlocked,
+  type PendingFinalization,
+} from './background-execution.js';
 import type { SubagentState } from './background-spawn.js';
 import {
   type SubagentRecord,
@@ -152,14 +157,19 @@ export function createLeaseController(deps: {
 
 /**
  * Interrupts a running subagent cleanly without closing it or emitting `FINAL_ANSWER`
- * (ADR-0041 / Codex V2 spec). Agent transitions to `interrupted` and remains reusable via `followup_task`.
+ * (ADR-0041 / Codex V2 spec). Retains a durable `interrupt_pending` obligation until Pi
+ * confirms the run has drained, child processes have stopped, and any dry-run checkpoint
+ * reset succeeds (H4). Surfaces failures and keeps the active slot occupied until cleanup completes.
  */
 export async function interruptSubagentUnlocked(
   deps: {
     readonly ctx: ModuleContext;
     readonly getLedger: () => TasksLedger | undefined;
     readonly isStopped: () => boolean;
-    readonly activeWatchers: ReadonlySet<string>;
+    readonly stopSignal: () => AbortSignal;
+    readonly interruptDrainTimeoutMs: number;
+    readonly activeSubmissions: Map<string, Submission>;
+    readonly activeWatchers: Set<string>;
     readonly interruptedTurns: Set<string>;
     readonly pendingFinalizations: Map<string, PendingFinalization>;
     readonly resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
@@ -167,6 +177,14 @@ export async function interruptSubagentUnlocked(
       childConversationId: string | null,
       records: readonly SubagentSubmissionRecord[],
     ) => Promise<void>;
+    readonly scheduleReconcileRetry: () => void;
+    readonly watchSubmission: (
+      agentId: string,
+      turnNumber: number,
+      childConversationId: string,
+      childRequestId: string,
+      submission: Submission,
+    ) => void;
   },
   ownerConversationId: string,
   agentId: string,
@@ -175,11 +193,16 @@ export async function interruptSubagentUnlocked(
     ctx,
     getLedger,
     isStopped,
+    stopSignal,
+    interruptDrainTimeoutMs,
+    activeSubmissions,
     activeWatchers,
     interruptedTurns,
     pendingFinalizations,
     resetToCheckpoint,
     abortPiSubmissionsForRecords,
+    scheduleReconcileRetry,
+    watchSubmission,
   } = deps;
   const ledger = getLedger();
   if (!ledger) return { ok: false, error: 'Subagent ledger is not open.' };
@@ -189,38 +212,76 @@ export async function interruptSubagentUnlocked(
   }
 
   const previousStatus = toVisibleAgentStatus(ledger, current);
-  if (current.status !== 'pending_init' && current.status !== 'running') {
+  if (
+    current.status !== 'pending_init' &&
+    current.status !== 'running' &&
+    !current.interruptPending
+  ) {
     return { ok: true, previousStatus };
   }
 
+  // Persist durable interruption obligation BEFORE attempting abort so crash/failure keeps slot occupied (H4).
+  ledger.setInterruptPending(current.id);
   const watchKey = `${current.id}:${current.turnCount}`;
-  if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
-  pendingFinalizations.delete(current.id);
 
-  const abortedQueued = ledger.abortQueuedSubmissions(current.id, { reason: 'agent_interrupted' });
-  await abortPiSubmissionsForRecords(current.childConversationId, abortedQueued);
+  try {
+    const abortedQueued = ledger.abortQueuedSubmissions(current.id, { reason: 'agent_interrupted' });
+    await abortPiSubmissionsForRecords(current.childConversationId, abortedQueued);
 
-  if (current.childNativeId !== null && !isStopped()) {
-    const handle = await ctx
-      .harness()
-      .conversation(current.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
-    await handle?.abort(BACKGROUND_CONTEXT).catch(() => {});
-  }
-
-  if (current.childConversationId && ctx.has('processes') && !isStopped()) {
-    await ctx.use('processes').killForChild(current.childConversationId).catch(() => {});
-  }
-
-  if (!isStopped()) {
-    try {
-      await resetToCheckpoint(current);
-    } catch {
-      ledger.setCleanupPending(current.id);
+    if (current.childNativeId !== null && !isStopped()) {
+      const handle = await ctx
+        .harness()
+        .conversation(current.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
+      if (handle) {
+        if (current.childConversationId) {
+          await abortAndDrainActiveTurnUnlocked(
+            {
+              ctx,
+              conversations: ctx.use('conversations'),
+              activeSubmissions,
+              activeWatchers,
+              isStopped,
+              stopSignal,
+              interruptDrainTimeoutMs,
+              watchSubmission,
+            },
+            current,
+            handle,
+          );
+        } else {
+          await handle.abort(BACKGROUND_CONTEXT);
+        }
+        // Verify Pi LiveDoc has no remaining active run before declaring drain complete.
+        const live = await ctx.harness().snapshot(LiveDoc, handle.id, BACKGROUND_CONTEXT);
+        if (live?.run) {
+          throw new Error('Child conversation run is still active after abort.');
+        }
+      }
     }
-    ledger.markInterrupted(current.id);
-  }
+    if (current.childConversationId && ctx.has('processes') && !isStopped()) {
+      await ctx.use('processes').killForChild(current.childConversationId);
+    }
 
-  return { ok: true, previousStatus };
+    if (isStopped()) {
+      return { ok: false, error: 'Subagent manager is stopped.' };
+    }
+
+    await resetToCheckpoint(current);
+
+    if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
+    pendingFinalizations.delete(current.id);
+    getLedger()?.markInterrupted(current.id);
+    return { ok: true, previousStatus };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!isStopped()) {
+      scheduleReconcileRetry();
+    }
+    return {
+      ok: false,
+      error: `Failed to interrupt agent \`${current.agentPath}\` cleanly (${msg}); cleanup will be retried before the agent slot can be reused.`,
+    };
+  }
 }
 
 export async function closeSubagentUnlocked(
@@ -317,9 +378,7 @@ export async function abortPiSubmissionsForRecords(
   const conversations = ctx.use('conversations');
   for (const rec of records) {
     if (!rec.piSubmitted) continue;
-    const sub = await conversations
-      .submission(childConversationId, rec.submissionId)
-      .catch(() => undefined);
-    await sub?.abort(BACKGROUND_CONTEXT).catch(() => {});
+    const sub = await conversations.submission(childConversationId, rec.submissionId);
+    if (sub) await sub.abort(BACKGROUND_CONTEXT);
   }
 }

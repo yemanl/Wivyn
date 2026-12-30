@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
-import { gateway, openCore, settled, streamed, until } from '../../testing/core.js';
+import { chunk, gateway, openCore, settled, streamed, until } from '../../testing/core.js';
 import { SubagentDoc } from './index.js';
 import { Admissions } from '../conversations/registry.js';
 test('H1: one-time storage migration upgrades pre-M11 Admissions (explore/general) and background_tasks rows cleanly', async t => {
@@ -362,4 +362,141 @@ test('V1 (M11) subagents rows (shutdown, UUID-only, role/nickname, missing agent
   // Retired legacy rows do not appear as active/open V2 agents or consume concurrency slots.
   assert.equal(ctx2.use('task').listTasks(convId).length, 0);
   assert.equal(ctx2.use('task').listOpenTasks(convId).total, 0);
+});
+
+test('M7: V1 running child WITHOUT workspace lease is marked cleanup_pending and aborted pre-resume before Pi scheduling restarts', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-m7-v1-inflight-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let childPromptCount = 0;
+  let childEntered!: () => void;
+  const childReady = new Promise<void>(r => { childEntered = r; });
+
+  const server = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const rawUser = [...body.messages].reverse().find(m => m.role === 'user')?.content;
+    const lastUser = typeof rawUser === 'string' ? rawUser : JSON.stringify(rawUser ?? '');
+    if (lastUser.includes('V1_OWNERLESS_INFLIGHT')) {
+      childPromptCount++;
+      childEntered();
+      response.write(chunk({ role: 'assistant', content: 'running v1 child...' }, null));
+      return;
+    }
+    response.end(streamed('OK'));
+  });
+  t.after(() => server.close());
+
+  let ctx1!: ModuleContext;
+  let core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx1 = c; return { name: 'cap-m7-1' }; })],
+  });
+  const convId = await core.root();
+
+  // Create a real in-flight ownerless Pi child conversation (NO LayerFS workspace lease).
+  const v1AgentId = randomUUID();
+  const v1ChildReqId = randomUUID();
+  let childConvId = '';
+  const parentHandle = await ctx1.use('conversations').resolve(convId);
+  const parentAgent = await parentHandle.agent(BACKGROUND_CONTEXT);
+  const childHandle = await ctx1.harness().createConversation(
+    {
+      ownership: { kind: 'ownerless' },
+      agent: {
+        ...(parentAgent.model ? { model: parentAgent.model } : {}),
+        thinkingLevel: 'off',
+      },
+      init: async (tx, native) => {
+        const subDoc = await tx.doc(SubagentDoc, native);
+        subDoc.role = 'explorer';
+        subDoc.parentConversationId = convId;
+        childConvId = await ctx1.use('conversations').child(tx, native, {
+          parent: convId,
+          title: 'V1 in-flight explorer',
+          requestId: v1ChildReqId,
+          message: 'V1_OWNERLESS_INFLIGHT',
+          backgroundTaskId: v1AgentId,
+        });
+      },
+    },
+    BACKGROUND_CONTEXT,
+  );
+  await childHandle.submit({ type: 'input', content: 'V1_OWNERLESS_INFLIGHT', requestId: v1ChildReqId }, BACKGROUND_CONTEXT);
+  await childReady;
+  const childNativeId = childHandle.id as number;
+  await core.close();
+
+  // Replace tasks.sqlite with a V1 schema containing this active `running` row WITHOUT any workspace lease.
+  const dbPath = join(root, 'data', 'modules', 'task', 'tasks.sqlite');
+  await rm(dbPath, { force: true });
+  const v1Db = new DatabaseSync(dbPath);
+  v1Db.exec(`
+    CREATE TABLE subagents (
+      id TEXT PRIMARY KEY,
+      owner_conversation_id TEXT NOT NULL,
+      parent_request_id TEXT,
+      outreach_origin TEXT NOT NULL DEFAULT 'unknown',
+      child_conversation_id TEXT,
+      child_native_id INTEGER,
+      child_request_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      nickname TEXT NOT NULL,
+      description TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      model_id TEXT,
+      thinking_level TEXT,
+      workspace_project_cwd TEXT,
+      workspace_branch TEXT,
+      workspace_handle TEXT,
+      workspace_mount_path TEXT,
+      workspace_home_dir TEXT,
+      status TEXT NOT NULL,
+      last_idle_status TEXT,
+      last_agent_message TEXT,
+      result_summary TEXT,
+      error TEXT,
+      workspace_report_json TEXT,
+      turn_count INTEGER NOT NULL DEFAULT 1,
+      report_request_id TEXT NOT NULL UNIQUE,
+      reported_at INTEGER,
+      cleanup_pending INTEGER NOT NULL DEFAULT 0,
+      redirect_submission_id TEXT,
+      initialized INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      started_at INTEGER,
+      ended_at INTEGER
+    );
+  `);
+  v1Db
+    .prepare(
+      `INSERT INTO subagents (
+        id, owner_conversation_id, parent_request_id, outreach_origin,
+        child_conversation_id, child_native_id, child_request_id,
+        role, nickname, description, prompt, mode,
+        status, turn_count, report_request_id, cleanup_pending, initialized,
+        created_at, started_at
+      ) VALUES (?, ?, NULL, 'owner', ?, ?, ?, 'explorer', 'Scout', 'V1 active', 'V1_OWNERLESS_INFLIGHT', 'apply', 'running', 1, ?, 0, 1, 1000, 1010)`,
+    )
+    .run(v1AgentId, convId, childConvId, childNativeId, v1ChildReqId, randomUUID());
+  v1Db.close();
+
+  const callsBeforeReopen = childPromptCount;
+  let ctx2!: ModuleContext;
+  core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx2 = c; return { name: 'cap-m7-2' }; })],
+  });
+  t.after(() => core.close());
+
+  await ctx2.use('conversations').recovered();
+  await new Promise(r => setTimeout(r, 200));
+
+  assert.equal(childPromptCount, callsBeforeReopen, 'M7: retired V1 in-flight child must be aborted pre-resume and NEVER resume unsupervised');
+  const sub = await ctx2.use('conversations').submission(childConvId, v1ChildReqId);
+  const st = await sub?.status(BACKGROUND_CONTEXT);
+  assert.equal(st?.status, 'unanswered', 'M7: V1 child submission must be aborted before scheduling resumes');
+  const migratedRow = ctx2.use('task').getTask(convId, v1AgentId);
+  assert.equal(migratedRow?.retired, true);
+  assert.equal(migratedRow?.cleanupPending, false);
 });

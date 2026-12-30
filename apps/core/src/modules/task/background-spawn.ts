@@ -431,8 +431,20 @@ export async function spawnSubagent(
         };
       }
 
-      // Record durable initial NEW_TASK mailbox message.
+      // Build the exact initial submission envelope and persist BOTH mailbox identity and
+      // immutable delivery batch BEFORE calling Pi admission so recovery replays intact (M6 + H2).
       const initMsgId = deterministicUuidV5(`new-task:${input.agentId}:1`);
+      const initBatchId = deterministicUuidV5(`batch:child-turn:${input.childRequestId}`);
+      const basePrompt = renderInterAgentPlainText({
+        kind: 'NEW_TASK',
+        taskName: input.taskName,
+        senderPath: input.parentAgentPath || ROOT_AGENT_PATH,
+        payload: input.message,
+      });
+      const taskPrompt = inheritedParentContext
+        ? `${buildInheritedContextNote(input.taskName, agentPath)}\n\n${basePrompt}`
+        : basePrompt;
+
       const initialLedger = getLedger();
       initialLedger?.enqueueMailboxMessage({
         messageId: initMsgId,
@@ -460,18 +472,19 @@ export async function spawnSubagent(
         }),
         submissionId: input.childRequestId,
       });
+      initialLedger?.updateInitialSubmissionMessage(input.agentId, input.childRequestId, taskPrompt);
+      initialLedger?.createMailboxBatch({
+        batchId: initBatchId,
+        treeId: input.treeId,
+        recipientAgentId: input.agentId,
+        deliveryKind: 'child_turn',
+        submissionId: input.childRequestId,
+        messageIds: [initMsgId],
+        renderedPayload: taskPrompt,
+      });
 
       const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
       if (!handle) throw new Error('Subagent conversation is unavailable.');
-      const basePrompt = renderInterAgentPlainText({
-        kind: 'NEW_TASK',
-        taskName: input.taskName,
-        senderPath: input.parentAgentPath || ROOT_AGENT_PATH,
-        payload: input.message,
-      });
-      const taskPrompt = inheritedParentContext
-        ? `${buildInheritedContextNote(input.taskName, agentPath)}\n\n${basePrompt}`
-        : basePrompt;
       const submission = await handle.submit(
         { type: 'input', content: taskPrompt, requestId: input.childRequestId },
         BACKGROUND_CONTEXT,
@@ -485,7 +498,7 @@ export async function spawnSubagent(
           agentPath: afterChild.agentPath,
         };
       }
-      postSubmitLedger.markMailboxDelivered([initMsgId], input.childRequestId);
+      postSubmitLedger.acknowledgeMailboxBatch(initBatchId);
       postSubmitLedger.markRunning(input.agentId, { childConversationId, childNativeId });
       const running = postSubmitLedger.get(input.agentId)!;
       notifyDispatch(running);

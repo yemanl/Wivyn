@@ -169,11 +169,14 @@ export function resolveSubagentModelAndThinking(
     }
   | { ok: false; error: string } {
   const modelsApi = ctx.has('models') ? ctx.use('models') : undefined;
-  const trimmedRequested = params.requestedModel?.trim();
   let resolvedModel = params.parentModel;
   let switchedModel = false;
 
-  if (trimmedRequested) {
+  if (params.requestedModel !== undefined) {
+    const trimmedRequested = params.requestedModel.trim();
+    if (!trimmedRequested) {
+      return { ok: false, error: '`model` must be a non-empty model ID when provided.' };
+    }
     if (!modelsApi) {
       return { ok: false, error: `Model "${trimmedRequested}" is not configured or unavailable.` };
     }

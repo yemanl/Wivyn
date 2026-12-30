@@ -16,6 +16,7 @@ export type ActiveTurnRoutineInfo = {
 export type ActiveTurnReportInfo = {
   taskId: string;
   status: 'finished' | 'failed';
+  contributors?: readonly { readonly taskId: string; readonly status: 'finished' | 'failed' }[] | undefined;
 };
 
 export type ActiveTurnAttribution = {
@@ -241,7 +242,13 @@ export async function resolveActiveTurnAttribution(input: {
     ledgerRow?.report !== undefined
   ) {
     const report: ActiveTurnReportInfo | undefined = ledgerRow?.report
-      ? { taskId: ledgerRow.report.taskId, status: ledgerRow.report.status }
+      ? {
+          taskId: ledgerRow.report.taskId,
+          status: ledgerRow.report.status,
+          ...(ledgerRow.report.contributors?.length
+            ? { contributors: ledgerRow.report.contributors }
+            : {}),
+        }
       : activePlaced.provenance?.kind === 'backgroundTask'
         ? { taskId: activePlaced.provenance.taskId, status: activePlaced.provenance.status }
         : activePlaced.source?.kind === 'backgroundTask'

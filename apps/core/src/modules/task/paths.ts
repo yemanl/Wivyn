@@ -10,13 +10,19 @@ export type PathValidationResult =
 
 /**
  * Validates a V2 `task_name`: lowercase ASCII letters, digits, and underscores only;
- * rejects `root`, `.`, `..`, `/`, empty strings, and overly long names.
+ * rejects `root`, `.`, `..`, `/`, whitespace, empty strings, and overly long names.
  */
 export function validateTaskName(raw: string): PathValidationResult {
-  const name = raw.trim();
-  if (!name) {
+  if (!raw) {
     return { ok: false, error: '`task_name` must be a non-empty string.' };
   }
+  if (raw !== raw.trim() || /\s/.test(raw)) {
+    return {
+      ok: false,
+      error: '`task_name` must not contain whitespace; use lowercase letters, digits, and underscores (`[a-z0-9_]+`).',
+    };
+  }
+  const name = raw;
   if (name.length > SUBAGENT_LIMITS.taskNameMaxLength) {
     return {
       ok: false,
@@ -121,14 +127,16 @@ export function resolveAgentTargetPath(
     segments = [...callerPrefix, ...relativeSegments];
   }
 
+  const validatedSegments: string[] = [];
   for (const segment of segments) {
     const checked = validateTaskName(segment);
     if (!checked.ok) {
       return { ok: false, error: `Invalid agent path "${target}": ${checked.error}` };
     }
+    validatedSegments.push(checked.value);
   }
 
-  const fullPath = `${ROOT_AGENT_PATH}/${segments.join('/')}`;
+  const fullPath = `${ROOT_AGENT_PATH}/${validatedSegments.join('/')}`;
   if (fullPath.length > SUBAGENT_LIMITS.agentPathMaxLength) {
     return {
       ok: false,

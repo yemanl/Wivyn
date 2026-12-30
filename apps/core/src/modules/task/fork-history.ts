@@ -69,27 +69,32 @@ function isChildRetentionDisabled(entry: EntryRecord): boolean {
 }
 
 /**
- * Finds the newest entry ID in `view.entries` where every assistant `toolCall` has a matching
- * `pi.tool-result` (so a native `parent.fork(at)` never inherits an unpaired in-progress `spawn_agent`
- * tool call) and collects any entry IDs explicitly marked `child_retention: false`.
+ * Finds the newest entry ID in `view.entries` where every retained assistant `toolCall` has a
+ * matching retained `pi.tool-result` (and vice versa), AFTER applying `child_retention: false`
+ * (M5). When either side of a tool-call group is excluded (or orphaned after compaction), the
+ * entire tool-call group is omitted cleanly so inherited history never contains unpaired calls
+ * or orphaned results.
  */
 export function planNativeForkPoint(view: ContextView): {
   readonly forkAtEntryId: EntryId | undefined;
   readonly omitEntryIds: readonly EntryId[];
 } {
-  const openToolCalls = new Set<string>();
-  let lastBalancedEntryId: EntryId | undefined;
-  const nonRetained: EntryId[] = [];
+  const omitSet = new Set<EntryId>();
+  const callOwnerByCallId = new Map<string, EntryId>();
+  const callIdsByAssistantEntry = new Map<EntryId, string[]>();
+  const resultEntriesByCallId = new Map<string, EntryId[]>();
+  const resultCallIdsByEntry = new Map<EntryId, string[]>();
 
   for (let i = 0; i < view.entries.length; i++) {
     const entry = view.entries[i]!;
     const messages = view.contributions[i] ?? entry.model ?? [];
 
     if (isChildRetentionDisabled(entry)) {
-      nonRetained.push(entry.id);
+      omitSet.add(entry.id);
     }
 
     if (entry.kind === 'pi.assistant') {
+      const ids: string[] = [];
       let excluded = false;
       for (const msg of messages) {
         if (msg.role !== 'assistant') continue;
@@ -100,10 +105,87 @@ export function planNativeForkPoint(view: ContextView): {
         if (Array.isArray(msg.content)) {
           for (const block of msg.content) {
             if (block && typeof block === 'object' && block.type === 'toolCall' && typeof block.id === 'string') {
-              openToolCalls.add(block.id);
+              ids.push(block.id);
+              callOwnerByCallId.set(block.id, entry.id);
             }
           }
         }
+      }
+      if (!excluded && ids.length > 0) {
+        callIdsByAssistantEntry.set(entry.id, ids);
+      }
+      continue;
+    }
+
+    if (entry.kind === 'pi.tool-result') {
+      const ids: string[] = [];
+      for (const msg of messages) {
+        if (msg.role === 'toolResult' && typeof msg.toolCallId === 'string') {
+          ids.push(msg.toolCallId);
+          const list = resultEntriesByCallId.get(msg.toolCallId) ?? [];
+          list.push(entry.id);
+          resultEntriesByCallId.set(msg.toolCallId, list);
+        }
+      }
+      if (ids.length > 0) {
+        resultCallIdsByEntry.set(entry.id, ids);
+      }
+    }
+  }
+
+  // Omit any tool-result whose owning assistant call is absent (e.g., cut off by compaction).
+  for (const [entryId, callIds] of resultCallIdsByEntry) {
+    if (callIds.some(callId => !callOwnerByCallId.has(callId))) {
+      omitSet.add(entryId);
+    }
+  }
+
+  // Fixed-point propagation: omitting ANY member of a tool-call group omits the ENTIRE group
+  // (owning assistant call + all of its tool results), preserving strict call/result pairing.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [assistantEntryId, callIds] of callIdsByAssistantEntry) {
+      if (omitSet.has(assistantEntryId)) {
+        for (const callId of callIds) {
+          for (const resEntryId of resultEntriesByCallId.get(callId) ?? []) {
+            if (!omitSet.has(resEntryId)) {
+              omitSet.add(resEntryId);
+              changed = true;
+            }
+          }
+        }
+      } else {
+        const anyResultOmitted = callIds.some(callId =>
+          (resultEntriesByCallId.get(callId) ?? []).some(resEntryId => omitSet.has(resEntryId)),
+        );
+        if (anyResultOmitted) {
+          omitSet.add(assistantEntryId);
+          changed = true;
+        }
+      }
+    }
+  }
+
+  // Compute last balanced fork point strictly over RETAINED effective entries.
+  const openToolCalls = new Set<string>();
+  let lastBalancedEntryId: EntryId | undefined;
+
+  for (let i = 0; i < view.entries.length; i++) {
+    const entry = view.entries[i]!;
+    if (omitSet.has(entry.id)) continue;
+
+    if (entry.kind === 'pi.assistant') {
+      const messages = view.contributions[i] ?? entry.model ?? [];
+      let excluded = false;
+      for (const msg of messages) {
+        if (msg.role === 'assistant' && EXCLUDED_ASSISTANT_STOP_REASONS.has(msg.stopReason)) {
+          excluded = true;
+        }
+      }
+      const callIds = callIdsByAssistantEntry.get(entry.id) ?? [];
+      for (const callId of callIds) {
+        openToolCalls.add(callId);
       }
       if (!excluded && openToolCalls.size === 0) {
         lastBalancedEntryId = entry.id;
@@ -112,10 +194,8 @@ export function planNativeForkPoint(view: ContextView): {
     }
 
     if (entry.kind === 'pi.tool-result') {
-      for (const msg of messages) {
-        if (msg.role === 'toolResult' && typeof msg.toolCallId === 'string') {
-          openToolCalls.delete(msg.toolCallId);
-        }
+      for (const callId of resultCallIdsByEntry.get(entry.id) ?? []) {
+        openToolCalls.delete(callId);
       }
       if (openToolCalls.size === 0) {
         lastBalancedEntryId = entry.id;
@@ -131,7 +211,7 @@ export function planNativeForkPoint(view: ContextView): {
   const omitEntryIds =
     lastBalancedEntryId === undefined
       ? []
-      : nonRetained.filter(id => id <= lastBalancedEntryId);
+      : [...omitSet].filter(id => id <= lastBalancedEntryId).sort((a, b) => a - b);
   return { forkAtEntryId: lastBalancedEntryId, omitEntryIds };
 }
 

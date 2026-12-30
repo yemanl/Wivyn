@@ -152,7 +152,7 @@ test('M1 + M2 + M3 + M4: oversized timeout rejected, min timeout clamped up, __p
   }
 });
 
-test('H4 + H10 + M4: pending redirect recovers after crash, undelivered mailbox FINAL_ANSWER delivers even after shutdown, and failed init frees concurrency slot', async t => {
+test('H3 + H4 + H10 + M4: pending redirect recovers after crash, shutdown FINAL_ANSWER is durably suppressed, and failed init frees concurrency slot', async t => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-h4-h10-m4-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -295,7 +295,8 @@ test('H4 + H10 + M4: pending redirect recovers after crash, undelivered mailbox 
   );
   db.close();
 
-  // Reopen Core: H4 redirect MUST complete, and H10 mailbox FINAL_ANSWER for the shutdown agent MUST still be delivered!
+  // Reopen Core: pending redirect MUST recover and wake parent, while the shutdown agent's
+  // stale FINAL_ANSWER MUST be durably retired and MUST NOT wake the parent (H3).
   let ctx2!: ModuleContext;
   core = await openCore(root, {
     env: server.env(),
@@ -315,19 +316,35 @@ test('H4 + H10 + M4: pending redirect recovers after crash, undelivered mailbox 
 
   await until(() => {
     const checkDb = new DatabaseSync(dbPath);
-    const row = checkDb
-      .prepare('SELECT delivered_at FROM subagent_mailbox WHERE message_id = ?')
-      .get(closedMsgId) as { delivered_at: number | null } | undefined;
+    const closedRow = checkDb
+      .prepare('SELECT delivered_at, wake_parent, submission_id FROM subagent_mailbox WHERE message_id = ?')
+      .get(closedMsgId) as { delivered_at: number | null; wake_parent: number; submission_id: string | null } | undefined;
+    const redirectRow = checkDb
+      .prepare("SELECT delivered_at FROM subagent_mailbox WHERE sender_agent_id = ? AND kind = 'FINAL_ANSWER' ORDER BY seq DESC LIMIT 1")
+      .get(agentId) as { delivered_at: number | null } | undefined;
     checkDb.close();
-    return Boolean(row && row.delivered_at !== null);
-  }, 'H10 mailbox report for shutdown agent was not delivered');
+    return Boolean(
+      closedRow &&
+        closedRow.delivered_at !== null &&
+        closedRow.wake_parent === 0 &&
+        closedRow.submission_id?.startsWith('suppressed:') &&
+        redirectRow &&
+        redirectRow.delivered_at !== null,
+    );
+  }, 'H3: shutdown agent report was not retired or redirect report was not delivered');
 
   const snap = await settled(core, convId);
   assert.ok(
-    snap.turns.some(
+    !snap.turns.some(
       turn => turn.provenance?.kind === 'backgroundTask' && turn.message.includes('FINAL_FROM_CLOSED'),
     ),
-    'H10: shutdown agent mailbox report must still be admitted to parent conversation',
+    'H3: shutdown agent mailbox report must NOT wake the parent conversation',
+  );
+  assert.ok(
+    snap.turns.some(
+      turn => turn.provenance?.kind === 'backgroundTask' && turn.message.includes('REDIRECT_RECOVERED_OK'),
+    ),
+    'H3: legitimate outstanding background work must still wake the parent conversation',
   );
 
   assert.equal(originalCalls, 1);

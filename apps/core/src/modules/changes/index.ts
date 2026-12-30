@@ -195,10 +195,18 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       targets: string[],
     ) {
       const turn = await conversations().activeTurnOf(nativeConversationId);
-      if (!turn?.rootRequestId) return;
-      const rootHandle = await conversations().resolve(turn.rootConversationId).catch(() => null);
+      let rootConversationId = turn?.rootConversationId;
+      let requestId = turn?.rootRequestId;
+      if (!requestId && ctx.has('task')) {
+        const sharedOrigin = await ctx.use('task').sharedChildOrigin(nativeConversationId);
+        if (sharedOrigin) {
+          rootConversationId = sharedOrigin.rootConversationId;
+          requestId = sharedOrigin.rootRequestId;
+        }
+      }
+      if (!rootConversationId || !requestId) return;
+      const rootHandle = await conversations().resolve(rootConversationId).catch(() => null);
       if (!rootHandle) return;
-      const requestId = turn.rootRequestId;
 
       const paths = await serializeDocWrite(() =>
         rootHandle.commit(async tx => {
@@ -222,11 +230,19 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
 
     // Observe tracked files around shell commands, including read-looking commands
     // with redirections. Never register a shell write as rewindable.
-    function shellTargets(command: string) {
+    function shellTargets(command: string, cwd?: string) {
       const names = [...command.matchAll(/>{1,2}\s*["']?([\w./-]+)/g)].map(match => match[1]!);
-      const inPlace = /^sed\s+-i\b.*\s+([\w./-]+)$/.exec(command)?.[1];
+      for (const match of command.matchAll(/\btee\s+(?:-[a-zA-Z]+\s+)*["']?([\w./-]+)/g)) {
+        if (match[1]) names.push(match[1]);
+      }
+      const inPlace = /\bsed\s+-i(?:\s+''|\s+""|\S*)?\s+.*\s+["']?([\w./-]+)["']?/.exec(command)?.[1];
       if (inPlace) names.push(inPlace);
-      return names.filter(name => !name.startsWith('/') && !name.includes('..'));
+      const normCwd = cwd ? resolve(cwd).replace(/\/+$/, '') : undefined;
+      return names.filter(name => {
+        if (name.includes('..')) return false;
+        if (!name.startsWith('/')) return true;
+        return Boolean(normCwd && (name === normCwd || name.startsWith(`${normCwd}/`)));
+      });
     }
 
     async function shellSnapshot(targets: string[], cwd: string) {
@@ -557,7 +573,10 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                   return tool.execute(args, call, callCtx);
                 }
                 const command = tool.name === 'bash' ? (args as { command: string }).command : '';
-                const turn = await markUnknownInActiveTurn(call.conversationId, shellTargets(command));
+                const turn = await markUnknownInActiveTurn(
+                  call.conversationId,
+                  shellTargets(command, call.env?.cwd),
+                );
                 if (!turn?.paths.length || !command) return tool.execute(args, call, callCtx);
                 const snapshot = () => shellSnapshot(turn.paths, call.env?.cwd ?? homedir());
                 const before = await snapshot();
@@ -581,15 +600,28 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                       const row = doc.turns.find(item => item.requestId === turn.requestId);
                       if (row) row.shellFailures = [...(row.shellFailures ?? []), { taskId: String(call.taskId), ...observation }];
                     }, context));
+                    if (observation.observedChanges.length > 0 && ctx.has('task')) {
+                      await ctx
+                        .use('task')
+                        .recordSharedShellObservation(call.conversationId, observation.observedChanges, tool.name)
+                        .catch(() => {});
+                    }
                   } catch {
                     // Never mask the original tool error if observation persistence fails.
                   }
                   throw error;
                 }
                 if ('kind' in result) return result;
+                const observation = await observe();
+                if (observation.observedChanges.length > 0 && ctx.has('task')) {
+                  await ctx
+                    .use('task')
+                    .recordSharedShellObservation(call.conversationId, observation.observedChanges, tool.name)
+                    .catch(() => {});
+                }
                 return {
                   ...result,
-                  details: { ...(typeof result.details === 'object' ? result.details : {}), ...await observe() },
+                  details: { ...(typeof result.details === 'object' ? result.details : {}), ...observation },
                 };
               },
             };

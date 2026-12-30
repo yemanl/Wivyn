@@ -1,14 +1,21 @@
 import { withAbortSignal } from '@earendil-works/chord/context';
-import type { Conversation, SettledSubmissionRecord, Submission } from '@earendil-works/pi-durable';
+import {
+  LiveDoc,
+  type Conversation,
+  type SettledSubmissionRecord,
+  type Submission,
+} from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, type ModuleContext, ModuleError } from '../../runtime/module.js';
 import { abortConversationWhilePaused } from '../../runtime/paused-abort.js';
-import { buildFinalAnswerPayload } from './helpers.js';
+import { abortAndDrainActiveTurnUnlocked } from './background-execution.js';
+import { buildFinalAnswerPayload, renderInterAgentPlainText } from './helpers.js';
 import {
   deterministicUuidV5,
   type SubagentRecord,
   type SubagentSubmissionRecord,
   type TasksLedger,
 } from './ledger.js';
+import { ROOT_AGENT_PATH } from './paths.js';
 import type { WorkspaceLease } from './workspace.js';
 
 export type SubagentRecoveryDeps = {
@@ -17,6 +24,9 @@ export type SubagentRecoveryDeps = {
   isStopped: () => boolean;
   stopSignal: () => AbortSignal;
   modelsReady: () => boolean;
+  interruptDrainTimeoutMs: number;
+  activeSubmissions: Map<string, Submission>;
+  activeWatchers: Set<string>;
   activeLeases: ReadonlyMap<string, WorkspaceLease>;
   withAgentLock: <T>(agentId: string, fn: () => Promise<T>) => Promise<T>;
   releaseLeaseFor: (
@@ -24,6 +34,7 @@ export type SubagentRecoveryDeps = {
     childNativeId: Conversation['id'] | null,
     row?: SubagentRecord,
   ) => Promise<void>;
+  resetToCheckpoint: (row: SubagentRecord) => Promise<void>;
   notifyMailbox: (treeId: string, recipientAgentId: string) => void;
   flushAllPendingParentWakes: () => Promise<void>;
   finalizeFromSubmissionUnlocked: (
@@ -71,9 +82,13 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     isStopped,
     stopSignal,
     modelsReady,
+    interruptDrainTimeoutMs,
+    activeSubmissions,
+    activeWatchers,
     activeLeases,
     withAgentLock,
     releaseLeaseFor,
+    resetToCheckpoint,
     notifyMailbox,
     flushAllPendingParentWakes,
     finalizeFromSubmissionUnlocked,
@@ -166,6 +181,116 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
 
     if (isStopped() || stopSignal().aborted) return;
     getLedger()?.clearCleanupPending(row.id);
+  }
+
+  /** Completes a durable `interrupt_pending` obligation (H4) either pre-resume or during live retry. */
+  async function completePendingInterruptUnlocked(
+    row: SubagentRecord,
+    options?: { preResume?: boolean },
+  ): Promise<void> {
+    if (!getLedger() || isStopped() || stopSignal().aborted) return;
+    const { childNativeId, childConversationId } = await resolveChildIdentity(row);
+    if (isStopped() || stopSignal().aborted) return;
+
+    const abortedQueued = getLedger()?.abortQueuedSubmissions(row.id, { reason: 'agent_interrupted' }) ?? [];
+    await abortPiSubmissionsForRecords(childConversationId, abortedQueued);
+
+    if (childNativeId !== null) {
+      if (options?.preResume || (await ctx.harness().inspect(BACKGROUND_CONTEXT)).scheduling === 'paused') {
+        await abortChildConversation(childNativeId, true);
+      } else {
+        const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
+        if (handle) {
+          if (childConversationId) {
+            await abortAndDrainActiveTurnUnlocked(
+              {
+                ctx,
+                conversations: conversations(),
+                activeSubmissions,
+                activeWatchers,
+                isStopped,
+                stopSignal,
+                interruptDrainTimeoutMs,
+                watchSubmission,
+              },
+              row,
+              handle,
+            );
+          } else {
+            await handle.abort(BACKGROUND_CONTEXT);
+          }
+          const live = await ctx.harness().snapshot(LiveDoc, handle.id, BACKGROUND_CONTEXT);
+          if (live?.run) throw new Error('Child conversation run is still active after abort.');
+        }
+      }
+    }
+    if (isStopped() || stopSignal().aborted) return;
+    if (childConversationId && ctx.has('processes')) {
+      await ctx.use('processes').killForChild(childConversationId);
+    }
+    if (isStopped() || stopSignal().aborted) return;
+    await resetToCheckpoint(row);
+    if (isStopped() || stopSignal().aborted) return;
+    getLedger()?.markInterrupted(row.id);
+  }
+
+  /** Reconciles any persisted `pending` mailbox batches against Pi Durable submissions (H2). */
+  async function reconcilePendingMailboxBatches(): Promise<{ readonly unresolved: boolean }> {
+    const ledger = getLedger();
+    if (!ledger || isStopped()) return { unresolved: false };
+    let unresolved = false;
+    const pendingBatches = ledger.listPendingMailboxBatches();
+    for (const batch of pendingBatches) {
+      if (isStopped()) return { unresolved };
+      if (batch.deliveryKind === 'parent_wake') {
+        try {
+          const existing = await lookupSubmission(batch.treeId, batch.submissionId);
+          if (existing) {
+            ledger.acknowledgeMailboxBatch(batch.batchId, { markReported: true });
+          }
+        } catch {
+          unresolved = true;
+        }
+        continue;
+      }
+      if (batch.deliveryKind === 'passive_write') {
+        let targetConvId: string | null = batch.recipientAgentId === batch.treeId ? batch.treeId : null;
+        if (!targetConvId) {
+          targetConvId = ledger.get(batch.recipientAgentId)?.childConversationId ?? null;
+        }
+        if (!targetConvId) {
+          ledger.deletePendingMailboxBatch(batch.batchId);
+          continue;
+        }
+        try {
+          const existing = await lookupSubmission(targetConvId, batch.submissionId);
+          if (existing) {
+            ledger.acknowledgeMailboxBatch(batch.batchId, {
+              markReported: batch.recipientAgentId === batch.treeId,
+            });
+          } else {
+            ledger.deletePendingMailboxBatch(batch.batchId);
+          }
+        } catch {
+          unresolved = true;
+        }
+        continue;
+      }
+      if (batch.deliveryKind === 'child_turn') {
+        const agent = ledger.get(batch.recipientAgentId);
+        if (!agent?.childConversationId) continue;
+        try {
+          const existing = await lookupSubmission(agent.childConversationId, batch.submissionId);
+          if (existing) {
+            ledger.markSubmissionPiSubmitted(agent.id, batch.submissionId);
+            ledger.acknowledgeMailboxBatch(batch.batchId);
+          }
+        } catch {
+          unresolved = true;
+        }
+      }
+    }
+    return { unresolved };
   }
 
   function enqueueFailureMailbox(
@@ -278,6 +403,26 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         if (!isStopped()) {
           console.error(
             'subagent pre-resume cleanup failed',
+            row.id,
+            error instanceof Error ? error.name : 'Error',
+          );
+        }
+      }
+    }
+
+    for (const row of ledger.listInterruptPending()) {
+      if (isStopped()) return;
+      try {
+        await withAgentLock(row.id, async () => {
+          const current = getLedger()?.get(row.id);
+          if (!current || !current.interruptPending || isStopped()) return;
+          await completePendingInterruptUnlocked(current, { preResume: true });
+        });
+      } catch (error) {
+        firstCleanupError ??= error;
+        if (!isStopped()) {
+          console.error(
+            'subagent pre-resume interrupt cleanup failed',
             row.id,
             error instanceof Error ? error.name : 'Error',
           );
@@ -540,10 +685,38 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
         if (isStopped()) return { unresolved: false };
         if (handle) {
+          // M6: Replay the exact persisted initial delegation envelope (including inherited-context
+          // warning and NEW_TASK wrapper) and reconcile the initial mailbox batch atomically.
+          const initBatch = currentLedger.getMailboxBatchBySubmission(current.childRequestId);
+          const initSub = currentLedger.getSubmission(current.id, current.childRequestId);
+          const replayContent =
+            initBatch?.renderedPayload ??
+            (initSub && initSub.message !== current.prompt
+              ? initSub.message
+              : renderInterAgentPlainText({
+                  kind: 'NEW_TASK',
+                  taskName: current.taskName,
+                  senderPath: current.parentAgentPath || ROOT_AGENT_PATH,
+                  payload: current.prompt,
+                }));
           submission = await handle.submit(
-            { type: 'input', content: current.prompt, requestId: current.childRequestId },
+            { type: 'input', content: replayContent, requestId: current.childRequestId },
             BACKGROUND_CONTEXT,
           );
+          if (initBatch) {
+            currentLedger.acknowledgeMailboxBatch(initBatch.batchId);
+          } else {
+            const initMsgId = deterministicUuidV5(`new-task:${current.id}:1`);
+            currentLedger.markMailboxDelivered([initMsgId], current.childRequestId);
+          }
+        }
+      } else if (submission) {
+        const initBatch = currentLedger.getMailboxBatchBySubmission(current.childRequestId);
+        if (initBatch && initBatch.status === 'pending') {
+          currentLedger.acknowledgeMailboxBatch(initBatch.batchId);
+        } else {
+          const initMsgId = deterministicUuidV5(`new-task:${current.id}:1`);
+          currentLedger.markMailboxDelivered([initMsgId], current.childRequestId);
         }
       }
 
@@ -644,6 +817,30 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     if ((getLedger()?.listCleanupPending().length ?? 0) > 0) {
       return { unresolved: true };
     }
+
+    for (const row of ledger.listInterruptPending()) {
+      if (isStopped()) return { unresolved: false };
+      try {
+        await withAgentLock(row.id, async () => {
+          const current = getLedger()?.get(row.id);
+          if (!current || !current.interruptPending || isStopped()) return;
+          await completePendingInterruptUnlocked(current);
+        });
+      } catch (error) {
+        unresolved = true;
+        if (!isStopped()) {
+          console.error(
+            'subagent interrupt retry failed',
+            row.id,
+            error instanceof Error ? error.name : 'Error',
+          );
+        }
+      }
+    }
+
+    const batchReconcile = await reconcilePendingMailboxBatches();
+    if (batchReconcile.unresolved) unresolved = true;
+    if (isStopped()) return { unresolved: false };
 
     let conversationsRecovered = false;
     if (modelsReady()) {

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import type { Message, UserMessage } from '@earendil-works/pi-ai';
 import {
   GenerationTask,
   ToolTask,
@@ -27,7 +28,7 @@ import {
   section,
 } from '../../runtime/module.js';
 import { createSubagentManager, type SubagentState } from './background.js';
-import { applyEditsDirectly, remapSubagentToolArgs } from './helpers.js';
+import { applyEditsDirectly, isolateDryRunToolArgs } from './helpers.js';
 import {
   openTasksLedger,
   type StagedBranchSummary,
@@ -88,6 +89,20 @@ export type TaskApi = {
   /** Persisted delegated task identity for a child conversation (Risk 3: survives full fork & compaction). */
   getChildDelegation(nativeId: Conversation['id']): Promise<ChildDelegationIdentity | undefined>;
   taskIdForReport(conversationId: string, requestId: string): string | undefined;
+  /** All contributing subagent IDs for a report/wake request ID (M3: preserves coalesced provenance). */
+  taskIdsForReport(conversationId: string, requestId: string): string[];
+  /** Drains queued `/root` mailbox updates passively before an admitted owner turn (M1). */
+  drainRootMailboxBeforeTurn(treeId: string, parentHandle: Conversation): Promise<number>;
+  /** Records shell-observed file mutations made by a shared-workspace subagent (including failed shell commands, H5). */
+  recordSharedShellObservation(
+    childNativeId: Conversation['id'],
+    observedChanges: readonly string[],
+    toolName?: string,
+  ): Promise<void>;
+  /** Returns owner conversation & origin request ID for an active shared-workspace child (H5). */
+  sharedChildOrigin(
+    childNativeId: Conversation['id'],
+  ): Promise<{ readonly rootConversationId: string; readonly rootRequestId: string } | undefined>;
   /** Read-only cross-conversation subagent query with an exclusive (timestamp, ID) cursor in either time order. */
   listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[];
   /** Get one subagent record if owned by `ownerConversationId`. */
@@ -136,7 +151,7 @@ function isWorkspaceBoundFileTool(tool: ModuleTool | undefined): boolean {
 }
 
 function isSubagentDoc(sub: SubagentState | undefined): sub is SubagentState {
-  return Boolean(sub?.isSubagent || sub?.role);
+  return Boolean(sub?.isSubagent);
 }
 
 export const SubagentDoc = defineDoc<SubagentState>({
@@ -296,13 +311,13 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       result: { isError?: boolean; details?: unknown },
       cwd: string | undefined,
     ): Promise<void> {
-      if (!ledger || result.isError || sub.workspaceMode !== 'shared') return;
+      if (!ledger || sub.workspaceMode !== 'shared') return;
       const agentId = sub.agentId;
       const ownerId = sub.parentConversationId;
       if (!agentId || !ownerId) return;
 
       const filePaths: string[] = [];
-      if (toolName === 'write' || toolName === 'edit') {
+      if ((toolName === 'write' || toolName === 'edit') && !result.isError) {
         const rawPath = (args as { path?: unknown } | undefined)?.path;
         if (typeof rawPath === 'string' && rawPath.trim()) {
           const base = cwd ?? sub.workspaceProjectCwd;
@@ -318,6 +333,19 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       }
       if (filePaths.length === 0) return;
 
+      await recordSharedFilePaths(sub, filePaths, toolName);
+    }
+
+    async function recordSharedFilePaths(
+      sub: SubagentState,
+      filePaths: readonly string[],
+      toolName: string,
+    ): Promise<void> {
+      if (!ledger || sub.workspaceMode !== 'shared' || filePaths.length === 0) return;
+      const agentId = sub.agentId;
+      const ownerId = sub.parentConversationId;
+      if (!agentId || !ownerId) return;
+
       const row = ledger.get(agentId);
       const parentEntryId = await manager.latestParentEntryId(ownerId);
       const treeId = sub.treeId ?? ownerId;
@@ -325,7 +353,9 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       const turnNumber = row?.turnCount ?? 1;
       const originRequestId = row?.parentRequestId ?? null;
 
-      for (const filePath of filePaths) {
+      for (const filePath of new Set(filePaths)) {
+        const trimmed = filePath.trim();
+        if (!trimmed) continue;
         ledger.recordSubagentFileChange({
           treeId,
           ownerConversationId: ownerId,
@@ -333,7 +363,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           agentPath,
           turnNumber,
           originRequestId,
-          filePath,
+          filePath: trimmed,
           toolName,
           parentEntryId,
         });
@@ -383,8 +413,48 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           return undefined;
         },
         taskIdForReport(conversationId, requestId) {
-          const task = ledger?.getByReportRequestId(requestId);
-          return task?.ownerConversationId === conversationId ? task.id : undefined;
+          const ids = ledger ? ledger.getTaskIdsByReportRequestId(requestId) : [];
+          for (const id of ids) {
+            const task = ledger?.get(id);
+            if (task?.ownerConversationId === conversationId) return task.id;
+          }
+          return undefined;
+        },
+        taskIdsForReport(conversationId, requestId) {
+          if (!ledger) return [];
+          const ids = ledger.getTaskIdsByReportRequestId(requestId);
+          return ids.filter(id => ledger?.get(id)?.ownerConversationId === conversationId);
+        },
+        async drainRootMailboxBeforeTurn(treeId, parentHandle) {
+          if (!ledger) return 0;
+          return manager.drainMailboxToActiveConversation(treeId, treeId, parentHandle, {
+            kinds: ['MESSAGE'],
+          });
+        },
+        async recordSharedShellObservation(childNativeId, observedChanges, toolName = 'bash') {
+          if (!ledger || observedChanges.length === 0) return;
+          const snap = await ctx
+            .harness()
+            .snapshot(SubagentDoc, childNativeId, BACKGROUND_CONTEXT)
+            .catch(() => undefined);
+          if (!isSubagentDoc(snap) || snap.workspaceMode !== 'shared') return;
+          await recordSharedFilePaths(snap, observedChanges, toolName);
+        },
+        async sharedChildOrigin(childNativeId) {
+          if (!ledger) return undefined;
+          const snap = await ctx
+            .harness()
+            .snapshot(SubagentDoc, childNativeId, BACKGROUND_CONTEXT)
+            .catch(() => undefined);
+          if (!isSubagentDoc(snap) || snap.workspaceMode !== 'shared' || !snap.agentId || !snap.parentConversationId) {
+            return undefined;
+          }
+          const row = ledger.get(snap.agentId);
+          if (!row?.parentRequestId) return undefined;
+          return {
+            rootConversationId: snap.parentConversationId,
+            rootRequestId: row.parentRequestId,
+          };
         },
         listTasksForBriefing: opts => manager.listTasksForBriefing(opts),
         getTask: (ownerConversationId, taskId) => manager.getTask(ownerConversationId, taskId),
@@ -428,6 +498,88 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       ],
       hooks: [
         hook(GenerationTask, {
+          beforeRequest: async (request, api, hookCtx) => {
+            try {
+              const handle = await ctx.harness().conversation(api.conversationId, hookCtx);
+              if (!handle) return undefined;
+              const view = await handle.context(hookCtx);
+              if (!view.entries.some(e => e.kind === 'wivyn.task-report')) return undefined;
+              const taskReportIndices = new Set<number>();
+              let msgIdx = 0;
+              for (let i = 0; i < view.entries.length; i++) {
+                const contrib = view.contributions[i] ?? view.entries[i]!.model ?? [];
+                if (view.entries[i]!.kind === 'wivyn.task-report') {
+                  for (let k = 0; k < contrib.length; k++) taskReportIndices.add(msgIdx + k);
+                }
+                msgIdx += contrib.length;
+              }
+              const toBlocks = (content: UserMessage['content']) =>
+                typeof content === 'string'
+                  ? [{ type: 'text' as const, text: content }]
+                  : [...content];
+              const merged: Message[] = [];
+              let changed = false;
+              let prevWasTaskReport = false;
+              for (let i = 0; i < request.messages.length; i++) {
+                const msg = request.messages[i]!;
+                const isReport = taskReportIndices.has(i);
+                const prev = merged.at(-1);
+                if (
+                  prev &&
+                  prev.role === 'user' &&
+                  msg.role === 'user' &&
+                  (prevWasTaskReport || isReport)
+                ) {
+                  merged[merged.length - 1] = {
+                    ...msg,
+                    content: [...toBlocks(prev.content), ...toBlocks(msg.content)],
+                  };
+                  prevWasTaskReport = prevWasTaskReport || isReport;
+                  changed = true;
+                  continue;
+                }
+                merged.push(msg);
+                prevWasTaskReport = isReport;
+              }
+              return changed ? { messages: merged } : undefined;
+            } catch {
+              return undefined;
+            }
+          },
+          afterTools: async (_assistant, _results, api, hookCtx) => {
+            try {
+              if (!ledger) return undefined;
+              const sub = await api.snapshot(SubagentDoc, api.conversationId, hookCtx);
+              const handle = await ctx.harness().conversation(api.conversationId, hookCtx);
+              if (!handle) return undefined;
+              if (isSubagentDoc(sub) && sub.agentId) {
+                const treeId = sub.treeId ?? sub.parentConversationId;
+                if (treeId && ledger.listUndeliveredMailbox(treeId, sub.agentId, { kinds: ['MESSAGE'] }).length > 0) {
+                  await manager.drainMailboxToActiveConversation(treeId, sub.agentId, handle, {
+                    kinds: ['MESSAGE'],
+                  });
+                }
+              } else {
+                const [publicId, rootId] = await Promise.all([
+                  conversations().idOf(api.conversationId),
+                  conversations().rootOf(api.conversationId),
+                ]);
+                if (
+                  publicId &&
+                  rootId &&
+                  publicId === rootId &&
+                  ledger.listUndeliveredMailbox(publicId, publicId, { kinds: ['MESSAGE'] }).length > 0
+                ) {
+                  await manager.drainMailboxToActiveConversation(publicId, publicId, handle, {
+                    kinds: ['MESSAGE'],
+                  });
+                }
+              }
+            } catch {
+              // Never interfere with tool round completion.
+            }
+            return undefined;
+          },
           onRunEnd: async (_end, api) => {
             try {
               const [publicId, rootId] = await Promise.all([
@@ -459,6 +611,12 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
               if (ws.required && !ws.mount) {
                 return { block: WORKSPACE_UNAVAILABLE };
               }
+              if (ws.required && ws.mount && (call.name === 'bash' || call.name === 'process_start')) {
+                const checked = isolateDryRunToolArgs(call.name, call.arguments, ws.mount);
+                if (!checked.ok) {
+                  return { block: checked.error };
+                }
+              }
             }
             return undefined;
           },
@@ -484,7 +642,11 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
               if (ws.required && !ws.mount && isWorkspaceBoundFileTool(targetTool)) {
                 return { isError: true, output: [{ type: 'text', text: WORKSPACE_UNAVAILABLE }] };
               }
-              const effectiveArgs = remapSubagentToolArgs(args, ws.mount);
+              const isolated = isolateDryRunToolArgs(tool.name, args, ws.mount);
+              if (!isolated.ok) {
+                return { isError: true, output: [{ type: 'text', text: isolated.error }] };
+              }
+              const effectiveArgs = isolated.args;
               const result = await tool.execute(effectiveArgs, call, callCtx);
               if (!('kind' in result)) {
                 await recordSharedWorkspaceEdits(sub, tool.name, effectiveArgs, result, call.env?.cwd);

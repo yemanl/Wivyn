@@ -75,7 +75,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
     readonly callerPlanning: boolean;
   }> {
     const sub = await api.snapshot(subagentDoc, api.conversationId, callCtx);
-    if (sub?.isSubagent || sub?.role) {
+    if (sub?.isSubagent) {
       const ledgerRow =
         (sub.agentId ? getLedger()?.get(sub.agentId) : undefined) ??
         getLedger()?.getByChildNativeId(api.conversationId as number);
@@ -204,21 +204,51 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
         );
 
         const origin = await conversations().provenanceOf(api.conversationId, api.taskId);
-        const outreachOrigin: TaskOrigin = origin?.routine
-          ? `routine:${origin.routine.automationId}`
-          : origin?.report
-            ? (manager.getTask(caller.ownerConversationId, origin.report.taskId)?.outreachOrigin ??
-              'unknown')
-            : origin?.provenance === 'owner'
-              ? 'owner'
-              : 'unknown';
+        const reportTaskIds = (() => {
+          if (!origin?.report) return [];
+          const ids = new Set<string>();
+          if (origin.report.contributors?.length) {
+            for (const c of origin.report.contributors) ids.add(c.taskId);
+          } else if (origin.rootRequestId && getLedger()) {
+            for (const id of getLedger()!.getTaskIdsByReportRequestId(origin.rootRequestId)) {
+              if (getLedger()!.get(id)?.ownerConversationId === caller.ownerConversationId) {
+                ids.add(id);
+              }
+            }
+          }
+          if (ids.size === 0) ids.add(origin.report.taskId);
+          return [...ids];
+        })();
+        const outreachOrigin: TaskOrigin = (() => {
+          if (origin?.routine) return `routine:${origin.routine.automationId}`;
+          if (reportTaskIds.length > 0) {
+            const origins = reportTaskIds.map(
+              id => manager.getTask(caller.ownerConversationId, id)?.outreachOrigin ?? 'unknown',
+            );
+            const routineOrigin = origins.find(o => o.startsWith('routine:'));
+            if (routineOrigin) return routineOrigin;
+            if (origins.every(o => o === 'owner')) return 'owner';
+            return 'unknown';
+          }
+          return origin?.provenance === 'owner' ? 'owner' : 'unknown';
+        })();
 
         if (ctx.has('proactivity')) {
-          ctx.use('proactivity').captureTasks([identity.agentId], {
-            owner: origin?.provenance === 'owner',
-            runId: origin?.routine?.runId,
-            taskId: origin?.report?.taskId,
-          });
+          if (reportTaskIds.length > 0) {
+            for (const taskId of reportTaskIds) {
+              ctx.use('proactivity').captureTasks([identity.agentId], {
+                owner: false,
+                runId: origin?.routine?.runId,
+                taskId,
+              });
+            }
+          } else {
+            ctx.use('proactivity').captureTasks([identity.agentId], {
+              owner: origin?.provenance === 'owner',
+              runId: origin?.routine?.runId,
+              taskId: origin?.report?.taskId,
+            });
+          }
         }
 
         try {

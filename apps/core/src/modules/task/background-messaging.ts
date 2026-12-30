@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { Conversation, SettledSubmissionRecord, Submission } from '@earendil-works/pi-durable';
+import {
+  LiveDoc,
+  type Conversation,
+  type SettledSubmissionRecord,
+  type Submission,
+} from '@earendil-works/pi-durable';
 import {
   SUBAGENT_LIMITS,
   type AgentStatus,
@@ -30,13 +35,28 @@ import {
 } from './paths.js';
 import { waitForMailboxUpdates, type WaitMailboxOutcome } from './wait.js';
 
+function isConversationIdleError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { name?: unknown; code?: unknown; message?: unknown };
+  const name = typeof err.name === 'string' ? err.name : '';
+  const code = typeof err.code === 'string' ? err.code : '';
+  const msg = typeof err.message === 'string' ? err.message : '';
+  return (
+    name === 'ConversationIdle' ||
+    code === 'ConversationIdle' ||
+    /\bConversationIdle\b/i.test(msg)
+  );
+}
+
 export type MessagingHandlersDeps = {
   readonly ctx: ModuleContext;
   readonly getLedger: () => TasksLedger | undefined;
   readonly isStopped: () => boolean;
   readonly stopSignal: () => AbortSignal;
   readonly minWaitTimeoutMs: number;
-  readonly activeWatchers: ReadonlySet<string>;
+  readonly interruptDrainTimeoutMs: number;
+  readonly activeSubmissions: Map<string, Submission>;
+  readonly activeWatchers: Set<string>;
   readonly interruptedTurns: Set<string>;
   readonly pendingFinalizations: Map<string, PendingFinalization>;
   readonly mailboxWaiters: ReturnType<typeof createMailboxWaiters>;
@@ -80,6 +100,8 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     isStopped,
     stopSignal,
     minWaitTimeoutMs,
+    interruptDrainTimeoutMs,
+    activeSubmissions,
     activeWatchers,
     interruptedTurns,
     pendingFinalizations,
@@ -99,8 +121,9 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
 
   /**
    * V2 `send_message` (`QueueOnly`): writes a durable `MESSAGE` to `subagent_mailbox`.
-   * Atomically steers an actively running child (`whenBusy: 'steer'`, `whenIdle: 'reject'`,
-   * skipping `afterRun`); never wakes an idle recipient (neither parent nor child).
+   * Delivers to an actively running recipient (child OR `/root`) via a passive `type: 'write'`
+   * entry so it NEVER starts an independent turn even during final generation, `yield`, or
+   * `afterRun` (H1 + M1 + H2). Never wakes an idle recipient.
    */
   async function sendMessage(params: {
     readonly treeId: string;
@@ -129,11 +152,11 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     }
 
     const messageId = params.messageId ?? randomUUID();
-    const submissionId = deterministicUuidV5(`steer:${messageId}`);
+    const submissionId = deterministicUuidV5(`passive-msg:${messageId}`);
 
     if (targetPath === ROOT_AGENT_PATH) {
       const senderRow = ledger.get(params.callerAgentId);
-      ledger.enqueueMailboxMessage({
+      const { record: msg } = ledger.enqueueMailboxMessage({
         messageId,
         treeId: params.treeId,
         recipientAgentId: params.treeId,
@@ -160,6 +183,17 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         submissionId,
       });
       mailboxWaiters.notify(params.treeId, params.treeId);
+
+      // M1: If `/root` is actively running outside `wait_agent`, deliver passively at the next safe boundary
+      // without ever waking an idle parent.
+      if (msg.deliveredAt === null && !mailboxWaiters.hasWaiters(params.treeId, params.treeId)) {
+        const parentHandle = await conversations()
+          .resolve(params.treeId)
+          .catch(() => undefined);
+        if (parentHandle && !isStopped()) {
+          await mailbox.tryDeliverPassiveMessage(parentHandle, msg).catch(() => {});
+        }
+      }
       return { ok: true };
     }
 
@@ -213,6 +247,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
       if (
         msg.deliveredAt === null &&
         latest.status === 'running' &&
+        !latest.interruptPending &&
         latest.childNativeId !== null &&
         !mailboxWaiters.hasWaiters(params.treeId, latest.id)
       ) {
@@ -220,7 +255,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           .harness()
           .conversation(latest.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
         if (handle && !isStopped()) {
-          await mailbox.trySteerRunningChild(handle, msg);
+          await mailbox.tryDeliverPassiveMessage(handle, msg);
         }
       }
 
@@ -231,8 +266,9 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
   /**
    * V2 `followup_task` (`TriggerTurn`): assigns a follow-up task to an existing subagent,
    * reusing its history and model config. Rejects `/root`, enforces plan-mode safety against
-   * writable children, enforces active concurrency limit when waking an idle child, and
-   * bundles any queued undelivered `MESSAGE` rows ahead of the new task.
+   * writable children, atomically reserves active capacity under tree lock when waking an idle
+   * child (H7), steers actively running recipients at safe boundaries (M2), and persists immutable
+   * delivery batches before Pi admission (H2).
    */
   async function followupTask(params: {
     readonly treeId: string;
@@ -290,6 +326,12 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         return { ok: false, error: `Agent \`${targetPath}\` not found.` };
       }
       if (row.cleanupPending) return { ok: false, error: 'Agent cleanup is pending.' };
+      if (row.interruptPending) {
+        return {
+          ok: false,
+          error: 'Agent interruption is still draining; retry once cleanup completes.',
+        };
+      }
 
       const pendingFinal = await retryPendingFinalizationUnlocked(row.id);
       if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
@@ -318,6 +360,12 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
       if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
       row = resolved.row;
       if (row.cleanupPending) return { ok: false, error: 'Agent cleanup is pending.' };
+      if (row.interruptPending) {
+        return {
+          ok: false,
+          error: 'Agent interruption is still draining; retry once cleanup completes.',
+        };
+      }
 
       const existingSub = liveLedger.getSubmission(row.id, submissionId);
       if (existingSub) {
@@ -351,24 +399,6 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         return { ok: false, error: `Agent \`${targetPath}\` conversation is not initialized.` };
       }
 
-      const isAlreadyActive = row.status === 'running' || row.status === 'pending_init';
-      if (!isAlreadyActive) {
-        const slotCheck = await withOwnerLock(params.treeId, async () => {
-          const checkLedger = getLedger();
-          if (!checkLedger) return { ok: false as const, error: 'Subagent ledger is not open.' };
-          if (checkLedger.countActiveByTree(params.treeId) >= SUBAGENT_LIMITS.maxActiveSubagents) {
-            return {
-              ok: false as const,
-              error:
-                `Agent concurrency limit reached (${SUBAGENT_LIMITS.maxActiveSubagents} active subagents). ` +
-                'Wait for a running agent to finish or interrupt one before starting another.',
-            };
-          }
-          return { ok: true as const };
-        });
-        if (!slotCheck.ok) return slotCheck;
-      }
-
       const handle = await ctx
         .harness()
         .conversation(row.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
@@ -392,17 +422,18 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
       });
       const effectiveMessage = `${queuedPrefix}${taskRendered}`;
       const newTaskMsgId = deterministicUuidV5(`followup:${row.id}:${submissionId}`);
+      const batchId = deterministicUuidV5(`batch:child-turn:${submissionId}`);
+      const batchMessageIds = [...queuedMessages.map(m => m.messageId), newTaskMsgId];
       const effectiveParentRequestId =
         params.parentRequestId !== undefined ? params.parentRequestId : row.parentRequestId;
-
-      liveLedger.enqueueMailboxMessage({
+      const mailboxInput = {
         messageId: newTaskMsgId,
         treeId: params.treeId,
         recipientAgentId: row.id,
         recipientPath: row.agentPath,
         senderAgentId: params.callerAgentId,
         senderPath: params.callerPath,
-        kind: 'NEW_TASK',
+        kind: 'NEW_TASK' as const,
         body,
         triggerTurn: true,
         wakeParent: false,
@@ -420,9 +451,20 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           subagentTurnNumber: row.turnCount + 1,
         }),
         submissionId,
-      });
+      };
 
+      const isAlreadyActive = row.status === 'running' || row.status === 'pending_init';
       if (isAlreadyActive) {
+        // M2: If the busy child is actively blocked in `wait_agent`, enqueue `NEW_TASK` and wake `wait_agent`
+        // so it drains immediately in-turn without creating a redundant second turn.
+        if (mailboxWaiters.hasWaiters(params.treeId, row.id)) {
+          liveLedger.enqueueMailboxMessage(mailboxInput);
+          mailboxWaiters.notify(params.treeId, row.id);
+          return { ok: true, agentPath: row.agentPath };
+        }
+
+        // Persist mailbox entry, queued submission, and immutable delivery batch BEFORE Pi admission (H2 + M2).
+        liveLedger.enqueueMailboxMessage(mailboxInput);
         liveLedger.enqueueSubmission({
           agentId: row.id,
           submissionId,
@@ -431,29 +473,118 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           kind: 'follow_up',
           status: 'queued',
         });
-        liveLedger.markMailboxDelivered(
-          [...queuedMessages.map(m => m.messageId), newTaskMsgId],
+        liveLedger.createMailboxBatch({
+          batchId,
+          treeId: params.treeId,
+          recipientAgentId: row.id,
+          deliveryKind: 'child_turn',
           submissionId,
-        );
+          messageIds: batchMessageIds,
+          renderedPayload: effectiveMessage,
+        });
+
+        await conversations().appendChildRequest(row.childConversationId, {
+          requestId: submissionId,
+          message: effectiveMessage,
+        });
+
+        // Attempt TriggerTurn steer at a safe active tool-round boundary (`live.tools` active).
+        // If the child is already in final generation, `yield`, or `afterRun`, keep the follow-up
+        // durably queued (unacknowledged) so turn 1 finishes finalization (including dry_run staging)
+        // cleanly before `launchNextQueuedSubmissionUnlocked` admits turn 2 (M2 + H2).
+        let steerOutcome: 'steered' | 'idle' = 'idle';
+        try {
+          steerOutcome = await handle.commit(async tx => {
+            const existing = await tx.submissionByRequest(handle.id, submissionId);
+            if (existing) return 'steered' as const;
+            const live = await tx.doc(LiveDoc, handle.id);
+            if (
+              !live.run ||
+              live.run.afterRun !== undefined ||
+              live.run.yield !== undefined ||
+              live.run.inputs.length === 0 ||
+              !live.tools?.length
+            ) {
+              return 'idle' as const;
+            }
+            await handle.admit(tx, {
+              type: 'input',
+              content: effectiveMessage,
+              requestId: submissionId,
+              whenBusy: 'steer',
+              whenIdle: 'reject',
+              onAbort: 'keep',
+            });
+            return 'steered' as const;
+          }, BACKGROUND_CONTEXT);
+        } catch (error) {
+          if (!isConversationIdleError(error)) throw error;
+          steerOutcome = 'idle';
+        }
+
+        if (steerOutcome === 'steered') {
+          liveLedger.markSubmissionPiSubmitted(row.id, submissionId);
+          liveLedger.acknowledgeMailboxBatch(batchId);
+        }
+
         if (!activeWatchers.has(`${row.id}:${row.turnCount}`)) scheduleReconcileRetry();
         return { ok: true, agentPath: row.agentPath };
       }
 
-      const { record: subRecord } = liveLedger.enqueueSubmission({
-        agentId: row.id,
-        submissionId,
-        parentRequestId: effectiveParentRequestId,
-        message: effectiveMessage,
-        kind: 'follow_up',
-        status: 'submitting',
-      });
-      const exec = await executeRecordedSubmissionUnlocked(row, subRecord, handle);
-      if (exec.ok) {
-        liveLedger.markMailboxDelivered(
-          [...queuedMessages.map(m => m.messageId), newTaskMsgId],
+      // Idle target: perform capacity check AND durable slot reservation atomically under tree lock (H7 + H2).
+      const reservation = await withOwnerLock(params.treeId, async () => {
+        const checkLedger = getLedger();
+        if (!checkLedger || isStopped()) {
+          return {
+            ok: false as const,
+            error: isStopped() ? 'Subagent manager is stopped.' : 'Subagent ledger is not open.',
+          };
+        }
+        const reserved = checkLedger.reserveIdleFollowupTurn({
+          treeId: params.treeId,
+          maxActiveSubagents: SUBAGENT_LIMITS.maxActiveSubagents,
+          agentId: row.id,
           submissionId,
-        );
-        return { ok: true, agentPath: row.agentPath };
+          parentRequestId: effectiveParentRequestId,
+          effectiveMessage,
+          mailboxInput,
+          batchId,
+          batchMessageIds,
+        });
+        if (!reserved.ok) {
+          if (reserved.reason === 'capacity_reached') {
+            return {
+              ok: false as const,
+              error:
+                `Agent concurrency limit reached (${SUBAGENT_LIMITS.maxActiveSubagents} active subagents). ` +
+                'Wait for a running agent to finish or interrupt one before starting another.',
+            };
+          }
+          if (reserved.reason === 'interrupt_pending') {
+            return {
+              ok: false as const,
+              error: 'Agent interruption is still draining; retry once cleanup completes.',
+            };
+          }
+          if (reserved.reason === 'cleanup_pending') {
+            return { ok: false as const, error: 'Agent cleanup is pending.' };
+          }
+          return {
+            ok: false as const,
+            error: `Agent \`${targetPath}\` state changed before follow-up reservation (${reserved.reason}).`,
+          };
+        }
+        return { ok: true as const, row: reserved.row, subRecord: reserved.submission! };
+      });
+      if (!reservation.ok) return reservation;
+
+      const exec = await executeRecordedSubmissionUnlocked(
+        reservation.row,
+        reservation.subRecord,
+        handle,
+      );
+      if (exec.ok) {
+        return { ok: true, agentPath: reservation.row.agentPath };
       }
       return exec;
     });
@@ -514,11 +645,16 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           ctx,
           getLedger,
           isStopped,
+          stopSignal,
+          interruptDrainTimeoutMs,
+          activeSubmissions,
           activeWatchers,
           interruptedTurns,
           pendingFinalizations,
           resetToCheckpoint,
           abortPiSubmissionsForRecords,
+          scheduleReconcileRetry,
+          watchSubmission,
         },
         params.ownerConversationId,
         row.id,
