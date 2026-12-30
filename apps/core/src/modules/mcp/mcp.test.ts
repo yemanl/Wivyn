@@ -18,6 +18,7 @@ import {
   buildProgrammaticEvent,
   CONNECTOR_EVENT_BUFFER_MAX,
   ConnectorEventSource,
+  normalizeNotification,
 } from './events.js';
 import { EMPTY_SECRET_BAG, resolveServerEntry, scrubConnectorJsonBlock, scrubConnectorText, scrubConnectorValue } from './secrets.js';
 import { MAX_DISCOVER_OUTPUT_CHARS, renderConnectorCatalogSection } from './tools.js';
@@ -2187,6 +2188,7 @@ test('R2 High 1 (direct stale 401): stale auth error settling after generation c
       connectorNames: () => ['svc'],
       isAttached: () => true,
       ownsGeneration: (handle, gen) => handle.generation === gen,
+      canJoinReconnect: () => false,
       toWireServer: handle => ({
         name: handle.name,
         description: '',
@@ -2199,6 +2201,7 @@ test('R2 High 1 (direct stale 401): stale auth error settling after generation c
         authHint: handle.authHint,
       }),
       connect: async () => true,
+      joinReconnect: async () => false,
       refreshTools: async () => ({ ok: true }),
       closeClient: async () => {
         closeCalled += 1;
@@ -3196,4 +3199,361 @@ test('large overlapping connector credential spans redact every Bearer line', ()
   const line = 'Bearer abcdefghijklmnopqrstuvwxyz12345678\n';
   const result = scrubConnectorText(line.repeat(16_000), { entries: [{ value: 'B', label: 'VAR' }] });
   assert.equal(result, '[REDACTED]\n'.repeat(16_000));
+});
+
+test('M11.5 M8 R3 #1: sequential alternation groups fall back to literal while linear alternations stay regex', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-redos-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'foo_read',
+        description: `${'a'.repeat(60)}!`,
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'qux_list',
+        description: 'list records',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+  });
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({ mcpServers: { demo: { url: 'https://demo.example.test/mcp' } } }),
+  );
+  const host = await openRuntime({
+    home,
+    dataDirectory: join(root, 'data'),
+    modules: [mcpModule({ transportFactory: createMockMcpTransportFactory({ demo: srv }) })],
+  });
+  try {
+    const discover = host.extension('mcp')!.tools!.find(t => t.name === 'connector_discover')!;
+    const api = {} as Parameters<typeof discover.execute>[1];
+
+    const runQuery = async (query: string) => {
+      const start = performance.now();
+      const res = await discover.execute({ query }, api, BACKGROUND_CONTEXT);
+      const elapsedMs = performance.now() - start;
+      const body = JSON.parse(textOf(res)) as { matchMode: string; totalMatches: number; tools: Array<{ name: string }> };
+      return { ...body, elapsedMs };
+    };
+
+    // Exponential backtracking attack with zero quantifiers must reject to literal_fallback immediately.
+    const attack = await runQuery(`${'(a|aa)'.repeat(24)}$`);
+    assert.equal(attack.matchMode, 'literal_fallback');
+    assert.ok(attack.elapsedMs < 200, `attack query took ${attack.elapsedMs}ms`);
+
+    // >3 alternation groups or >6 grouped pipes must reject to literal_fallback.
+    assert.equal((await runQuery('(a|b)(c|d)(e|f)(g|h)')).matchMode, 'literal_fallback');
+    assert.equal((await runQuery('(a|b|c|d|e|f|g|h)')).matchMode, 'literal_fallback');
+
+    // Top-level linear alternations with many branches remain regex.
+    const linear = await runQuery('foo|bar|baz|qux|a|b|c|d');
+    assert.equal(linear.matchMode, 'regex');
+    assert.equal(linear.totalMatches, 2);
+
+    // Small bounded grouped alternations remain regex.
+    const grouped = await runQuery('(foo|bar)_(read|list)');
+    assert.equal(grouped.matchMode, 'regex');
+    assert.equal(grouped.totalMatches, 1);
+    assert.equal(grouped.tools[0]?.name, 'foo_read');
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M11.5 M8 R3 #2: CJK mixed-quote credential with trailing marker does not leak unredacted prefix secret', () => {
+  const bag = { entries: [{ value: 'KNOWN_SECRET_1234', label: 'KNOWN' }] };
+
+  const withSep = scrubConnectorText('密码="real_secret_999 「KNOWN_SECRET_1234」', bag);
+  assert.equal(withSep.includes('real_secret_999'), false, `leaked secret: ${withSep}`);
+  assert.equal(withSep.includes('KNOWN_SECRET_1234'), false);
+
+  const withoutSep = scrubConnectorText('密码 "real_secret_999 「KNOWN_SECRET_1234」', bag);
+  assert.equal(withoutSep.includes('real_secret_999'), false, `leaked secret: ${withoutSep}`);
+  assert.equal(withoutSep.includes('KNOWN_SECRET_1234'), false);
+
+  const withPreExistingMarker = scrubConnectorText('密码="real_secret_999 「[REDACTED]」', EMPTY_SECRET_BAG);
+  assert.equal(withPreExistingMarker.includes('real_secret_999'), false, `leaked secret: ${withPreExistingMarker}`);
+
+  // Legitimate labeled CJK-quoted secret retains its labeled marker.
+  const legit = scrubConnectorText('密码: 「KNOWN_SECRET_1234」', bag);
+  assert.equal(legit, '密码: 「[REDACTED:KNOWN]」');
+});
+
+test('M11.5 M8 R3 #3: concurrent read-only Case D calls share single-flight reconnect while write calls and removed connectors never retry', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-case-d-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+
+  let inFlightCalls = 0;
+  let allInFlight!: () => void;
+  const bothReady = new Promise<void>(resolve => {
+    allInFlight = resolve;
+  });
+  let dropPhase = true;
+  let writeAttempts = 0;
+
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'read_item',
+        description: 'read',
+        inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+        annotations: { readOnlyHint: true },
+      },
+      {
+        name: 'write_item',
+        description: 'write',
+        inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      },
+    ],
+    onCall: async ({ name, arguments: args }) => {
+      if (name === 'write_item') {
+        writeAttempts += 1;
+        if (dropPhase) {
+          inFlightCalls += 1;
+          if (inFlightCalls === 3) allInFlight();
+          return { kind: 'hang' };
+        }
+        return { content: [{ type: 'text', text: `wrote:${String(args.id)}` }] };
+      }
+      if (dropPhase) {
+        inFlightCalls += 1;
+        if (inFlightCalls === 3) allInFlight();
+        return { kind: 'hang' };
+      }
+      return { content: [{ type: 'text', text: `read:${String(args.id)}` }] };
+    },
+  });
+
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({ mcpServers: { demo: { url: 'https://demo.example.test/mcp' } } }),
+  );
+  const host = await openRuntime({
+    home,
+    dataDirectory: join(root, 'data'),
+    modules: [mcpModule({ transportFactory: createMockMcpTransportFactory({ demo: srv }) })],
+  });
+  try {
+    const callTool = host.extension('mcp')!.tools!.find(t => t.name === 'connector_call')!;
+    const api = { conversationId: 'conv-case-d' } as unknown as Parameters<typeof callTool.execute>[1];
+    assert.equal(srv.connectCount, 1);
+
+    const pRead1 = callTool.execute(
+      { connector: 'demo', tool: 'read_item', arguments: { id: 'a' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    const pRead2 = callTool.execute(
+      { connector: 'demo', tool: 'read_item', arguments: { id: 'b' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    const pWrite = callTool.execute(
+      { connector: 'demo', tool: 'write_item', arguments: { id: 'w' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+
+    await bothReady;
+    dropPhase = false;
+    srv.dropAllConnections('ECONNRESET: dropped');
+
+    const [res1, res2, resWrite] = await Promise.all([pRead1, pRead2, pWrite]);
+    assert.equal(Boolean(res1.isError), false, textOf(res1));
+    assert.equal(Boolean(res2.isError), false, textOf(res2));
+    assert.ok(textOf(res1).includes('read:a'));
+    assert.ok(textOf(res2).includes('read:b'));
+    // Single-flight reconnect: initial connect + 1 shared reconnect.
+    assert.equal(srv.connectCount, 2);
+
+    // Non-read-only call must NEVER retry.
+    assert.equal(resWrite.isError, true);
+    assert.equal((resWrite.details as { errorKind?: string; ambiguousMidFlight?: boolean }).errorKind, 'not_connected');
+    assert.equal((resWrite.details as { ambiguousMidFlight?: boolean }).ambiguousMidFlight, true);
+    assert.equal(writeAttempts, 1);
+
+    // Removing the connector while a read-only call is in flight must NEVER retry.
+    let removeCallStarted!: () => void;
+    const removeReady = new Promise<void>(resolve => {
+      removeCallStarted = resolve;
+    });
+    let removedReadAttempts = 0;
+    srv.onCall = async () => {
+      removedReadAttempts += 1;
+      removeCallStarted();
+      return { kind: 'hang' };
+    };
+    const pRemoved = callTool.execute(
+      { connector: 'demo', tool: 'read_item', arguments: { id: 'gone' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    await removeReady;
+    await host.call({ module: 'mcp', method: 'remove', input: { name: 'demo' } });
+    const resRemoved = await pRemoved;
+    assert.equal(resRemoved.isError, true);
+    assert.equal((resRemoved.details as { errorKind?: string }).errorKind, 'not_connected');
+    assert.equal(removedReadAttempts, 1);
+    assert.equal(srv.connectCount, 2);
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M11.5 M8 R3 #4: normalizeNotification ignores __proto__ keys in _meta and metadata', () => {
+  const rawParams = JSON.parse(
+    '{"uri":"file:///doc.md","_meta":{"__proto__":{"polluted":true},"ok":"yes"},"metadata":{"__proto__":{"polluted":true},"source":"hook"}}',
+  ) as Record<string, unknown>;
+  const event = normalizeNotification('demo', 'notifications/resources/updated', rawParams, {
+    nowMs: 1234,
+  });
+  assert.ok(event);
+  assert.deepEqual(event.metadata, { ok: 'yes', source: 'hook' });
+  assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+});
+
+test('M11.5 R1 M2: CJK mixed-quote redaction normalizes curly/fullwidth punctuation and preserves legitimate coverage', () => {
+  const bag = { entries: [{ value: 'KNOWN_SECRET_1234', label: 'KNOWN' }] };
+
+  const leakyVariants = [
+    '密码 ‘real_secret_999 「KNOWN_SECRET_1234」',
+    '密码 ＂real_secret_999 「KNOWN_SECRET_1234」',
+    '密码＝‘real_secret_999 「KNOWN_SECRET_1234」',
+    '密码＝＂real_secret_999 「KNOWN_SECRET_1234」',
+    '密码="real_secret_999: 「KNOWN_SECRET_1234」',
+    '密码 ‘real_secret_999: 「KNOWN_SECRET_1234」',
+  ];
+  for (const sample of leakyVariants) {
+    const out = scrubConnectorText(sample, bag);
+    assert.equal(out.includes('real_secret_999'), false, `leaked secret in ${JSON.stringify(sample)} -> ${out}`);
+    assert.equal(out.includes('KNOWN_SECRET_1234'), false, `leaked known in ${JSON.stringify(sample)} -> ${out}`);
+  }
+
+  const markerVariant = scrubConnectorText('密码 ‘real_secret_999 「[REDACTED]」', EMPTY_SECRET_BAG);
+  assert.equal(markerVariant.includes('real_secret_999'), false, `leaked secret: ${markerVariant}`);
+
+  // Legitimate labeled coverage still preserves :KNOWN markers.
+  assert.equal(scrubConnectorText('password: "KNOWN_SECRET_1234"', bag), 'password: "[REDACTED:KNOWN]"');
+  assert.equal(scrubConnectorText('密码：「KNOWN_SECRET_1234」', bag), '密码：「[REDACTED:KNOWN]」');
+  assert.equal(scrubConnectorText('密码＝「KNOWN_SECRET_1234」', bag), '密码＝「[REDACTED:KNOWN]」');
+  assert.equal(
+    scrubConnectorText('密码(db:prod) = 「KNOWN_SECRET_1234」', bag),
+    '密码(db:prod) = 「[REDACTED:KNOWN]」',
+  );
+  assert.equal(
+    scrubConnectorText('password for prod = "KNOWN_SECRET_1234"', bag),
+    'password for prod = "[REDACTED:KNOWN]"',
+  );
+  assert.equal(scrubConnectorText('{"password": "KNOWN_SECRET_1234"}', bag), '{"password": "[REDACTED:KNOWN]"}');
+});
+
+test('M11.5 R1 M3: regex guard avoids wrapper over-rejection, bounds alternation+quantifier attacks, and keeps common queries in regex mode', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-redos-r1-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'get_issue_v1',
+        description: `${'a'.repeat(1000)}!`,
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'list_pr_v2',
+        description: 'list pull requests v02',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'foo_read',
+        description: 'read foo item',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'github_issues_v2',
+        description: 'search github issues v2',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+  });
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({ mcpServers: { demo: { url: 'https://demo.example.test/mcp' } } }),
+  );
+  const host = await openRuntime({
+    home,
+    dataDirectory: join(root, 'data'),
+    modules: [mcpModule({ transportFactory: createMockMcpTransportFactory({ demo: srv }) })],
+  });
+  try {
+    const discover = host.extension('mcp')!.tools!.find(t => t.name === 'connector_discover')!;
+    const api = {} as Parameters<typeof discover.execute>[1];
+
+    const runQuery = async (query: string) => {
+      const start = performance.now();
+      const res = await discover.execute({ query }, api, BACKGROUND_CONTEXT);
+      const elapsedMs = performance.now() - start;
+      const body = JSON.parse(textOf(res)) as {
+        matchMode: string;
+        totalMatches: number;
+        tools: Array<{ name: string }>;
+      };
+      return { ...body, elapsedMs };
+    };
+
+    // (a) Wrapper groups without direct '|' must NOT inflate alternationGroupCount.
+    const wrapped3 = await runQuery('((get|list)_(issue|pr)_(v1|v2))');
+    assert.equal(wrapped3.matchMode, 'regex');
+    assert.equal(wrapped3.totalMatches, 2);
+
+    const wrapped2 = await runQuery('(((foo|bar)_(read|list)))');
+    assert.equal(wrapped2.matchMode, 'regex');
+    assert.equal(wrapped2.totalMatches, 1);
+
+    const wrapped1 = await runQuery('((((foo|bar))))');
+    assert.equal(wrapped1.matchMode, 'regex');
+    assert.equal(wrapped1.totalMatches, 1);
+
+    // Propagated alternation still blocks quantified wrapper groups.
+    assert.equal((await runQuery('((a|b))+')).matchMode, 'literal_fallback');
+    assert.equal((await runQuery('((((a|b))))*')).matchMode, 'literal_fallback');
+
+    // (b) Alternation groups combined with multiple unbounded/variable-width quantifiers must reject fast.
+    const attackPatterns = [
+      '(a|aa|aaa)(a|aa|aaa)(a|aa|aaa)a+a+$',
+      '(a|aa)a+a+$',
+      'a+a+(a|aa)$',
+      '(a|aa|aaa)(a|aa|aaa)(a|aa|aaa)a+a{1,20}$',
+    ];
+    for (const pattern of attackPatterns) {
+      const res = await runQuery(pattern);
+      assert.equal(res.matchMode, 'literal_fallback', `expected literal_fallback for ${pattern}`);
+      assert.ok(res.elapsedMs < 200, `attack ${pattern} took ${res.elapsedMs}ms`);
+    }
+
+    // Common discover queries must stay in regex mode.
+    const commonRegexQueries = [
+      'issue|pr|pull_request',
+      '(get|list).*issue',
+      '(get|list)_.*_(issue|pr)',
+      '(get|list)_(issue|pr)s?',
+      '(get|list)_v\\d{2}',
+      '^demo github_[a-z]+_v\\d+$',
+      'foo.*read.*item',
+      'issues?_v\\d+',
+    ];
+    for (const query of commonRegexQueries) {
+      const res = await runQuery(query);
+      assert.equal(res.matchMode, 'regex', `expected regex mode for common query: ${query}`);
+    }
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

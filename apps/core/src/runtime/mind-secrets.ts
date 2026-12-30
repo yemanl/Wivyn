@@ -92,7 +92,7 @@ function isSavedElsewhereTail(text: string, matchStart: number, value: string): 
   return false;
 }
 
-function normalizeForSecretScan(text: string): string {
+export function normalizeForSecretScan(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);

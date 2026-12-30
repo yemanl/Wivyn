@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { detectSecrets, isSecretKey } from '../../runtime/mind-secrets.js';
+import { detectSecrets, isSecretKey, normalizeForSecretScan } from '../../runtime/mind-secrets.js';
 import { canonical } from '../../runtime/mind-store.js';
 import type { ResolvedServerEntry, ServerEntry } from './types.js';
 
@@ -383,15 +383,31 @@ function isSpanCoveredByRanges(
 
     if (suffix.length === 1) {
       const openQuote = prefix.at(-1);
-      if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) continue;
+      if (!openQuote) continue;
+      const normOpenQuote = normalizeForSecretScan(openQuote);
+      const normSuffix = normalizeForSecretScan(suffix);
+      if (OPENING_TO_CLOSING_QUOTE[normOpenQuote] !== normSuffix) continue;
       const beforeQuote = prefix.slice(0, -1);
-      if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) continue;
+      const normBeforeQuote = normalizeForSecretScan(beforeQuote);
+      if (normBeforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(normBeforeQuote)) continue;
+      const sepMatches = [...normBeforeQuote.matchAll(/(?:=>|->|=|:|：)/g)];
+      const lastSep = sepMatches.at(-1);
+      if (lastSep && lastSep.index !== undefined) {
+        if (!/^\s*$/.test(normBeforeQuote.slice(lastSep.index + lastSep[0].length))) continue;
+        const beforeLastSep = normBeforeQuote
+          .slice(0, lastSep.index)
+          .trimEnd()
+          .replace(/(?<=[A-Za-z0-9_-])["'`]$/, '');
+        if (/["'`「『]/.test(beforeLastSep)) continue;
+      } else if (/["'`「『]/.test(normBeforeQuote)) {
+        continue;
+      }
       if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) continue;
       return true;
     }
 
     if (prefix.length === 0) return true;
-    if (!LABEL_PREFIX_SEP_RE.test(prefix)) continue;
+    if (!LABEL_PREFIX_SEP_RE.test(normalizeForSecretScan(prefix))) continue;
     if (detectSecrets(prefix.trimEnd()).some(s => s.tier === 'tier_a')) continue;
     return true;
   }

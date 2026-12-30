@@ -29,7 +29,11 @@ const next = {
 
 async function fixture(
   t: TestContext,
-  options?: { interruptDrainTimeoutMs?: number },
+  options?: {
+    interruptDrainTimeoutMs?: number;
+    reconcileRetryDelays?: readonly number[];
+    models?: { readiness: () => string; onChange: (fn: () => void) => void };
+  },
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'subagent-boundary-'));
   let ledger = await openTasksLedger(dir, Date.now);
@@ -64,14 +68,16 @@ async function fixture(
       log.push('drain');
     },
   };
+  const harness = {
+    conversation: async () => handle as typeof handle | undefined,
+    commit: async () => {},
+    inspect: async () => ({ scheduling: 'paused', submissions: [], tasks: [] }),
+  };
   const ctx = {
-    has: (key: string) => key === 'processes',
-    use: (key: string) => (key === 'processes' ? processes : conversations),
-    harness: () => ({
-      conversation: async () => handle,
-      commit: async () => {},
-      inspect: async () => ({ scheduling: 'paused', submissions: [], tasks: [] }),
-    }),
+    has: (key: string) => key === 'processes' || (key === 'models' && Boolean(options?.models)),
+    use: (key: string) =>
+      key === 'processes' ? processes : key === 'models' ? options?.models : conversations,
+    harness: () => harness,
   };
   const workspaces = {
     async acquire({ branch, projectCwd }: { branch: string; projectCwd: string }) {
@@ -99,6 +105,7 @@ async function fixture(
     workspaces,
     childMounts: new Map(),
     interruptDrainTimeoutMs: options?.interruptDrainTimeoutMs,
+    reconcileRetryDelays: options?.reconcileRetryDelays,
   } as unknown as SubagentManagerDeps);
   manager.start();
   t.after(async () => {
@@ -111,7 +118,7 @@ async function fixture(
     ledger = await openTasksLedger(dir, Date.now);
     return ledger;
   };
-  return { ledger, manager, log, reopen, dir, submissions, done, handle, conversations, processes, workspaces };
+  return { ledger, manager, log, reopen, dir, submissions, done, handle, harness, conversations, processes, workspaces };
 }
 
 for (const accepted of [false, true]) {
@@ -868,4 +875,735 @@ test('R3 confirm2 M2: pre-resume recovery drops a terminal redirect pointer with
   assert.equal(ledger.get('agent')?.status, 'running');
   assert.equal(ledger.getSubmission('agent', 'one')?.status, 'active');
   assert.equal(log.includes('abort'), false);
+});
+
+test('M11.5 H1a: transient original-submission lookup during recovered redirect replay preserves redirect and blocks fresh input', async t => {
+  const { ledger, manager, submissions, conversations, log } = await fixture(t);
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  submissions.set('one', {
+    status: async () => ({ status: 'running' }),
+    wait: async () => ({ status: 'unanswered', reason: 'aborted' }),
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  await manager.prepareRecovery();
+  assert.equal(ledger.get('agent')?.status, 'interrupted');
+
+  const orig = conversations.submission;
+  let failOriginalLookupOnce = true;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'one' && failOriginalLookupOnce) {
+      failOriginalLookupOnce = false;
+      throw new Error('transient original lookup');
+    }
+    return orig(c, id);
+  };
+  const fresh = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(fresh.ok, false);
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+  assert.equal(log.includes('three'), false);
+
+  const retry = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(retry.ok, true);
+  assert.ok(log.includes('two'));
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'completed');
+});
+
+test('M11.5 H1b: transient original-submission status() failure during recovered redirect replay preserves redirect and blocks fresh input', async t => {
+  const { ledger, manager, submissions, log } = await fixture(t);
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  let failStatusOnce = false;
+  submissions.set('one', {
+    status: async () => {
+      if (failStatusOnce) {
+        failStatusOnce = false;
+        throw new Error('transient status error');
+      }
+      return { status: 'unanswered', reason: 'aborted' };
+    },
+    wait: async () => ({ status: 'unanswered', reason: 'aborted' }),
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  await manager.prepareRecovery();
+  assert.equal(ledger.get('agent')?.status, 'interrupted');
+
+  failStatusOnce = true;
+  const fresh = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(fresh.ok, false);
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+  assert.equal(log.includes('three'), false);
+
+  const retry = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(retry.ok, true);
+  assert.ok(log.includes('two'));
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'completed');
+});
+
+for (const fault of ['none', 'lookup', 'status', 'unfinished']) {
+  test(`M11.5 restart with an unadmitted interrupt and original turn (${fault})`, async t => {
+    const { ledger, manager, reopen, submissions, conversations, log, done } = await fixture(t);
+    ledger.insertPending(initial);
+    ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+    ledger.enqueueSubmission({ ...next, kind: 'interrupt', status: 'submitting' });
+    const db = await reopen();
+
+    const lookup = conversations.submission;
+    let firstAttempt = true;
+    conversations.submission = async (c, id) => {
+      if (firstAttempt && fault === 'lookup' && id === 'one') throw new Error('temporary lookup');
+      return lookup(c, id);
+    };
+    submissions.set('one', {
+      status: async () => {
+        if (firstAttempt && fault === 'status') throw new Error('temporary status');
+        return fault === 'unfinished' ? { status: 'running' } : done.status();
+      },
+      wait: async () => ({ status: 'unanswered', reason: 'aborted' }),
+    });
+    const statuses = () => db.listSubmissions('agent').map(row => row.status);
+    if (fault === 'lookup' || fault === 'status') {
+      await assert.rejects(manager.prepareRecovery(), /temporary/);
+      assert.deepEqual(statuses(), ['active', 'submitting']);
+      assert.equal(db.get('agent')?.redirectSubmissionId, 'two');
+      firstAttempt = false;
+    }
+    await manager.prepareRecovery();
+    manager.ready();
+    await until(() => db.get('agent')?.status === 'completed');
+    assert.deepEqual(statuses(), fault === 'unfinished' ? ['aborted', 'completed'] : ['completed', 'aborted']);
+    assert.equal(db.get('agent')?.redirectSubmissionId, null);
+    assert.deepEqual(log.filter(id => id === 'two'), fault === 'unfinished' ? ['two'] : []);
+  });
+}
+
+test('M11.5 watcher retries a queued follow-up after a transient conversation handle failure', async t => {
+  const { ledger, manager, submissions, harness, log } = await fixture(t, { reconcileRetryDelays: [5] });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.enqueueSubmission(next);
+  submissions.set('one', {
+    status: async () => ({ status: 'running' }),
+    wait: async () => ({ status: 'done' }),
+  });
+  const conversation = harness.conversation;
+  let failed = false;
+  harness.conversation = async () => {
+    if (!failed && ledger.getSubmission('agent', 'two')?.status === 'submitting') {
+      failed = true;
+      throw new Error('temporary handle lookup');
+    }
+    return conversation();
+  };
+  manager.ready();
+  await until(() => ledger.get('agent')?.status === 'completed');
+  assert.equal(failed, true);
+  assert.deepEqual(log, ['two']);
+  assert.deepEqual(ledger.listSubmissions('agent').map(row => row.status), ['completed', 'completed']);
+});
+
+test('M11.5 H2a: transient redirect lookup during turn finalization retries with retained outcome instead of executing failed interrupt', async t => {
+  const { ledger, manager, submissions, conversations, handle, log } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+
+  let oneDone = false;
+  let finishOne!: () => void;
+  const oneWait = new Promise<{ status: 'done' }>(resolve => {
+    finishOne = () => {
+      oneDone = true;
+      resolve({ status: 'done' });
+    };
+  });
+  submissions.set('one', {
+    status: async () => (oneDone ? { status: 'done' } : { status: 'running' }),
+    wait: () => oneWait,
+  });
+
+  manager.ready();
+  await until(() => ledger.get('agent')?.status === 'running');
+  // Let initial reconciliation attach the watcher to 'one'.
+  await new Promise(resolve => setTimeout(resolve, 25));
+
+  const origAbort = handle.abort;
+  handle.abort = async () => {
+    throw new Error('abort failed');
+  };
+  const interrupted = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'two',
+    submissionId: 'two',
+    interrupt: true,
+    parentPlanning: false,
+  });
+  assert.equal(interrupted.ok, false);
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+  handle.abort = origAbort;
+
+  const origLookup = conversations.submission;
+  let failRedirectLookupOnce = true;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two' && failRedirectLookupOnce) {
+      failRedirectLookupOnce = false;
+      throw new Error('transient redirect lookup');
+    }
+    return origLookup(c, id);
+  };
+
+  finishOne();
+  await until(() => ledger.get('agent')?.status === 'completed');
+  assert.equal(ledger.getSubmission('agent', 'one')?.status, 'completed');
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'aborted');
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, null);
+  assert.equal(log.includes('two'), false);
+});
+
+test('M11.5 H2b: transient original-child status() failure during reconciliation retries and does not strand queued input', async t => {
+  const { ledger, manager, submissions, log } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  let statusCalls = 0;
+  submissions.set('one', {
+    status: async () => {
+      statusCalls++;
+      if (statusCalls === 1) throw new Error('transient status error');
+      return { status: 'done' };
+    },
+    wait: async () => ({ status: 'done' }),
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+
+  manager.ready();
+  await until(() => statusCalls >= 1);
+  const ordinary = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(ordinary.ok, true);
+
+  await until(
+    () =>
+      ledger.get('agent')?.status === 'completed' &&
+      ledger.getSubmission('agent', 'three')?.status === 'completed',
+  );
+  assert.equal(ledger.getSubmission('agent', 'one')?.status, 'completed');
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'aborted');
+  assert.equal(ledger.getSubmission('agent', 'three')?.status, 'completed');
+  assert.equal(log.includes('two'), false);
+  assert.ok(log.includes('three'));
+});
+
+test('M11.5 H3: project-bound agent with lost lease and stale terminal redirect recovers with durable error report in both recovery paths', async t => {
+  // Path 1: prepareRecovery()
+  const f1 = await fixture(t);
+  f1.ledger.insertPending({
+    ...initial,
+    workspaceProjectCwd: f1.dir,
+    workspaceBranch: 'b1',
+    workspaceHandle: 'h1',
+    workspaceHomeDir: f1.dir,
+  });
+  f1.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f1.ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  f1.ledger.settleSubmission('agent', 'two', 'failed', { error: 'crash between writes' });
+
+  await f1.manager.prepareRecovery();
+  assert.equal(f1.ledger.get('agent')?.redirectSubmissionId, null);
+  assert.equal(f1.ledger.get('agent')?.status, 'errored');
+  assert.equal(f1.ledger.getSubmission('agent', 'one')?.status, 'failed');
+  assert.equal(f1.ledger.getSubmission('agent', 'two')?.status, 'failed');
+  assert.ok(f1.log.includes('unmount'));
+  assert.ok(f1.ledger.listOutboxByAgent('agent').some(r => r.status === 'errored'));
+
+  // Path 2: reconcileAll() defense-in-depth
+  const f2 = await fixture(t);
+  f2.ledger.insertPending({
+    ...initial,
+    workspaceProjectCwd: f2.dir,
+    workspaceBranch: 'b2',
+    workspaceHandle: 'h2',
+    workspaceHomeDir: f2.dir,
+  });
+  f2.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f2.ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  f2.ledger.settleSubmission('agent', 'two', 'failed', { error: 'crash between writes' });
+
+  f2.manager.ready();
+  await until(() => f2.ledger.get('agent')?.status === 'errored');
+  assert.equal(f2.ledger.get('agent')?.redirectSubmissionId, null);
+  assert.equal(f2.ledger.getSubmission('agent', 'one')?.status, 'failed');
+  assert.ok(f2.log.includes('unmount'));
+  assert.ok(f2.ledger.listOutboxByAgent('agent').some(r => r.status === 'errored'));
+});
+
+test('M11.5 M1a: temporary cleanup failure on an unrelated agent reschedules reconciliation until uncertain submission resolves', async t => {
+  const { ledger, manager, conversations, processes } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.complete('agent', 'done');
+
+  ledger.insertPending({ ...initial, id: 'other', childRequestId: 'other-one' });
+  ledger.markRunning('other', { childConversationId: 'other-child', childNativeId: 3 });
+  ledger.shutdown('other', { cleanupPending: true });
+
+  let cleanupFailsRemaining = 2;
+  const origKill = processes.killForChild;
+  processes.killForChild = async () => {
+    if (cleanupFailsRemaining > 0) {
+      cleanupFailsRemaining--;
+      throw new Error('temporary cleanup failure');
+    }
+    await origKill();
+  };
+
+  let failAppendOnce = true;
+  const origAppend = conversations.appendChildRequest;
+  conversations.appendChildRequest = async () => {
+    if (failAppendOnce) {
+      failAppendOnce = false;
+      throw new Error('ack lost');
+    }
+    await origAppend();
+  };
+
+  const origLookup = conversations.submission;
+  let lookupCalls = 0;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two') {
+      lookupCalls++;
+      if (lookupCalls === 2) throw new Error('transient verification lookup');
+    }
+    return origLookup(c, id);
+  };
+
+  const res = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'two',
+    submissionId: 'two',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(res.ok, false);
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+
+  await until(
+    () =>
+      ledger.get('other')?.cleanupPending === false &&
+      ledger.get('agent')?.status === 'completed' &&
+      ledger.getSubmission('agent', 'two')?.status === 'completed',
+  );
+  assert.equal(cleanupFailsRemaining, 0);
+});
+
+test('M11.5 M1b: retry backoff resets after resolution across independent consecutive incidents', async t => {
+  const { ledger, manager, conversations } = await fixture(t, {
+    reconcileRetryDelays: [20, 600, 2_000],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.complete('agent', 'done');
+
+  const origAppend = conversations.appendChildRequest;
+  const origLookup = conversations.submission;
+
+  const triggerUncertainSubmission = async (subId: string) => {
+    let failAppend = true;
+    let lookupCount = 0;
+    conversations.appendChildRequest = async () => {
+      if (failAppend) {
+        failAppend = false;
+        throw new Error('ack lost');
+      }
+      await origAppend();
+    };
+    conversations.submission = async (c: string, id: string) => {
+      if (id === subId) {
+        lookupCount++;
+        if (lookupCount === 2) throw new Error('transient verification lookup');
+      }
+      return origLookup(c, id);
+    };
+    const res = await manager.sendInput({
+      ownerConversationId: 'owner',
+      target: 'agent',
+      message: subId,
+      submissionId: subId,
+      interrupt: false,
+      parentPlanning: false,
+    });
+    assert.equal(res.ok, false);
+  };
+
+  await triggerUncertainSubmission('two');
+  await until(() => ledger.getSubmission('agent', 'two')?.status === 'completed');
+
+  const startMs = Date.now();
+  await triggerUncertainSubmission('three');
+  await until(() => ledger.getSubmission('agent', 'three')?.status === 'completed');
+  const elapsedMs = Date.now() - startMs;
+  assert.ok(elapsedMs < 350, `expected reset backoff (~20ms), took ${elapsedMs}ms`);
+});
+
+test('M11.5 M2: consecutive transient lookup failures on a reserved submission resume launch on confirmed absence', async t => {
+  const { ledger, manager, conversations, log } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.complete('agent', 'done');
+
+  let failAppendOnce = true;
+  const origAppend = conversations.appendChildRequest;
+  conversations.appendChildRequest = async () => {
+    if (failAppendOnce) {
+      failAppendOnce = false;
+      throw new Error('ack lost');
+    }
+    await origAppend();
+  };
+
+  const origLookup = conversations.submission;
+  let lookupCalls = 0;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two') {
+      lookupCalls++;
+      // Call 1: initial pre-launch lookup -> undefined.
+      // Call 2: initial admission verification -> transient failure.
+      // Call 3: first retry pre-launch lookup -> transient failure.
+      // Call 4+: confirmed absence -> resumes reserved launch.
+      if (lookupCalls === 2 || lookupCalls === 3) {
+        throw new Error(`transient-${lookupCalls}`);
+      }
+    }
+    return origLookup(c, id);
+  };
+
+  const res = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'two',
+    submissionId: 'two',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(res.ok, false);
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+
+  await until(
+    () =>
+      ledger.get('agent')?.status === 'completed' &&
+      ledger.getSubmission('agent', 'two')?.status === 'completed',
+  );
+  assert.ok(lookupCalls >= 4);
+  assert.ok(log.includes('two'));
+});
+
+test('M11.5 M3: in-flight reconciliation suspended across manager.stop() does not submit to Pi after shutdown begins', async t => {
+  const { ledger, manager, conversations, log } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.complete('agent', 'done');
+
+  let failAppendOnce = true;
+  const origAppend = conversations.appendChildRequest;
+  conversations.appendChildRequest = async () => {
+    if (failAppendOnce) {
+      failAppendOnce = false;
+      throw new Error('ack lost');
+    }
+    await origAppend();
+  };
+
+  let retryLookupStarted = false;
+  let releaseRetryLookup!: () => void;
+  const retryLookupGate = new Promise<void>(resolve => {
+    releaseRetryLookup = resolve;
+  });
+
+  const origLookup = conversations.submission;
+  let lookupCalls = 0;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two') {
+      lookupCalls++;
+      if (lookupCalls === 2) throw new Error('transient verification lookup');
+      if (lookupCalls === 3) {
+        retryLookupStarted = true;
+        await retryLookupGate;
+        return undefined;
+      }
+    }
+    return origLookup(c, id);
+  };
+
+  const res = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'two',
+    submissionId: 'two',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(res.ok, false);
+  await until(() => retryLookupStarted);
+
+  const stopPromise = manager.stop();
+  releaseRetryLookup();
+  await stopPromise;
+
+  assert.equal(log.includes('two'), false);
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+});
+
+test('M11.5 R1 M1: Step 2.5 keep_redirect falls through to Step 3 so admitted redirect is activated and watched', async t => {
+  const { ledger, manager, submissions, conversations } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+
+  let oneDone = false;
+  let finishOne!: () => void;
+  const oneWait = new Promise<{ status: 'done' }>(resolve => {
+    finishOne = () => {
+      oneDone = true;
+      resolve({ status: 'done' });
+    };
+  });
+  submissions.set('one', {
+    status: async () => (oneDone ? { status: 'done' } : { status: 'running' }),
+    wait: () => oneWait,
+  });
+
+  manager.ready();
+  await until(() => ledger.get('agent')?.status === 'running');
+  // Let initial reconciliation attach the watcher to turn 1 ('one').
+  await new Promise(resolve => setTimeout(resolve, 25));
+
+  // Redirect 'two' is recorded as submitting AND already present in Pi (still running).
+  let twoDone = false;
+  let twoStatusCalls = 0;
+  let finishTwo!: () => void;
+  const twoWait = new Promise<{ status: 'done' }>(resolve => {
+    finishTwo = () => {
+      twoDone = true;
+      resolve({ status: 'done' });
+    };
+  });
+  submissions.set('two', {
+    status: async () => {
+      twoStatusCalls++;
+      return twoDone ? { status: 'done' } : { status: 'running' };
+    },
+    wait: () => twoWait,
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+
+  // First lookup for 'two' (during turn 1's watcher finalization) fails transiently;
+  // second lookup (during Step 2.5 retry) succeeds and finds 'two' in Pi (keep_redirect).
+  const origLookup = conversations.submission;
+  let failRedirectLookupOnce = true;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two' && failRedirectLookupOnce) {
+      failRedirectLookupOnce = false;
+      throw new Error('transient redirect lookup');
+    }
+    return origLookup(c, id);
+  };
+
+  finishOne();
+  await until(
+    () =>
+      ledger.get('agent')?.childRequestId === 'two' &&
+      ledger.get('agent')?.redirectSubmissionId === null &&
+      ledger.getSubmission('agent', 'two')?.status === 'active' &&
+      twoStatusCalls >= 1,
+    'admitted redirect was stranded in submitting after Step 2.5 keep_redirect',
+  );
+
+  // Completing 'two' settles the turn via the watcher attached by Step 3.
+  finishTwo();
+  await until(
+    () =>
+      ledger.get('agent')?.status === 'completed' &&
+      ledger.getSubmission('agent', 'two')?.status === 'completed',
+  );
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, null);
+  assert.equal(ledger.getSubmission('agent', 'one')?.status, 'aborted');
+  assert.deepEqual(ledger.listAgentsWithPendingWork(), []);
+});
+
+test('M11.5 R1 L1: Step 3 settles missing child conversation handle only after conversation recovery completes', async t => {
+  // Part A: While models are not ready (conversation recovery not confirmed), do NOT settle missing handle.
+  let modelReadiness = 'starting';
+  const modelListeners: Array<() => void> = [];
+  const f1 = await fixture(t, {
+    reconcileRetryDelays: [20, 20],
+    models: {
+      readiness: () => modelReadiness,
+      onChange: fn => {
+        modelListeners.push(fn);
+      },
+    },
+  });
+  f1.ledger.insertPending(initial);
+  f1.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f1.ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  f1.ledger.markInterrupted('agent');
+
+  let conversationCalls = 0;
+  f1.harness.conversation = async () => {
+    conversationCalls++;
+    return undefined;
+  };
+  let recovered = false;
+  f1.conversations.ensureRecovered = async () => recovered;
+
+  f1.manager.ready();
+  await new Promise(resolve => setTimeout(resolve, 75));
+  assert.equal(f1.ledger.get('agent')?.status, 'interrupted');
+  assert.equal(f1.ledger.get('agent')?.redirectSubmissionId, 'two');
+  assert.equal(f1.ledger.getSubmission('agent', 'two')?.status, 'submitting');
+
+  // Even when models become ready, if ensureRecovered() returns false, still do NOT settle.
+  modelReadiness = 'ready';
+  for (const fn of modelListeners) fn();
+  await new Promise(resolve => setTimeout(resolve, 75));
+  assert.equal(f1.ledger.get('agent')?.status, 'interrupted');
+  assert.equal(f1.ledger.get('agent')?.redirectSubmissionId, 'two');
+
+  // Once conversation recovery completes and handle is still missing, settle cleanly and stop retrying.
+  recovered = true;
+  await until(
+    () =>
+      f1.ledger.get('agent')?.status === 'errored' &&
+      f1.ledger.get('agent')?.redirectSubmissionId === null &&
+      f1.ledger.getSubmission('agent', 'two')?.status === 'failed',
+    'missing child handle did not settle after conversation recovery completed',
+  );
+  assert.equal(f1.ledger.listOutboxByAgent('agent').at(-1)?.status, 'errored');
+
+  // Verify no unbounded retry loop continues after settlement.
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const callsAfterSettlement = conversationCalls;
+  await new Promise(resolve => setTimeout(resolve, 90));
+  assert.equal(conversationCalls, callsAfterSettlement, 'reconcile retry loop kept polling after settlement');
+
+  // Part B: Running agent with pending redirect and permanently missing handle settles both turns cleanly.
+  const f2 = await fixture(t, { reconcileRetryDelays: [20, 20] });
+  f2.ledger.insertPending(initial);
+  f2.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f2.ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  f2.harness.conversation = async () => undefined;
+
+  f2.manager.ready();
+  await until(
+    () =>
+      f2.ledger.get('agent')?.status === 'errored' &&
+      f2.ledger.get('agent')?.redirectSubmissionId === null,
+    'running agent with pending redirect and missing handle did not settle',
+  );
+  assert.equal(f2.ledger.getSubmission('agent', 'one')?.status, 'aborted');
+  assert.equal(f2.ledger.getSubmission('agent', 'two')?.status, 'failed');
+  assert.equal(f2.ledger.listOutboxByAgent('agent').at(-1)?.status, 'errored');
 });

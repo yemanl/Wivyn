@@ -497,8 +497,10 @@ export type ExecuteCallHost = {
   readonly connectorNames: () => string[];
   readonly isAttached: (rt: CallRuntimeHandle) => boolean;
   readonly ownsGeneration: (rt: CallRuntimeHandle, generation: number) => boolean;
+  readonly canJoinReconnect: (rt: CallRuntimeHandle, generation: number) => boolean;
   readonly toWireServer: (rt: CallRuntimeHandle) => McpServer;
-  readonly connect: (rt: CallRuntimeHandle) => Promise<boolean>;
+  readonly connect: (rt: CallRuntimeHandle, options?: { readonly fromMidFlightDrop?: boolean }) => Promise<boolean>;
+  readonly joinReconnect: (rt: CallRuntimeHandle, generation: number) => Promise<boolean>;
   readonly refreshTools: (rt: CallRuntimeHandle) => Promise<{ readonly ok: boolean }>;
   readonly closeClient: (rt: CallRuntimeHandle) => Promise<void>;
   readonly notifyChanged: () => void;
@@ -800,9 +802,19 @@ export async function executeConnectorCall(
 
       // Case D: Mid-flight transport drop after dispatch.
       if (isTransportDropError(error, clientClosed) || (ownsConnection && !rt.client)) {
-        if (wasReadOnly && allowMidFlightRetry && !retried && ownsConnection) {
+        const canJoinSiblingReconnect =
+          !ownsConnection &&
+          wasReadOnly &&
+          allowMidFlightRetry &&
+          !retried &&
+          host.canJoinReconnect(rt, dispatchedGen);
+        if (wasReadOnly && allowMidFlightRetry && !retried && (ownsConnection || canJoinSiblingReconnect)) {
           retried = true;
-          await host.connect(rt);
+          if (ownsConnection) {
+            await host.connect(rt, { fromMidFlightDrop: true });
+          } else {
+            await host.joinReconnect(rt, dispatchedGen);
+          }
           if (host.isAttached(rt) && rt.status === 'connected' && rt.client) {
             const freshTool = rt.tools.get(toolName);
             const freshErrors = freshTool ? validateJsonSchema(freshTool.inputSchema, args) : ['Tool missing after reconnect'];

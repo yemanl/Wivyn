@@ -20,9 +20,12 @@ export const MAX_DISCOVER_FULL_DESC_CHARS = 2_000;
 const MAX_SUMMARY_ANNOTATIONS_CHARS = 1_000;
 const MAX_REGEX_QUANTIFIERS = 10;
 const MAX_REGEX_VARIABLE_QUANTIFIERS = 3;
+const MAX_REGEX_VARIABLE_QUANTIFIERS_WITH_ALTERNATION = 1;
 const MAX_REGEX_UNBOUNDED_QUANTIFIERS = 2;
 const MAX_REGEX_GROUP_DEPTH = 4;
 const MAX_REGEX_REPEAT_BOUND = 20;
+const MAX_REGEX_ALTERNATION_GROUPS = 3;
+const MAX_REGEX_GROUPED_PIPES = 6;
 
 function truncateText(text: string, maxChars: number): string {
   const compact = text.replace(/\s+/g, ' ').trim();
@@ -82,7 +85,13 @@ function isUnsafeRegex(pattern: string): boolean {
   let quantifierCount = 0;
   let variableWidthCount = 0;
   let unboundedCount = 0;
-  const groupStack: Array<{ hasQuantifier: boolean; hasAlternation: boolean }> = [];
+  let alternationGroupCount = 0;
+  let groupedPipeCount = 0;
+  const groupStack: Array<{
+    hasQuantifier: boolean;
+    hasAlternation: boolean;
+    hasOwnAlternation: boolean;
+  }> = [];
 
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i]!;
@@ -117,19 +126,28 @@ function isUnsafeRegex(pattern: string): boolean {
           return true;
         }
       }
-      groupStack.push({ hasQuantifier: false, hasAlternation: false });
+      groupStack.push({ hasQuantifier: false, hasAlternation: false, hasOwnAlternation: false });
       continue;
     }
 
     if (ch === '|') {
       const top = groupStack.at(-1);
-      if (top) top.hasAlternation = true;
+      if (top) {
+        top.hasAlternation = true;
+        top.hasOwnAlternation = true;
+        groupedPipeCount += 1;
+        if (groupedPipeCount > MAX_REGEX_GROUPED_PIPES) return true;
+      }
       continue;
     }
 
     if (ch === ')') {
       const closed = groupStack.pop();
       if (!closed) continue;
+      if (closed.hasOwnAlternation) {
+        alternationGroupCount += 1;
+        if (alternationGroupCount > MAX_REGEX_ALTERNATION_GROUPS) return true;
+      }
       const next = pattern[i + 1];
       if (isQuantifierChar(next) || next === '?') {
         if (next !== '?' && (closed.hasQuantifier || closed.hasAlternation)) {
@@ -188,6 +206,12 @@ function isUnsafeRegex(pattern: string): boolean {
         i = parsed.endIndex;
       }
     }
+  }
+  if (
+    alternationGroupCount > 0 &&
+    variableWidthCount > MAX_REGEX_VARIABLE_QUANTIFIERS_WITH_ALTERNATION
+  ) {
+    return true;
   }
   return false;
 }
