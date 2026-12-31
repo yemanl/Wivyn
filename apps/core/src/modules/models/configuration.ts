@@ -459,6 +459,24 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
     return undefined;
   }
 
+  async function persist(input: ModelInput): Promise<ProviderConfiguration> {
+    const api: ProviderApi = input.gateway.api ?? 'openai-completions';
+    const apiKey = keyFor(input.gateway.baseUrl, api, input.gateway.apiKey);
+    if (!apiKey && !isLoopbackHttpEndpoint(input.gateway.baseUrl)) throw new ModuleError('key_required');
+    const gateway = {
+      ...input.gateway,
+      api,
+      baseUrl: normalizedEndpoint(input.gateway.baseUrl, api),
+      ...(apiKey ? { apiKey } : {}),
+    };
+    const saved = ModelInputSchema.parse({ ...input, gateway });
+    const temporary = join(home, `.config.${randomUUID()}.tmp`);
+    await writeFile(temporary, JSON.stringify(saved, null, 2) + '\n', { mode: 0o600 });
+    await rename(temporary, path);
+    file = saved;
+    return providerConfiguration(saved);
+  }
+
   return {
     keyFor,
     /** Current stored input when backed by file or environment. */
@@ -501,23 +519,12 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
       };
     },
     save(input: ModelInput) {
-      const next = queue.then(async () => {
-        const api: ProviderApi = input.gateway.api ?? 'openai-completions';
-        const apiKey = keyFor(input.gateway.baseUrl, api, input.gateway.apiKey);
-        if (!apiKey && !isLoopbackHttpEndpoint(input.gateway.baseUrl)) throw new ModuleError('key_required');
-        const gateway = {
-          ...input.gateway,
-          api,
-          baseUrl: normalizedEndpoint(input.gateway.baseUrl, api),
-          ...(apiKey ? { apiKey } : {}),
-        };
-        const saved = ModelInputSchema.parse({ ...input, gateway });
-        const temporary = join(home, `.config.${randomUUID()}.tmp`);
-        await writeFile(temporary, JSON.stringify(saved, null, 2) + '\n', { mode: 0o600 });
-        await rename(temporary, path);
-        file = saved;
-        return providerConfiguration(saved);
-      });
+      const next = queue.then(() => persist(input));
+      queue = next.then(() => {}, () => {});
+      return next;
+    },
+    saveIfCurrent(expected: ModelInput, input: ModelInput) {
+      const next = queue.then(() => (effective() === expected ? persist(input) : undefined));
       queue = next.then(() => {}, () => {});
       return next;
     },

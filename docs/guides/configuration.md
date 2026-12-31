@@ -15,10 +15,19 @@ Check the [channel roots](../architecture/storage.md) first. Paths below are rel
    follow the default. See [input fields and defaults](../reference/configuration.md).
 
 A key can be reused only at a matching normalized endpoint and protocol. Settings replies omit it.
-Use HTTPS for remote endpoints. Plain HTTP is limited to loopback. Configured model capabilities
-(`contextWindow` and `maxTokens`) come from the provider without artificial upper bounds, though
-`maxTokens` must remain below `contextWindow`. The following synthetic file
-illustrates the input shape. Replace the example ID and limits with those of a real model.
+Use HTTPS for remote endpoints. Plain HTTP is limited to loopback.
+
+Core refreshes the saved gateway's model catalog in the background at startup and when you sync
+models in Settings. For an existing model on the same gateway and protocol, provider-reported
+capabilities update the saved values. Missing capabilities retain their saved values. Newly
+discovered models use model-ID estimates for capabilities the gateway omits.
+
+Model context and output limits have no artificial upper bounds. `maxTokens` must remain below
+`contextWindow`. Saved thinking preferences are retained when reasoning remains supported and
+resolved against newly advertised thinking levels.
+
+The following synthetic file illustrates the input shape. Replace the example ID and limits with
+those of a real model.
 
 ### config.json
 

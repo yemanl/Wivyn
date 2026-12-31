@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SubmissionSchema, type ModelInput, type ProviderApi } from '@wivyn/protocol';
+import { inferModelCapabilities, SubmissionSchema, type ModelInput, type ProviderApi } from '@wivyn/protocol';
 import { openCore, settled, until } from '../../testing/core.js';
 import { probeModel } from './probe.js';
 
@@ -489,6 +489,107 @@ test('Anthropic, OpenAI Responses and Google Generative AI stream tools, images,
     await reopened.close();
     await serverA.close();
     await serverB.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Google discovery preserves saved capabilities omitted from model metadata', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-google-sparse-'));
+  let responseBody: Record<string, unknown> = {
+    models: [
+      {
+        name: 'models/gemini-2.5-pro',
+        outputTokenLimit: 512_000,
+      },
+      {
+        name: 'models/gemini-2.5-flash',
+      },
+    ],
+  };
+
+  const fixture = await startHttpFixture((req, _body, res) => {
+    if ((req.url ?? '').startsWith('/v1beta/models?')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(responseBody));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  const core = await openCore(root);
+  try {
+    const baseUrl = `${fixture.url}/v1beta`;
+    await core.models.save({
+      gateway: {
+        name: 'Google',
+        api: 'google-generative-ai',
+        baseUrl,
+        apiKey: 'gem-key',
+        models: [
+          {
+            id: 'gemini-2.5-pro',
+            contextWindow: 2_000_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking: 'high',
+            thinkingLevels: ['low', 'high', 'max'],
+            images: true,
+          },
+        ],
+      },
+      defaultModel: 'gemini-2.5-pro',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    const synced = await core.models.sync({
+      api: 'google-generative-ai',
+      baseUrl: fixture.url,
+      modelId: '',
+    });
+    const byId = new Map(synced.map(m => [m.id, m]));
+
+    const pro = byId.get('gemini-2.5-pro');
+    assert.ok(pro);
+    assert.equal(pro.contextWindow, 2_000_000);
+    assert.equal(pro.maxTokens, 512_000);
+    assert.equal(pro.reasoning, true);
+    assert.equal(pro.thinking, 'high');
+    assert.deepEqual(pro.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(pro.images, true);
+
+    const flash = byId.get('gemini-2.5-flash');
+    assert.ok(flash);
+    const inferredFlash = inferModelCapabilities('gemini-2.5-flash');
+    assert.equal(flash.contextWindow, inferredFlash.contextWindow);
+    assert.equal(flash.maxTokens, inferredFlash.maxTokens);
+    assert.equal(flash.reasoning, inferredFlash.reasoning);
+    assert.equal(flash.images, inferredFlash.images);
+
+    // Explicit thinking: false disables reasoning while preserving other saved fields.
+    responseBody = {
+      models: [
+        {
+          name: 'models/gemini-2.5-pro',
+          thinking: false,
+        },
+      ],
+    };
+    const [disabled] = await core.models.sync({
+      api: 'google-generative-ai',
+      baseUrl,
+      modelId: '',
+    });
+    assert.ok(disabled);
+    assert.equal(disabled.id, 'gemini-2.5-pro');
+    assert.equal(disabled.contextWindow, 2_000_000);
+    assert.equal(disabled.maxTokens, 64_000);
+    assert.equal(disabled.reasoning, false);
+    assert.equal(disabled.thinking, undefined);
+    assert.equal(disabled.thinkingLevels, undefined);
+    assert.equal(disabled.images, true);
+  } finally {
+    await core.close();
+    await fixture.close();
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openCore } from '../../testing/core.js';
 import { probeModel } from './probe.js';
-import type { ModelInput } from '@wivyn/protocol';
+import { inferModelCapabilities, type ModelInput } from '@wivyn/protocol';
 
 test('draft probes use effective environment credentials only at the same endpoint, without persisting or applying', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-probe-'));
@@ -132,5 +132,119 @@ test('probeModel parses multiline SSE events with LF and CRLF and enforces bound
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test('draft sync preserves capabilities only for the same saved gateway and protocol', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-draft-sync-match-'));
+  const modelId = 'o3';
+  const makeServer = () => createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ data: [{ id: modelId }] }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  const serverA = makeServer();
+  const serverB = makeServer();
+  await new Promise<void>(resolve => serverA.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => serverB.listen(0, '127.0.0.1', resolve));
+  const addrA = serverA.address();
+  const addrB = serverB.address();
+  assert.ok(addrA && typeof addrA !== 'string' && addrB && typeof addrB !== 'string');
+  const baseUrlA = `http://127.0.0.1:${addrA.port}/v1`;
+  const baseUrlB = `http://127.0.0.1:${addrB.port}/v1`;
+
+  const core = await openCore(root, {
+    env: {
+      WIVYN_MODEL_ENABLED: '1',
+      WIVYN_MODEL_BASE_URL: baseUrlA,
+      WIVYN_MODEL_ID: modelId,
+      WIVYN_MODEL_API_KEY: 'env-key',
+    },
+  });
+  try {
+    // Environment-only synthetic defaults do not suppress ordinary initial discovery inference.
+    assert.equal((await core.models.settings({})).modelSource, 'environment');
+    const inferred = inferModelCapabilities(modelId);
+    const [envSynced] = await core.models.sync({ api: 'openai-completions', baseUrl: baseUrlA, modelId: '' });
+    assert.ok(envSynced);
+    assert.equal(envSynced.contextWindow, inferred.contextWindow);
+    assert.equal(envSynced.maxTokens, inferred.maxTokens);
+    assert.equal(envSynced.reasoning, inferred.reasoning);
+    assert.equal(envSynced.images, inferred.images);
+
+    // Save custom file-backed capabilities on gateway A.
+    const customModel = {
+      id: modelId,
+      contextWindow: 1_000_000,
+      maxTokens: 384_000,
+      reasoning: true,
+      thinking: 'high' as const,
+      thinkingLevels: ['low', 'high', 'max'] as ('low' | 'high' | 'max')[],
+      images: false,
+    };
+    await core.models.save({
+      gateway: {
+        name: 'Gateway A',
+        api: 'openai-completions',
+        baseUrl: baseUrlA,
+        models: [customModel],
+      },
+      defaultModel: modelId,
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    // Matching saved endpoint and API retain configured capabilities.
+    const [matched] = await core.models.sync({ api: 'openai-completions', baseUrl: baseUrlA, modelId: '' });
+    assert.ok(matched);
+    assert.equal(matched.contextWindow, 1_000_000);
+    assert.equal(matched.maxTokens, 384_000);
+    assert.equal(matched.reasoning, true);
+    assert.equal(matched.thinking, 'high');
+    assert.deepEqual(matched.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(matched.images, false);
+
+    // A normalized trailing-slash variant also matches.
+    const [slashMatched] = await core.models.sync({ api: 'openai-completions', baseUrl: `${baseUrlA}/`, modelId: '' });
+    assert.ok(slashMatched);
+    assert.equal(slashMatched.contextWindow, 1_000_000);
+    assert.equal(slashMatched.maxTokens, 384_000);
+    assert.equal(slashMatched.thinking, 'high');
+
+    // A different gateway does not inherit the previous gateway's limits or thinking.
+    const [otherGateway] = await core.models.sync({ api: 'openai-completions', baseUrl: baseUrlB, modelId: '' });
+    assert.ok(otherGateway);
+    assert.equal(otherGateway.contextWindow, inferred.contextWindow);
+    assert.equal(otherGateway.maxTokens, inferred.maxTokens);
+    assert.equal(otherGateway.thinking, 'medium');
+    assert.equal(otherGateway.thinkingLevels, undefined);
+    assert.equal(otherGateway.images, inferred.images);
+
+    // A different API on the same endpoint does not inherit previous capabilities.
+    const [otherApi] = await core.models.sync({ api: 'openai-responses', baseUrl: baseUrlA, modelId: '' });
+    assert.ok(otherApi);
+    assert.equal(otherApi.contextWindow, inferred.contextWindow);
+    assert.equal(otherApi.maxTokens, inferred.maxTokens);
+    assert.equal(otherApi.thinking, 'medium');
+    assert.equal(otherApi.thinkingLevels, undefined);
+    assert.equal(otherApi.images, inferred.images);
+
+    // Existing saved configuration remains unchanged until explicitly saved.
+    const persisted = (await core.models.settings({})).model?.gateway.models[0];
+    assert.ok(persisted);
+    assert.equal(persisted.contextWindow, 1_000_000);
+    assert.equal(persisted.maxTokens, 384_000);
+    assert.equal(persisted.thinking, 'high');
+    assert.deepEqual(persisted.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(persisted.images, false);
+  } finally {
+    await core.close();
+    serverA.closeAllConnections();
+    serverB.closeAllConnections();
+    await new Promise<void>(resolve => serverA.close(() => resolve()));
+    await new Promise<void>(resolve => serverB.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
   }
 });

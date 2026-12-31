@@ -5,8 +5,11 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { models, ModelInputSchema, SubmissionSchema, type ModelInput } from '@wivyn/protocol';
+import { inferModelCapabilities, models, ModelInputSchema, SubmissionSchema, type ModelInput } from '@wivyn/protocol';
+import { defineModule } from '../../runtime/module.js';
 import { openCore, until } from '../../testing/core.js';
+import { openConfigFile } from './configuration.js';
+import type { ModelsApi } from './index.js';
 
 test('model settings persist single-gateway configurations privately, isolate credentials and change the live Harness model', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-model-settings-'));
@@ -194,6 +197,116 @@ test('models.sync maps Magpie /v1/models metadata accurately', async () => {
         images: false,
       },
     ]);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('models.sync preserves flat metadata precedence and tolerates malformed optional nested metadata', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mixed-shape-sync-'));
+  const server = createServer((request, response) => {
+    assert.equal(request.url, '/v1/models');
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({
+      data: [
+        {
+          id: 'flat-wins',
+          context_window: 500_000,
+          max_output_tokens: 64_000,
+          limit: { context: 1_000_000, output: 128_000 },
+          reasoning: false,
+          capabilities: { reasoning: { supported: true, effort: ['low', 'high'] } },
+        },
+        {
+          id: 'flat-levels',
+          context_window: 300_000,
+          max_output_tokens: 32_000,
+          reasoning_levels: ['low', 'medium'],
+          capabilities: { reasoning: { supported: true, effort: ['high', 'max'] } },
+        },
+        {
+          id: 'legacy-fields',
+          context_length: 256_000,
+          limit: { context: 128_000 },
+          max_input_tokens: 64_000,
+          max_output_tokens: 16_384,
+          supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }],
+          modalities: { input: ['text', 'image'] },
+        },
+        {
+          id: 'limit-over-input',
+          limit: { context: 400_000 },
+          max_input_tokens: 128_000,
+          modalities: { input: ['text'] },
+        },
+        {
+          id: 'input-only',
+          max_input_tokens: 150_000,
+        },
+        {
+          id: 'malformed-meta',
+          context_window: 100_000,
+          max_output_tokens: 10_000,
+          limit: { context: 'bad', output: -1 },
+          capabilities: { reasoning: 'sometimes' },
+        },
+        {
+          id: 'malformed-containers',
+          context_window: 90_000,
+          max_output_tokens: 9_000,
+          limit: 'unlimited',
+          capabilities: ['vision', 'tools'],
+        },
+      ],
+    }));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const core = await openCore(root);
+  try {
+    const synced = await core.models.sync({
+      api: 'openai-completions',
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      modelId: '',
+    });
+    const byId = new Map(synced.map(m => [m.id, m]));
+
+    assert.deepEqual(byId.get('flat-wins'), {
+      id: 'flat-wins',
+      contextWindow: 500_000,
+      maxTokens: 64_000,
+      reasoning: false,
+      images: false,
+    });
+    assert.deepEqual(byId.get('flat-levels'), {
+      id: 'flat-levels',
+      contextWindow: 300_000,
+      maxTokens: 32_000,
+      reasoning: true,
+      thinking: 'medium',
+      thinkingLevels: ['low', 'medium'],
+      images: false,
+    });
+    assert.deepEqual(byId.get('legacy-fields'), {
+      id: 'legacy-fields',
+      contextWindow: 256_000,
+      maxTokens: 16_384,
+      reasoning: true,
+      thinking: 'high',
+      thinkingLevels: ['low', 'high'],
+      images: true,
+    });
+    assert.equal(byId.get('limit-over-input')?.contextWindow, 400_000);
+    assert.equal(byId.get('limit-over-input')?.images, false);
+    assert.equal(byId.get('input-only')?.contextWindow, 150_000);
+    assert.equal(byId.get('malformed-meta')?.contextWindow, 100_000);
+    assert.equal(byId.get('malformed-meta')?.maxTokens, 10_000);
+    assert.equal(byId.get('malformed-containers')?.contextWindow, 90_000);
+    assert.equal(byId.get('malformed-containers')?.maxTokens, 9_000);
   } finally {
     await core.close();
     server.closeAllConnections();
@@ -526,5 +639,743 @@ test('model sync preserves provider-advertised context windows and output limits
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('models.sync maps OpenCode nested limits and reasoning capabilities', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-opencode-sync-'));
+  const home = join(root, 'home');
+  const server = createServer((request, response) => {
+    assert.equal(request.url, '/v1/models');
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({
+      object: 'list',
+      data: [
+        {
+          id: 'opencode-go/deepseek-v4.1-flash-fast',
+          limit: {
+            context: 1_000_000,
+            output: 384_000,
+          },
+          capabilities: {
+            reasoning: {
+              supported: true,
+              effort: ['low', 'high', 'max'],
+            },
+            tools: {
+              supported: true,
+            },
+          },
+        },
+      ],
+    }));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const core = await openCore(root);
+  try {
+    const synced = await core.models.sync({
+      api: 'openai-completions',
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      modelId: '',
+    });
+    assert.deepEqual(synced, [
+      {
+        id: 'opencode-go/deepseek-v4.1-flash-fast',
+        group: 'opencode-go',
+        contextWindow: 1_000_000,
+        maxTokens: 384_000,
+        reasoning: true,
+        thinking: 'high',
+        thinkingLevels: ['low', 'high', 'max'],
+        images: false,
+      },
+    ]);
+    assert.equal((await core.models.settings({})).modelSource, 'none');
+    await assert.rejects(readFile(join(home, 'config.json')), { code: 'ENOENT' });
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('background sync preserves configured capabilities when discovery returns only model IDs', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-preserve-'));
+  const home = join(root, 'home');
+  let serveCatalog = false;
+  const server = createServer((request, response) => {
+    if (serveCatalog && request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        data: [
+          { id: 'opencode-go/deepseek-v4.1-flash-fast' },
+          { id: 'new-model' },
+        ],
+      }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  let core = await openCore(root);
+  try {
+    await core.models.save({
+      gateway: {
+        name: 'OpenCode',
+        api: 'openai-completions',
+        baseUrl,
+        models: [
+          {
+            id: 'opencode-go/deepseek-v4.1-flash-fast',
+            contextWindow: 1_000_000,
+            maxTokens: 384_000,
+            reasoning: true,
+            thinking: 'high',
+            thinkingLevels: ['low', 'high', 'max'],
+            images: true,
+          },
+        ],
+      },
+      defaultModel: 'opencode-go/deepseek-v4.1-flash-fast',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    await core.close();
+
+    serveCatalog = true;
+    core = await openCore(root);
+    await until(async () => {
+      const current = await core.models.settings({});
+      return Boolean(current.model?.gateway.models.some(m => m.id === 'new-model'));
+    });
+
+    const settings = await core.models.settings({});
+    assert.equal(settings.model?.defaultModel, 'opencode-go/deepseek-v4.1-flash-fast');
+    const saved = settings.model?.gateway.models.find(m => m.id === 'opencode-go/deepseek-v4.1-flash-fast');
+    assert.ok(saved);
+    assert.equal(saved.contextWindow, 1_000_000);
+    assert.equal(saved.maxTokens, 384_000);
+    assert.equal(saved.reasoning, true);
+    assert.equal(saved.thinking, 'high');
+    assert.deepEqual(saved.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(saved.images, true);
+
+    const added = settings.model?.gateway.models.find(m => m.id === 'new-model');
+    assert.ok(added);
+    const inferredNew = inferModelCapabilities('new-model');
+    assert.equal(added.contextWindow, inferredNew.contextWindow);
+    assert.equal(added.maxTokens, inferredNew.maxTokens);
+    assert.equal(added.reasoning, inferredNew.reasoning);
+    assert.equal(added.images, inferredNew.images);
+
+    const composer = await core.models.composer({});
+    const composerModel = composer.models.find(m => m.id === 'opencode-go/deepseek-v4.1-flash-fast');
+    assert.equal(composerModel?.contextWindow, 1_000_000);
+    assert.deepEqual(composerModel?.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(composer.thinking, 'high');
+    assert.equal(composer.images, true);
+
+    const onDisk = ModelInputSchema.parse(JSON.parse(await readFile(join(home, 'config.json'), 'utf8')));
+    const diskModel = onDisk.gateway.models.find(m => m.id === 'opencode-go/deepseek-v4.1-flash-fast');
+    assert.ok(diskModel);
+    assert.equal(diskModel.contextWindow, 1_000_000);
+    assert.equal(diskModel.maxTokens, 384_000);
+    assert.equal(diskModel.reasoning, true);
+    assert.equal(diskModel.thinking, 'high');
+    assert.deepEqual(diskModel.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(diskModel.images, true);
+
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+
+    core = await openCore(root);
+    const offline = await core.models.settings({});
+    const offlineModel = offline.model?.gateway.models.find(m => m.id === 'opencode-go/deepseek-v4.1-flash-fast');
+    assert.ok(offlineModel);
+    assert.equal(offlineModel.contextWindow, 1_000_000);
+    assert.equal(offlineModel.maxTokens, 384_000);
+    assert.equal(offlineModel.reasoning, true);
+    assert.equal(offlineModel.thinking, 'high');
+    assert.deepEqual(offlineModel.thinkingLevels, ['low', 'high', 'max']);
+    assert.equal(offlineModel.images, true);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('model discovery respects explicit nested reasoning booleans', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-nested-reasoning-'));
+  const server = createServer((request, response) => {
+    assert.equal(request.url, '/v1/models');
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({
+      data: [
+        {
+          id: 'deepseek-chat',
+          capabilities: { reasoning: true },
+        },
+        {
+          id: 'deepseek-r1',
+          capabilities: { reasoning: false },
+        },
+        {
+          id: 'deepseek-r1-object',
+          capabilities: {
+            reasoning: { supported: false, effort: ['high'] },
+          },
+        },
+        {
+          id: 'custom-model',
+          capabilities: {
+            reasoning: { effort: ['MAX', 'low', 'none', 'low', 'unknown'] },
+          },
+        },
+      ],
+    }));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const core = await openCore(root);
+  try {
+    const synced = await core.models.sync({
+      api: 'openai-completions',
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      modelId: '',
+    });
+    const byId = new Map(synced.map(m => [m.id, m]));
+
+    const chat = byId.get('deepseek-chat');
+    assert.ok(chat);
+    assert.equal(chat.reasoning, true);
+    assert.equal(chat.thinking, 'medium');
+
+    const r1 = byId.get('deepseek-r1');
+    assert.ok(r1);
+    assert.equal(r1.reasoning, false);
+    assert.equal(r1.thinking, undefined);
+    assert.equal(r1.thinkingLevels, undefined);
+
+    const r1Object = byId.get('deepseek-r1-object');
+    assert.ok(r1Object);
+    assert.equal(r1Object.reasoning, false);
+    assert.equal(r1Object.thinking, undefined);
+    assert.equal(r1Object.thinkingLevels, undefined);
+
+    const custom = byId.get('custom-model');
+    assert.ok(custom);
+    assert.equal(custom.reasoning, true);
+    assert.deepEqual(custom.thinkingLevels, ['off', 'low', 'max']);
+    assert.equal(custom.thinking, 'low');
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('model sync updates only provider-reported capabilities', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-partial-sync-'));
+  let payload: Record<string, unknown>[] = [];
+  const server = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ data: payload }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  const core = await openCore(root);
+  try {
+    const modelId = 'opencode-go/deepseek-v4.1-flash-fast';
+    await core.models.save({
+      gateway: {
+        name: 'OpenCode',
+        api: 'openai-completions',
+        baseUrl,
+        models: [
+          {
+            id: modelId,
+            contextWindow: 1_000_000,
+            maxTokens: 384_000,
+            reasoning: true,
+            thinking: 'high',
+            images: true,
+          },
+        ],
+      },
+      defaultModel: modelId,
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    const cases: {
+      entry: Record<string, unknown>;
+      contextWindow: number;
+      maxTokens: number;
+      reasoning: boolean;
+      thinking: string | undefined;
+      images?: boolean;
+    }[] = [
+      { entry: { id: modelId }, contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, thinking: 'high' },
+      { entry: { id: modelId, limit: { context: 2_000_000 } }, contextWindow: 2_000_000, maxTokens: 384_000, reasoning: true, thinking: 'high' },
+      { entry: { id: modelId, limit: { output: 512_000 } }, contextWindow: 1_000_000, maxTokens: 512_000, reasoning: true, thinking: 'high' },
+      { entry: { id: modelId, limit: { context: 128_000 } }, contextWindow: 128_000, maxTokens: 127_999, reasoning: true, thinking: 'high' },
+      { entry: { id: modelId, capabilities: { reasoning: { supported: false } } }, contextWindow: 1_000_000, maxTokens: 384_000, reasoning: false, thinking: undefined },
+      { entry: { id: modelId, capabilities: { reasoning: { supported: true } } }, contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, thinking: 'high' },
+      { entry: { id: modelId, modalities: { input: ['text'] } }, contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, thinking: 'high', images: false },
+      {
+        entry: {
+          id: modelId,
+          limit: { context: 64_000, output: 8_192 },
+          capabilities: { reasoning: { supported: false } },
+        },
+        contextWindow: 64_000,
+        maxTokens: 8_192,
+        reasoning: false,
+        thinking: undefined,
+      },
+    ];
+
+    for (const item of cases) {
+      payload = [item.entry];
+      const [model] = await core.models.sync({ api: 'openai-completions', baseUrl, modelId: '' });
+      assert.ok(model);
+      assert.equal(model.contextWindow, item.contextWindow);
+      assert.equal(model.maxTokens, item.maxTokens);
+      assert.equal(model.reasoning, item.reasoning);
+      assert.equal(model.thinking, item.thinking);
+      assert.equal(model.images, item.images ?? true);
+    }
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('model sync retains thinking preferences and reconciles newly advertised levels', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-thinking-reconcile-'));
+  let payload: Record<string, unknown>[] = [];
+  const server = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ data: payload }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  const core = await openCore(root);
+  try {
+    await core.models.save({
+      gateway: {
+        name: 'OpenCode',
+        api: 'openai-completions',
+        baseUrl,
+        models: [
+          {
+            id: 'saved-high',
+            contextWindow: 500_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking: 'high',
+            thinkingLevels: ['low', 'high', 'max'],
+            images: false,
+          },
+          {
+            id: 'saved-off',
+            contextWindow: 500_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking: 'off',
+            images: false,
+          },
+          {
+            id: 'saved-medium',
+            contextWindow: 500_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking: 'medium',
+            thinkingLevels: ['low', 'medium', 'high'],
+            images: false,
+          },
+          {
+            id: 'disable-me',
+            contextWindow: 500_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking: 'high',
+            thinkingLevels: ['low', 'high'],
+            images: false,
+          },
+        ],
+      },
+      defaultModel: 'saved-high',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    payload = [
+      { id: 'saved-high' },
+      { id: 'saved-off' },
+      {
+        id: 'saved-medium',
+        capabilities: { reasoning: { supported: true, effort: ['low', 'high', 'max'] } },
+      },
+      {
+        id: 'disable-me',
+        capabilities: { reasoning: { supported: false } },
+      },
+      {
+        id: 'brand-new-reasoning',
+        capabilities: { reasoning: { supported: true, effort: ['low', 'high', 'max'] } },
+      },
+    ];
+
+    const synced = await core.models.sync({ api: 'openai-completions', baseUrl, modelId: '' });
+    const byId = new Map(synced.map(m => [m.id, m]));
+
+    assert.equal(byId.get('saved-high')?.thinking, 'high');
+    assert.deepEqual(byId.get('saved-high')?.thinkingLevels, ['low', 'high', 'max']);
+
+    assert.equal(byId.get('saved-off')?.reasoning, true);
+    assert.equal(byId.get('saved-off')?.thinking, 'off');
+
+    assert.equal(byId.get('saved-medium')?.thinking, 'high');
+    assert.deepEqual(byId.get('saved-medium')?.thinkingLevels, ['low', 'high', 'max']);
+
+    assert.equal(byId.get('disable-me')?.reasoning, false);
+    assert.equal(byId.get('disable-me')?.thinking, undefined);
+    assert.equal(byId.get('disable-me')?.thinkingLevels, undefined);
+
+    assert.equal(byId.get('brand-new-reasoning')?.reasoning, true);
+    assert.equal(byId.get('brand-new-reasoning')?.thinking, 'high');
+    assert.deepEqual(byId.get('brand-new-reasoning')?.thinkingLevels, ['low', 'high', 'max']);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a delayed background model refresh cannot overwrite newer settings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-stale-bg-refresh-'));
+  const home = join(root, 'home');
+  let holdBackground = false;
+  let backgroundArrived = false;
+  let releaseBackground: (() => void) | undefined;
+
+  const server = createServer((request, response) => {
+    if (holdBackground && request.method === 'GET' && request.url === '/v1/models') {
+      holdBackground = false;
+      backgroundArrived = true;
+      void new Promise<void>(resolve => {
+        releaseBackground = resolve;
+      }).then(() => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({
+          data: [
+            { id: 'model-a', limit: { context: 100_000, output: 16_000 } },
+            { id: 'stale-model' },
+          ],
+        }));
+      });
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  let core = await openCore(root);
+  try {
+    // 1. Save configuration A and reopen Core.
+    await core.models.save({
+      gateway: {
+        name: 'Gateway A',
+        api: 'openai-completions',
+        baseUrl,
+        models: [
+          {
+            id: 'model-a',
+            contextWindow: 500_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking: 'medium',
+            images: false,
+          },
+        ],
+      },
+      defaultModel: 'model-a',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    await core.close();
+
+    // 2-3. Hold the loopback /models response pending and wait until background sync arrives.
+    holdBackground = true;
+    let modelsApi!: () => ModelsApi;
+    core = await openCore(root, {
+      extra: [defineModule(ctx => { modelsApi = () => ctx.use('models'); return { name: 'probe-bg-sync' }; })],
+    });
+    await until(() => backgroundArrived);
+
+    // 4. Save configuration B with different model limits, thinking and gateway name.
+    await core.models.save({
+      gateway: {
+        name: 'Gateway B',
+        api: 'openai-completions',
+        baseUrl,
+        models: [
+          {
+            id: 'model-b',
+            contextWindow: 2_000_000,
+            maxTokens: 384_000,
+            reasoning: true,
+            thinking: 'high',
+            thinkingLevels: ['low', 'high', 'max'],
+            images: true,
+          },
+        ],
+      },
+      defaultModel: 'model-b',
+      compaction: { enabled: true, thresholdPercent: 90 },
+    });
+
+    // 5-6. Release the original response and wait for background refresh processing to finish.
+    releaseBackground?.();
+    await modelsApi().backgroundSyncSettled();
+
+    // 7. Assert settings and on-disk configuration still contain B.
+    const settings = await core.models.settings({});
+    assert.equal(settings.model?.gateway.name, 'Gateway B');
+    assert.equal(settings.model?.defaultModel, 'model-b');
+    assert.deepEqual(settings.model?.gateway.models, [
+      {
+        id: 'model-b',
+        contextWindow: 2_000_000,
+        maxTokens: 384_000,
+        reasoning: true,
+        thinking: 'high',
+        thinkingLevels: ['low', 'high', 'max'],
+        images: true,
+      },
+    ]);
+
+    const onDisk = ModelInputSchema.parse(JSON.parse(await readFile(join(home, 'config.json'), 'utf8')));
+    assert.equal(onDisk.gateway.name, 'Gateway B');
+    assert.equal(onDisk.defaultModel, 'model-b');
+    assert.equal(onDisk.gateway.models.length, 1);
+    assert.equal(onDisk.gateway.models[0]?.id, 'model-b');
+    assert.equal(onDisk.gateway.models[0]?.contextWindow, 2_000_000);
+    assert.equal(onDisk.gateway.models[0]?.maxTokens, 384_000);
+    assert.equal(onDisk.gateway.models[0]?.thinking, 'high');
+
+    // 8. Reopen Core and verify durability.
+    await core.close();
+    core = await openCore(root);
+    const reopened = await core.models.settings({});
+    assert.equal(reopened.model?.gateway.name, 'Gateway B');
+    assert.equal(reopened.model?.defaultModel, 'model-b');
+    assert.equal(reopened.model?.gateway.models[0]?.contextWindow, 2_000_000);
+    assert.equal(reopened.model?.gateway.models[0]?.maxTokens, 384_000);
+    assert.equal(reopened.model?.gateway.models[0]?.thinking, 'high');
+  } finally {
+    releaseBackground?.();
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('manual sync reconciles against a newer thinking preference saved while discovery is pending', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-manual-sync-race-'));
+  const home = join(root, 'home');
+  const modelId = 'opencode-go/deepseek-v4.1-flash-fast';
+  let syncArrived = false;
+  let releaseSync: (() => void) | undefined;
+
+  const server = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      syncArrived = true;
+      void new Promise<void>(resolve => {
+        releaseSync = resolve;
+      }).then(() => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({
+          data: [{ id: modelId, reasoning: true }],
+        }));
+      });
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  const core = await openCore(root);
+  try {
+    const baseModel = {
+      id: modelId,
+      contextWindow: 1_000_000,
+      maxTokens: 384_000,
+      reasoning: true,
+      images: true,
+    };
+    await core.models.save({
+      gateway: {
+        name: 'OpenCode',
+        api: 'openai-completions',
+        baseUrl,
+        models: [{ ...baseModel, thinking: 'high' }],
+      },
+      defaultModel: modelId,
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    const pendingSync = core.models.sync({ api: 'openai-completions', baseUrl, modelId: '' });
+    await until(() => syncArrived);
+
+    // Owner changes thinking to low while discovery is still in flight.
+    await core.models.save({
+      gateway: {
+        name: 'OpenCode',
+        api: 'openai-completions',
+        baseUrl,
+        models: [{ ...baseModel, thinking: 'low' }],
+      },
+      defaultModel: modelId,
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    releaseSync?.();
+    const synced = await pendingSync;
+    assert.equal(synced.length, 1);
+    assert.equal(synced[0]?.thinking, 'low');
+    assert.equal(synced[0]?.contextWindow, 1_000_000);
+    assert.equal(synced[0]?.maxTokens, 384_000);
+    assert.equal(synced[0]?.reasoning, true);
+    assert.equal(synced[0]?.images, true);
+
+    // Saving the synced result (as SettingsStore.syncGateway does) keeps the newer low preference.
+    await core.models.save({
+      gateway: {
+        name: 'OpenCode',
+        api: 'openai-completions',
+        baseUrl,
+        models: synced,
+      },
+      defaultModel: modelId,
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    const settings = await core.models.settings({});
+    assert.equal(settings.model?.gateway.models[0]?.thinking, 'low');
+    const onDisk = ModelInputSchema.parse(JSON.parse(await readFile(join(home, 'config.json'), 'utf8')));
+    assert.equal(onDisk.gateway.models[0]?.thinking, 'low');
+  } finally {
+    releaseSync?.();
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('openConfigFile saveIfCurrent skips stale queued writes and recovers from rejected saves', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'wivyn-config-queue-'));
+  try {
+    const configFile = await openConfigFile(home, {});
+    const makeConfig = (name: string, modelId: string, thinking: 'low' | 'medium' | 'high'): ModelInput => ({
+      gateway: {
+        name,
+        api: 'openai-completions',
+        baseUrl: 'http://127.0.0.1:41234/v1',
+        models: [
+          {
+            id: modelId,
+            contextWindow: 500_000,
+            maxTokens: 64_000,
+            reasoning: true,
+            thinking,
+            images: false,
+          },
+        ],
+      },
+      defaultModel: modelId,
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    const configA = makeConfig('Gateway A', 'model-a', 'medium');
+    const configB = makeConfig('Gateway B', 'model-b', 'high');
+    const staleInput = makeConfig('Gateway Stale', 'model-stale', 'low');
+    const configC = makeConfig('Gateway C', 'model-c', 'low');
+    const configD = makeConfig('Gateway D', 'model-d', 'medium');
+
+    // 1. Save and capture configuration A.
+    await configFile.save(configA);
+    const capturedA = configFile.currentInput();
+    assert.ok(capturedA);
+
+    // 2-3. Enqueue an ordinary save of B, then immediately enqueue saveIfCurrent(A, staleInput) without awaiting B.
+    const saveB = configFile.save(configB);
+    const staleSave = configFile.saveIfCurrent(capturedA, staleInput);
+
+    // 4. Verify the conditional save returns undefined and B remains current and on disk.
+    const [resultB, staleResult] = await Promise.all([saveB, staleSave]);
+    assert.equal(resultB.gatewayName, 'Gateway B');
+    assert.equal(staleResult, undefined);
+    assert.equal(configFile.currentInput()?.gateway.name, 'Gateway B');
+    const onDiskB = ModelInputSchema.parse(JSON.parse(await readFile(join(home, 'config.json'), 'utf8')));
+    assert.equal(onDiskB.gateway.name, 'Gateway B');
+    assert.equal(onDiskB.defaultModel, 'model-b');
+
+    // 5. Verify a rejected save does not poison subsequent queued writes (for both save and saveIfCurrent).
+    const capturedB = configFile.currentInput();
+    assert.ok(capturedB);
+    const invalidRemoteNoKey: ModelInput = {
+      ...configB,
+      gateway: { ...configB.gateway, baseUrl: 'https://remote.example/v1' },
+    };
+
+    const rejectedSave = configFile.save(invalidRemoteNoKey);
+    const queuedAfterSaveRejection = configFile.saveIfCurrent(capturedB, configC);
+    await assert.rejects(rejectedSave, /key_required/);
+    const resultC = await queuedAfterSaveRejection;
+    assert.ok(resultC);
+    assert.equal(resultC.gatewayName, 'Gateway C');
+
+    const capturedC = configFile.currentInput();
+    assert.ok(capturedC);
+    const rejectedConditional = configFile.saveIfCurrent(capturedC, invalidRemoteNoKey);
+    const queuedAfterConditionalRejection = configFile.save(configD);
+    await assert.rejects(rejectedConditional, /key_required/);
+    const resultD = await queuedAfterConditionalRejection;
+    assert.equal(resultD.gatewayName, 'Gateway D');
+
+    const onDiskD = ModelInputSchema.parse(JSON.parse(await readFile(join(home, 'config.json'), 'utf8')));
+    assert.equal(onDiskD.gateway.name, 'Gateway D');
+    assert.equal(onDiskD.defaultModel, 'model-d');
+  } finally {
+    await rm(home, { recursive: true, force: true });
   }
 });
