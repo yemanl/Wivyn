@@ -15,7 +15,9 @@ Check the [channel roots](../architecture/storage.md) first. Paths below are rel
    follow the default. See [input fields and defaults](../reference/configuration.md).
 
 A key can be reused only at a matching normalized endpoint and protocol. Settings replies omit it.
-Use HTTPS for remote endpoints. Plain HTTP is limited to loopback. The following synthetic file
+Use HTTPS for remote endpoints. Plain HTTP is limited to loopback. Configured model capabilities
+(`contextWindow` and `maxTokens`) come from the provider without artificial upper bounds, though
+`maxTokens` must remain below `contextWindow`. The following synthetic file
 illustrates the input shape. Replace the example ID and limits with those of a real model.
 
 ### config.json

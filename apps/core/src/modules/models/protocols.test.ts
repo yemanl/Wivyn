@@ -78,11 +78,11 @@ test('probeModel supports sync, pagination, pure-reasoning test and redirect blo
       assert.equal(url.includes('gem-key'), false);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (!url.includes('pageToken=')) {
-        res.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-pro' }], nextPageToken: 'page-2' }));
+        res.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-pro', inputTokenLimit: 1_000_000, outputTokenLimit: 384_000 }], nextPageToken: 'page-2' }));
       } else if (repeatGoogleToken) {
         res.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash' }], nextPageToken: 'page-2' }));
       } else {
-        res.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash' }] }));
+        res.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', inputTokenLimit: 5_000_000, outputTokenLimit: 512_000 }] }));
       }
       return;
     }
@@ -118,10 +118,14 @@ test('probeModel supports sync, pagination, pure-reasoning test and redirect blo
       [],
     );
 
-    // Google Generative AI (bare host defaults to `/v1beta`, strips `models/`, paginates)
+    // Google Generative AI (bare host defaults to `/v1beta`, strips `models/`, paginates, preserves unclipped limits)
+    const googleSynced = await probeModel({ api: 'google-generative-ai', baseUrl: fixture.url, modelId: '', apiKey: 'gem-key' }, 'model_sync');
     assert.deepEqual(
-      (await probeModel({ api: 'google-generative-ai', baseUrl: fixture.url, modelId: '', apiKey: 'gem-key' }, 'model_sync')).map(m => m.id),
-      ['gemini-2.5-pro', 'gemini-2.5-flash'],
+      googleSynced.map(m => ({ id: m.id, contextWindow: m.contextWindow, maxTokens: m.maxTokens })),
+      [
+        { id: 'gemini-2.5-pro', contextWindow: 1_000_000, maxTokens: 384_000 },
+        { id: 'gemini-2.5-flash', contextWindow: 5_000_000, maxTokens: 512_000 },
+      ],
     );
     assert.deepEqual(
       await probeModel({ api: 'google-generative-ai', baseUrl: fixture.url, modelId: 'models/gemini-2.5-pro', apiKey: 'gem-key' }, 'model_test'),

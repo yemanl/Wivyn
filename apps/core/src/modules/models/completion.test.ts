@@ -139,3 +139,68 @@ for (const mode of ['whitespace', 'timeout', 'abort', 'normal'] as const) {
     } finally { clearTimeout(timer); await core.close(); await server.close(); await rm(root, { recursive: true, force: true }); }
   });
 }
+
+test('auxiliary completions send provider-advertised maxTokens above legacy ceilings and honor smaller or oversized request budgets', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-completion-large-caps-'));
+  let ctx!: ModuleContext;
+  const caps: number[] = [];
+  const server = await gateway((body, response) => {
+    const raw = body as { max_completion_tokens?: number; max_tokens?: number };
+    caps.push(Number(raw.max_completion_tokens ?? raw.max_tokens));
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('OK'));
+  });
+  const core = await openCore(root, {
+    env: {},
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-large-output-caps',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+  try {
+    await core.models.save({
+      gateway: {
+        name: 'Synthetic large-cap fixture',
+        api: 'openai-completions',
+        baseUrl: `http://127.0.0.1:${server.port}/v1`,
+        apiKey: 'isolated-fixture-placeholder',
+        models: [
+          {
+            id: 'synthetic/large-output',
+            contextWindow: 1_000_000,
+            maxTokens: 384_000,
+            reasoning: true,
+            thinking: 'high',
+            images: false,
+          },
+        ],
+      },
+      defaultModel: 'synthetic/large-output',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    await ctx.use('models').complete({
+      system: 'Reply briefly.',
+      input: 'Ping.',
+      timeoutMs: 1000,
+      signal: new AbortController().signal,
+    });
+    for (const maxTokens of [4_096, 500_000]) {
+      await ctx.use('models').complete({
+        system: 'Reply briefly.',
+        input: 'Ping.',
+        maxTokens,
+        timeoutMs: 1000,
+        signal: new AbortController().signal,
+      });
+    }
+    assert.deepEqual(caps, [384_000, 4_096, 384_000]);
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

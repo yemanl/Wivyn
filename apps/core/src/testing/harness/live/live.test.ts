@@ -3,6 +3,7 @@ import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { openCore } from '../../core.js';
 import { runLiveHarness } from './runner.js';
 import {
   isCheckRun,
@@ -414,4 +415,48 @@ test('live scenarios have unique ids and complete public definitions', () => {
     }
     assert.ok(item.forbidden.length > 0);
   }
+});
+
+test('live configuration loading and writeLiveHome preserve large token limits and open cleanly in Core', async () => {
+  await withFixture(
+    rawConfig({
+      gateway: {
+        ...rawConfig().gateway,
+        models: [
+          {
+            id: 'deepseek-test',
+            reasoning: true,
+            contextWindow: 1_000_000,
+            maxTokens: 384_000,
+            thinking: 'high',
+          },
+        ],
+      },
+    }),
+    async (path, root) => {
+      const model = await loadLiveModel(path);
+      const loadedModels = model.config.gateway.models as { id: string; contextWindow: number; maxTokens: number }[];
+      assert.equal(loadedModels[0]?.contextWindow, 1_000_000);
+      assert.equal(loadedModels[0]?.maxTokens, 384_000);
+
+      await writeLiveHome(root, model, 'http://127.0.0.1:54321/v1');
+      const writtenPath = join(root, 'home', 'config.json');
+      const written = JSON.parse(await readFile(writtenPath, 'utf8')) as {
+        gateway: { models: { id: string; contextWindow: number; maxTokens: number }[] };
+      };
+      assert.equal(written.gateway.models[0]?.contextWindow, 1_000_000);
+      assert.equal(written.gateway.models[0]?.maxTokens, 384_000);
+
+      const core = await openCore(root, { env: {} });
+      try {
+        assert.equal(await core.models.readiness({}), 'ready');
+        const settings = await core.models.settings({});
+        assert.equal(settings.modelSource, 'file');
+        assert.equal(settings.model?.gateway.models[0]?.contextWindow, 1_000_000);
+        assert.equal(settings.model?.gateway.models[0]?.maxTokens, 384_000);
+      } finally {
+        await core.close();
+      }
+    },
+  );
 });

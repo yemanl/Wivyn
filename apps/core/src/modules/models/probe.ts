@@ -164,8 +164,10 @@ function parseSseFrames(text: string): { events: { event?: string; data: string 
   return { events };
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, Math.trunc(value)));
+function normalizeModelLimits(rawContext: number, rawMaxTokens: number) {
+  const contextWindow = Math.max(4_096, rawContext);
+  const maxTokens = Math.max(256, Math.min(rawMaxTokens, contextWindow - 1));
+  return { contextWindow, maxTokens };
 }
 
 function normalizeReasoningLevels(
@@ -201,9 +203,8 @@ function groupForModel(id: string, ownedBy?: string): string | undefined {
 function toGatewayModel(entry: z.infer<typeof openAiModelEntry>): GatewayModel {
   const inferred = inferModelCapabilities(entry.id);
   const rawContext = entry.context_window ?? entry.context_length ?? entry.max_input_tokens ?? inferred.contextWindow;
-  const contextWindow = clamp(rawContext, 4_096, 4_000_000);
   const rawMaxTokens = entry.max_output_tokens ?? inferred.maxTokens;
-  const maxTokens = clamp(rawMaxTokens, 256, Math.min(256_000, contextWindow - 1));
+  const { contextWindow, maxTokens } = normalizeModelLimits(rawContext, rawMaxTokens);
   const parsedLevels = normalizeReasoningLevels(entry.reasoning_levels, entry.supported_reasoning_levels);
   const reasoning = typeof entry.reasoning === 'boolean'
     ? entry.reasoning
@@ -291,8 +292,10 @@ async function syncGoogleModels(base: string, apiKey: string | undefined, signal
       const id = stripGoogleModelPrefix(entry.name);
       if (!id) continue;
       const inferred = inferModelCapabilities(id);
-      const contextWindow = clamp(entry.inputTokenLimit ?? inferred.contextWindow, 4_096, 4_000_000);
-      const maxTokens = clamp(entry.outputTokenLimit ?? inferred.maxTokens, 256, Math.min(256_000, contextWindow - 1));
+      const { contextWindow, maxTokens } = normalizeModelLimits(
+        entry.inputTokenLimit ?? inferred.contextWindow,
+        entry.outputTokenLimit ?? inferred.maxTokens,
+      );
       const reasoning = typeof entry.thinking === 'boolean' ? entry.thinking : inferred.reasoning;
       collected.push({
         id,

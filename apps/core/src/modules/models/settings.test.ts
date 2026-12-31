@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -404,6 +404,123 @@ test('per-model thinkingLevels are exposed in composer, clamped, and forwarded o
     await send('test off');
 
     assert.deepEqual(efforts, ['xhigh', 'max', 'ultra', 'none']);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('model settings persist large contextWindow and maxTokens across restarts and load manually written configs', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-model-large-caps-'));
+  const manualRoot = await mkdtemp(join(tmpdir(), 'wivyn-model-manual-large-caps-'));
+  let core = await openCore(root);
+  let manualCore: Awaited<ReturnType<typeof openCore>> | undefined;
+  try {
+    const saved = await core.models.save({
+      gateway: {
+        name: 'Magpie',
+        api: 'openai-completions',
+        baseUrl: 'http://127.0.0.1:3425/v1',
+        models: [
+          { id: 'large-model', contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, images: false },
+        ],
+      },
+      defaultModel: 'large-model',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    assert.equal(saved.model?.gateway.models[0]?.contextWindow, 1_000_000);
+    assert.equal(saved.model?.gateway.models[0]?.maxTokens, 384_000);
+    const savedComposer = await core.models.composer({});
+    assert.equal(savedComposer.models[0]?.contextWindow, 1_000_000);
+
+    await core.close();
+    core = await openCore(root);
+    assert.equal(await core.models.readiness({}), 'ready');
+    const reopened = await core.models.settings({});
+    assert.equal(reopened.modelSource, 'file');
+    assert.equal(reopened.model?.gateway.models[0]?.contextWindow, 1_000_000);
+    assert.equal(reopened.model?.gateway.models[0]?.maxTokens, 384_000);
+
+    const manualHome = join(manualRoot, 'home');
+    await mkdir(manualHome, { recursive: true });
+    await writeFile(
+      join(manualHome, 'config.json'),
+      JSON.stringify({
+        gateway: {
+          name: 'Magpie',
+          api: 'openai-completions',
+          baseUrl: 'http://127.0.0.1:3425/v1',
+          models: [
+            { id: 'manual-large', contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, images: false },
+            { id: 'manual-ultra', contextWindow: 4_500_000, maxTokens: 512_000, reasoning: false, images: false },
+          ],
+        },
+        defaultModel: 'manual-large',
+        compaction: { enabled: true, thresholdPercent: 85 },
+      }),
+      { mode: 0o600 },
+    );
+    manualCore = await openCore(manualRoot);
+    assert.equal(await manualCore.models.readiness({}), 'ready');
+    const manualSettings = await manualCore.models.settings({});
+    assert.equal(manualSettings.modelSource, 'file');
+    assert.deepEqual(
+      manualSettings.model?.gateway.models.map(m => ({ id: m.id, contextWindow: m.contextWindow, maxTokens: m.maxTokens })),
+      [
+        { id: 'manual-large', contextWindow: 1_000_000, maxTokens: 384_000 },
+        { id: 'manual-ultra', contextWindow: 4_500_000, maxTokens: 512_000 },
+      ],
+    );
+    const manualComposer = await manualCore.models.composer({});
+    assert.equal(manualComposer.models.find(m => m.id === 'manual-ultra')?.contextWindow, 4_500_000);
+  } finally {
+    await manualCore?.close();
+    await core.close();
+    await rm(root, { recursive: true, force: true });
+    await rm(manualRoot, { recursive: true, force: true });
+  }
+});
+
+test('model sync preserves provider-advertised context windows and output limits above legacy ceilings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-model-sync-large-'));
+  const server = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        data: [
+          { id: 'large-output', context_window: 1_000_000, max_output_tokens: 384_000, reasoning: true },
+          { id: 'ultra-context', context_window: 4_500_000, max_output_tokens: 512_000, reasoning: false },
+          { id: 'equal-limits', context_window: 1_000_000, max_output_tokens: 1_000_000, reasoning: false },
+        ],
+      }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}/v1`;
+  const core = await openCore(root);
+  try {
+    const synced = await core.models.sync({ api: 'openai-completions', baseUrl, modelId: '' });
+    assert.deepEqual(
+      synced.map(m => ({ id: m.id, contextWindow: m.contextWindow, maxTokens: m.maxTokens })),
+      [
+        { id: 'large-output', contextWindow: 1_000_000, maxTokens: 384_000 },
+        { id: 'ultra-context', contextWindow: 4_500_000, maxTokens: 512_000 },
+        { id: 'equal-limits', contextWindow: 1_000_000, maxTokens: 999_999 },
+      ],
+    );
+    await core.models.save({
+      gateway: { name: 'Magpie', api: 'openai-completions', baseUrl, models: synced },
+      defaultModel: 'large-output',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    const composer = await core.models.composer({});
+    assert.equal(composer.models.find(m => m.id === 'large-output')?.contextWindow, 1_000_000);
+    assert.equal(composer.models.find(m => m.id === 'ultra-context')?.contextWindow, 4_500_000);
   } finally {
     await core.close();
     server.closeAllConnections();
