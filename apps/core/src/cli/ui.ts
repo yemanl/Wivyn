@@ -138,10 +138,31 @@ export function createTerminalUi(level: ColorLevel) {
   const hint = (label: string, command: string): string =>
     `  ${muted(label)}  ${wisteria(command)}`;
 
-  const errorBlock = (message: string, nextStep?: { label: string; command: string }): string => {
+  const errorBlock = (
+    message: string,
+    options?:
+      | { readonly label: string; readonly command: string }
+      | {
+          readonly reason?: string | undefined;
+          readonly nextStep?: { readonly label: string; readonly command: string } | undefined;
+        },
+  ): string => {
     const lines = [`${dot('error')} ${error(message)}`];
-    if (nextStep) {
-      lines.push(hint(nextStep.label, nextStep.command));
+    if (options) {
+      if ('command' in options) {
+        lines.push(hint(options.label, options.command));
+      } else {
+        const width =
+          options.reason && options.nextStep
+            ? Math.max('Reason:'.length, options.nextStep.label.length)
+            : 0;
+        if (options.reason) {
+          lines.push(`  ${muted('Reason:'.padEnd(width))}  ${options.reason}`);
+        }
+        if (options.nextStep) {
+          lines.push(hint(options.nextStep.label.padEnd(width), options.nextStep.command));
+        }
+      }
     }
     return lines.join('\n');
   };

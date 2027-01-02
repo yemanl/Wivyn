@@ -195,12 +195,45 @@ test('PID verification, idempotent start, stale cleanup, graceful SIGTERM and fo
   refuseSigterm = true;
   await writePidRecord(paths.pidFile, { pid: 9999, startedAt: runningStartedAt, channel: 'stable' });
   const stopRes = await stopManagedProcess(paths.pidFile, { timeoutMs: 150, control: simControl });
-  assert.deepEqual(stopRes, { status: 'stopped', pid: 9999, forced: true });
+  assert.equal(stopRes.status, 'stopped');
+  assert.equal(stopRes.pid, 9999);
+  assert.equal(stopRes.forced, true);
+  assert.equal(stopRes.timeoutMs, 150);
+  assert.ok(stopRes.elapsedMs >= 150);
   assert.ok(signalsSent.some(s => s.pid === 9999 && s.sig === 'SIGTERM'));
   assert.ok(signalsSent.some(s => s.pid === 9999 && s.sig === 'SIGKILL'));
   assert.equal(await readPidRecord(paths.pidFile), null);
 
-  // 5. External home.lock blocks start cleanly
+  // 4b. CLI `stop` surfaces forced SIGKILL timeout, elapsed duration, and logs hint
+  runningPid = 9998;
+  runningStartedAt = nowMs;
+  await writePidRecord(paths.pidFile, { pid: 9998, startedAt: runningStartedAt, channel: 'stable' });
+  const capForced = captureIo();
+  const codeForced = await runCli(['stop', '--timeout', '150'], { env, io: capForced.io, processControl: simControl });
+  assert.equal(codeForced, 0);
+  assert.match(capForced.out, /forced SIGKILL after 150ms SIGTERM timeout/);
+  assert.match(capForced.out, /wivyn logs/);
+
+  // 4c. CLI `stop` reports EPERM failure cleanly with process hint
+  runningPid = 9997;
+  runningStartedAt = nowMs;
+  await writePidRecord(paths.pidFile, { pid: 9997, startedAt: runningStartedAt, channel: 'stable' });
+  const epermControl = {
+    ...simControl,
+    kill: (pid: number, sig: NodeJS.Signals | 0) => {
+      if (sig === 0) return;
+      throw Object.assign(new Error('Operation not permitted'), { code: 'EPERM' });
+    },
+  };
+  const capEperm = captureIo();
+  const codeEperm = await runCli(['stop'], { env, io: capEperm.io, processControl: epermControl });
+  assert.equal(codeEperm, 1);
+  assert.match(capEperm.err, /Failed to stop Wivyn Core \(pid 9997\)/);
+  assert.match(capEperm.err, /EPERM/);
+  assert.match(capEperm.err, /ps -p 9997/);
+  await rm(paths.pidFile, { force: true });
+
+  // 5. External home.lock blocks start & stop cleanly with lock path, PID, and next step
   const homeLockDir = join(paths.home, 'home.lock');
   await mkdir(homeLockDir, { recursive: true });
   runningPid = 5555;
@@ -209,7 +242,16 @@ test('PID verification, idempotent start, stale cleanup, graceful SIGTERM and fo
   const capLock = captureIo();
   const codeLock = await runCli(['start'], { env, io: capLock.io, processControl: simControl });
   assert.equal(codeLock, 1);
-  assert.match(capLock.err, /another launcher.*5555/);
+  assert.match(capLock.err, /lock conflict/);
+  assert.match(capLock.err, /home\.lock is held by pid 5555/);
+  assert.match(capLock.err, /wivyn status/);
+  assert.match(capLock.err, /wivyn restart/);
+
+  const capStopLock = captureIo();
+  const codeStopLock = await runCli(['stop'], { env, io: capStopLock.io, processControl: simControl });
+  assert.equal(codeStopLock, 1);
+  assert.match(capStopLock.err, /home\.lock is held by pid 5555/);
+  assert.match(capStopLock.err, /wivyn service status/);
 });
 
 test('status reports safe config summary without ever leaking secrets, and logs reads tail lines', async t => {
@@ -228,10 +270,12 @@ test('status reports safe config summary without ever leaking secrets, and logs 
     'ghp_SUPER_SECRET_MCP_TOKEN_888',
     'tvly-SECRET-WEB-KEY-777',
     '123456789:SECRET_TELEGRAM_TOKEN_666',
+    'cli_a9f0SECRETFEISHUAPPID',
+    'FEISHU_SUPER_SECRET_APP_SECRET_555',
   ];
 
   await writeFile(
-    join(wivynHome, 'models.json'),
+    join(wivynHome, 'config.json'),
     JSON.stringify({
       defaultModel: 'claude-sonnet-4-6',
       gateway: {
@@ -256,8 +300,24 @@ test('status reports safe config summary without ever leaking secrets, and logs 
     JSON.stringify({ provider: 'tavily', apiKey: secrets[2] }),
   );
   await writeFile(
-    join(wivynHome, 'telegram.json'),
-    JSON.stringify({ botToken: secrets[3], chatId: '987654321' }),
+    join(wivynHome, 'channels.json'),
+    JSON.stringify({
+      telegram: {
+        enabled: true,
+        botToken: secrets[3],
+        allowedChatIds: ['987654321'],
+      },
+      feishu: {
+        enabled: true,
+        domain: 'feishu',
+        appId: secrets[4],
+        appSecret: secrets[5],
+        ownerOpenIds: ['ou_owner_1'],
+        ownerChatIds: ['oc_owner_chat_1'],
+        allowedGroupChatIds: ['oc_group_1', 'oc_group_2'],
+        proactive: true,
+      },
+    }),
   );
   await writeFile(join(wivynHome, 'hooks.json'), '{}');
   await writeFile(
@@ -292,7 +352,8 @@ test('status reports safe config summary without ever leaking secrets, and logs 
   assert.match(capText.out, /default claude-sonnet-4-6 · 2 models \(PrimaryGW\)/);
   assert.match(capText.out, /2 servers \(github, linear\)/);
   assert.match(capText.out, /tavily/);
-  assert.match(capText.out, /configured \(paired\)/);
+  assert.match(capText.out, /enabled · 1 paired/);
+  assert.match(capText.out, /Feishu\s+enabled · 1 owner · 2 groups/);
   assert.match(capText.out, /1 home · 1 global/);
   for (const secret of secrets) {
     assert.equal(capText.out.includes(secret), false, `status leaked secret: ${secret}`);
@@ -302,9 +363,23 @@ test('status reports safe config summary without ever leaking secrets, and logs 
   const capJson = captureIo({ isTTY: false });
   const codeJson = await runCli(['status', '--json'], { env, io: capJson.io, serviceDeps });
   assert.equal(codeJson, 0);
-  const parsed = JSON.parse(capJson.out) as { config: { models: { modelCount: number }; mcp: { serverNames: string[] } } };
+  const parsed = JSON.parse(capJson.out) as {
+    config: {
+      models: { configured: boolean; defaultModel: string; modelCount: number };
+      mcp: { serverNames: string[] };
+      feishu: { configured: boolean; enabled: boolean; ownerCount: number; allowedGroupCount: number };
+      issues: unknown[];
+    };
+  };
+  assert.equal(parsed.config.models.configured, true);
+  assert.equal(parsed.config.models.defaultModel, 'claude-sonnet-4-6');
   assert.equal(parsed.config.models.modelCount, 2);
   assert.deepEqual(parsed.config.mcp.serverNames, ['github', 'linear']);
+  assert.equal(parsed.config.feishu.configured, true);
+  assert.equal(parsed.config.feishu.enabled, true);
+  assert.equal(parsed.config.feishu.ownerCount, 1);
+  assert.equal(parsed.config.feishu.allowedGroupCount, 2);
+  assert.deepEqual(parsed.config.issues, []);
   for (const secret of secrets) {
     assert.equal(capJson.out.includes(secret), false, `status --json leaked secret: ${secret}`);
   }
@@ -314,6 +389,135 @@ test('status reports safe config summary without ever leaking secrets, and logs 
   const codeLogs = await runCli(['logs', '-n', '2'], { env, io: capLogs.io });
   assert.equal(codeLogs, 0);
   assert.equal(capLogs.out, 'line 3\nline 4\n');
+});
+
+test('CLI error feedback reports startup crash excerpts (redacted), corrupted configs, invalid args, missing logs, and launchctl errors', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-errors-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const userHome = join(root, 'user');
+  const wivynHome = join(userHome, '.wivyn');
+  const dataDir = join(root, 'data');
+  await mkdir(join(wivynHome, 'logs'), { recursive: true });
+
+  const env: NodeJS.ProcessEnv = {
+    HOME: userHome,
+    WIVYN_CHANNEL: 'stable',
+    WIVYN_HOME: wivynHome,
+    WIVYN_DATA_DIRECTORY: dataDir,
+    WIVYN_LAUNCHAGENT_PLIST: join(root, 'com.wivyn.core.plist'),
+  };
+
+  // 1. Unknown command / flag / missing value show offending argument, reason, and specific usage
+  const capUnknown = captureIo();
+  assert.equal(await runCli(['bogus'], { env, io: capUnknown.io }), 1);
+  assert.match(capUnknown.err, /Unknown command: "bogus"/);
+  assert.match(capUnknown.err, /Reason:/);
+  assert.match(capUnknown.err, /Usage:\s+wivyn --help/);
+
+  const capBadFlag = captureIo();
+  assert.equal(await runCli(['start', '--bogus'], { env, io: capBadFlag.io }), 1);
+  assert.match(capBadFlag.err, /Unknown flag for `start`: --bogus/);
+  assert.match(capBadFlag.err, /Usage:\s+wivyn start \[--foreground\]/);
+
+  const capMissingVal = captureIo();
+  assert.equal(await runCli(['stop', '--timeout'], { env, io: capMissingVal.io }), 1);
+  assert.match(capMissingVal.err, /Missing value for `--timeout`/);
+  assert.match(capMissingVal.err, /Usage:\s+wivyn stop \[--timeout ms\]/);
+
+  const capBadLines = captureIo();
+  assert.equal(await runCli(['logs', '-n', '0'], { env, io: capBadLines.io }), 1);
+  assert.match(capBadLines.err, /Invalid value for `-n`: "0"/);
+  assert.match(capBadLines.err, /Usage:\s+wivyn logs \[-f\] \[-n N\]/);
+
+  // 2. Missing log file returns clean guidance
+  const capNoLogs = captureIo();
+  assert.equal(await runCli(['logs'], { env, io: capNoLogs.io }), 0);
+  assert.match(capNoLogs.out, /No log file found/);
+  assert.match(capNoLogs.out, /wivyn start/);
+
+  // 3. Startup immediate exit includes redacted core.log excerpt (never leaking secrets)
+  const leakedToken = 'sk-ant-api03-SECRETTOKEN1234567890abcdefghijklmnop';
+  await writeFile(
+    join(wivynHome, 'logs', 'core.log'),
+    `[wivyn] booting core...\nError: gateway auth failed with key ${leakedToken}\n`,
+  );
+  let nowMs = 10_000;
+  const deadSpawnControl = {
+    kill: () => {
+      throw Object.assign(new Error('No such process'), { code: 'ESRCH' });
+    },
+    readElapsed: async () => null,
+    sleep: async (ms: number) => { nowMs += ms; },
+    now: () => nowMs,
+  };
+  const capCrash = captureIo();
+  assert.equal(
+    await runCli(['start'], {
+      env,
+      io: capCrash.io,
+      processControl: deadSpawnControl,
+      spawnDaemon: async () => ({ pid: 7777 }),
+    }),
+    1,
+  );
+  assert.match(capCrash.err, /Wivyn Core exited during startup/);
+  assert.match(capCrash.err, /Reason:.*gateway auth failed/);
+  assert.match(capCrash.err, /\[REDACTED\]/);
+  assert.equal(capCrash.err.includes(leakedToken), false, 'startup log excerpt must redact secrets');
+  assert.match(capCrash.err, /Inspect logs:\s+wivyn logs/);
+
+  // 4. Corrupted config.json & channels.json are surfaced clearly without leaking file contents
+  await writeFile(join(wivynHome, 'config.json'), '{ "apiKey": "sk-CORRUPT-SECRET-111", broken');
+  await writeFile(join(wivynHome, 'channels.json'), '{ "feishu": { "appSecret": "CORRUPT-FEISHU-222"');
+  const serviceDeps = {
+    platform: 'darwin' as const,
+    uid: 501,
+    runLaunchctl: async () => ({ code: 113, stdout: '', stderr: 'not loaded' }),
+  };
+  const capCorrupt = captureIo();
+  assert.equal(await runCli(['status'], { env, io: capCorrupt.io, serviceDeps }), 0);
+  assert.match(capCorrupt.out, /Models\s+invalid JSON \(config\.json\)/);
+  assert.match(capCorrupt.out, /Feishu\s+invalid JSON \(channels\.json\)/);
+  assert.match(capCorrupt.out, /Warnings/);
+  assert.match(capCorrupt.out, /config\.json: invalid JSON syntax/);
+  assert.match(capCorrupt.out, /channels\.json: invalid JSON syntax/);
+  assert.match(capCorrupt.out, /Fix config:/);
+  assert.equal(capCorrupt.out.includes('sk-CORRUPT-SECRET-111'), false);
+  assert.equal(capCorrupt.out.includes('CORRUPT-FEISHU-222'), false);
+
+  const capCorruptJson = captureIo();
+  assert.equal(await runCli(['status', '--json'], { env, io: capCorruptJson.io, serviceDeps }), 0);
+  const corruptParsed = JSON.parse(capCorruptJson.out) as {
+    config: { issues: Array<{ file: string; reason: string }> };
+  };
+  assert.deepEqual(
+    corruptParsed.config.issues.map(i => i.file),
+    ['config.json', 'channels.json'],
+  );
+
+  // 5. launchctl failure surfaces concise reason and next-step diagnostic command
+  const capLaunchFail = captureIo();
+  assert.equal(
+    await runCli(['service', 'install'], {
+      env,
+      io: capLaunchFail.io,
+      nodePath: '/opt/homebrew/bin/node',
+      cliScriptPath: '/repo/apps/core/dist/cli.js',
+      serviceDeps: {
+        platform: 'darwin',
+        uid: 501,
+        runLaunchctl: async args =>
+          args[0] === 'bootout'
+            ? { code: 3, stdout: '', stderr: '' }
+            : { code: 5, stdout: '', stderr: 'Bootstrap failed: 5: Input/output error' },
+      },
+    }),
+    1,
+  );
+  assert.match(capLaunchFail.err, /Failed to load LaunchAgent \(com\.wivyn\.core\)/);
+  assert.match(capLaunchFail.err, /Bootstrap failed: 5: Input\/output error/);
+  assert.match(capLaunchFail.err, /launchctl print gui\/501\/com\.wivyn\.core/);
 });
 
 test('LaunchAgent plist escapes XML, excludes env secrets, and service install/status/uninstall uses mocked launchctl', async t => {

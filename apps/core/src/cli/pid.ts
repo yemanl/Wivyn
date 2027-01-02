@@ -116,21 +116,40 @@ export async function isRecordAlive(
   return Math.abs(control.now() - seconds * 1000 - record.startedAt) < PID_SLACK_MS;
 }
 
+export type ActiveLockInfo = {
+  readonly lockName: string;
+  readonly lockPath: string;
+  readonly owner: PidRecord;
+};
+
 /** Reads a live lock owner from `<dir>/<lockName>/owner`, if any. */
 export async function readActiveLockOwner(
   directory: string,
   lockName: string,
   ctrl: Partial<ProcessControl> = {},
-): Promise<PidRecord | null> {
-  const owner = await readPidRecord(join(directory, lockName, 'owner'));
+): Promise<ActiveLockInfo | null> {
+  const lockPath = join(directory, lockName);
+  const owner = await readPidRecord(join(lockPath, 'owner'));
   if (!owner) return null;
-  return (await isRecordAlive(owner, ctrl)) ? owner : null;
+  return (await isRecordAlive(owner, ctrl)) ? { lockName, lockPath, owner } : null;
 }
 
 export type StopOutcome =
   | { readonly status: 'not_running' }
   | { readonly status: 'stale_cleaned'; readonly pid: number }
-  | { readonly status: 'stopped'; readonly pid: number; readonly forced: boolean };
+  | {
+      readonly status: 'stopped';
+      readonly pid: number;
+      readonly forced: boolean;
+      readonly elapsedMs: number;
+      readonly timeoutMs: number;
+    }
+  | {
+      readonly status: 'failed';
+      readonly pid: number;
+      readonly reason: string;
+      readonly elapsedMs: number;
+    };
 
 /**
  * Gracefully stops the process referenced by `pidFile` (`SIGTERM` -> wait -> `SIGKILL`) and
@@ -145,6 +164,7 @@ export async function stopManagedProcess(
 ): Promise<StopOutcome> {
   const control: ProcessControl = { ...defaultProcessControl, ...options.control };
   const timeoutMs = Math.max(100, options.timeoutMs ?? DEFAULT_STOP_TIMEOUT_MS);
+  const startedAt = control.now();
 
   const record = await readPidRecord(pidFile);
   if (!record) return { status: 'not_running' };
@@ -161,7 +181,13 @@ export async function stopManagedProcess(
       await removePidFile(pidFile, record.pid);
       return { status: 'stale_cleaned', pid: record.pid };
     }
-    throw error;
+    const reason =
+      error instanceof Error && 'code' in error && error.code === 'EPERM'
+        ? `permission denied signaling pid ${record.pid} (EPERM)`
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    return { status: 'failed', pid: record.pid, reason, elapsedMs: Math.max(0, control.now() - startedAt) };
   }
 
   const deadline = control.now() + timeoutMs;
@@ -169,7 +195,13 @@ export async function stopManagedProcess(
     await control.sleep(POLL_INTERVAL_MS);
     if (!(await isRecordAlive(record, control))) {
       await removePidFile(pidFile, record.pid);
-      return { status: 'stopped', pid: record.pid, forced: false };
+      return {
+        status: 'stopped',
+        pid: record.pid,
+        forced: false,
+        elapsedMs: Math.max(0, control.now() - startedAt),
+        timeoutMs,
+      };
     }
   }
 
@@ -177,15 +209,39 @@ export async function stopManagedProcess(
     control.kill(record.pid, 'SIGKILL');
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
-      throw error;
+      const reason =
+        error instanceof Error && 'code' in error && error.code === 'EPERM'
+          ? `permission denied sending SIGKILL to pid ${record.pid} (EPERM)`
+          : error instanceof Error
+            ? error.message
+            : String(error);
+      return { status: 'failed', pid: record.pid, reason, elapsedMs: Math.max(0, control.now() - startedAt) };
     }
   }
 
   const killDeadline = control.now() + 2_000;
+  let stillAlive = true;
   while (control.now() < killDeadline) {
-    if (!(await isRecordAlive(record, control))) break;
+    if (!(await isRecordAlive(record, control))) {
+      stillAlive = false;
+      break;
+    }
     await control.sleep(POLL_INTERVAL_MS);
   }
+  if (stillAlive) {
+    return {
+      status: 'failed',
+      pid: record.pid,
+      reason: `process remained alive after SIGTERM (${timeoutMs}ms) and SIGKILL`,
+      elapsedMs: Math.max(0, control.now() - startedAt),
+    };
+  }
   await removePidFile(pidFile, record.pid);
-  return { status: 'stopped', pid: record.pid, forced: true };
+  return {
+    status: 'stopped',
+    pid: record.pid,
+    forced: true,
+    elapsedMs: Math.max(0, control.now() - startedAt),
+    timeoutMs,
+  };
 }

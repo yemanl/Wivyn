@@ -3,10 +3,12 @@ import { closeSync, openSync, watch } from 'node:fs';
 import { mkdir, open, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { redactTierAText } from '../runtime/codemode-evidence.js';
 import { startCore } from '../runtime/serve.js';
 import {
   getLaunchAgentStatus,
   installLaunchAgent,
+  LaunchAgentError,
   uninstallLaunchAgent,
   type ServiceDeps,
 } from './launchd.js';
@@ -26,155 +28,20 @@ import {
   writePidRecord,
   type ProcessControl,
 } from './pid.js';
+import {
+  COMMAND_USAGE,
+  parseCliArgs,
+  type ParsedCommand,
+  type ParseResult,
+} from './parse.js';
 import { createTerminalUi, detectColorLevel, type ColorLevel } from './ui.js';
 
+export { parseCliArgs, type ParsedCommand, type ParseResult };
+
 export const CLI_VERSION = '0.3.3';
-const DEFAULT_LOG_LINES = 50;
 const STARTUP_WAIT_MS = 4_000;
 const STARTUP_POLL_MS = 50;
-
-export type ParsedCommand =
-  | { readonly kind: 'help' }
-  | { readonly kind: 'version' }
-  | { readonly kind: 'start'; readonly foreground: boolean }
-  | { readonly kind: 'stop'; readonly timeoutMs?: number | undefined }
-  | { readonly kind: 'restart'; readonly timeoutMs?: number | undefined }
-  | { readonly kind: 'status'; readonly json: boolean }
-  | { readonly kind: 'logs'; readonly follow: boolean; readonly lines: number }
-  | { readonly kind: 'service'; readonly action: 'install' | 'uninstall' | 'status'; readonly json: boolean };
-
-export type ParseResult =
-  | { readonly ok: true; readonly command: ParsedCommand }
-  | { readonly ok: false; readonly error: string };
-
-function parsePositiveInt(raw: string, flag: string): number | string {
-  if (!/^\d+$/.test(raw)) return `${flag} expects a positive integer, got "${raw}".`;
-  const value = Number.parseInt(raw, 10);
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    return `${flag} expects a positive integer, got "${raw}".`;
-  }
-  return value;
-}
-
-export function parseCliArgs(argv: readonly string[]): ParseResult {
-  const args = [...argv];
-  if (args.length === 0) return { ok: true, command: { kind: 'help' } };
-
-  const first = args[0]!;
-  if (first === '-h' || first === '--help' || first === 'help') {
-    return { ok: true, command: { kind: 'help' } };
-  }
-  if (first === '-v' || first === '--version') {
-    return { ok: true, command: { kind: 'version' } };
-  }
-
-  const rest = args.slice(1);
-
-  switch (first) {
-    case 'start': {
-      let foreground = false;
-      for (const arg of rest) {
-        if (arg === '--foreground' || arg === '-f') foreground = true;
-        else if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
-        else return { ok: false, error: `Unknown flag for \`start\`: ${arg}` };
-      }
-      return { ok: true, command: { kind: 'start', foreground } };
-    }
-
-    case 'stop':
-    case 'restart': {
-      let timeoutMs: number | undefined;
-      for (let i = 0; i < rest.length; i++) {
-        const arg = rest[i]!;
-        if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
-        if (arg === '--timeout') {
-          const next = rest[++i];
-          if (!next) return { ok: false, error: '`--timeout` requires a value in milliseconds.' };
-          const parsed = parsePositiveInt(next, '--timeout');
-          if (typeof parsed === 'string') return { ok: false, error: parsed };
-          timeoutMs = parsed;
-          continue;
-        }
-        if (arg.startsWith('--timeout=')) {
-          const parsed = parsePositiveInt(arg.slice('--timeout='.length), '--timeout');
-          if (typeof parsed === 'string') return { ok: false, error: parsed };
-          timeoutMs = parsed;
-          continue;
-        }
-        return { ok: false, error: `Unknown flag for \`${first}\`: ${arg}` };
-      }
-      return { ok: true, command: { kind: first, timeoutMs } };
-    }
-
-    case 'status': {
-      let json = false;
-      for (const arg of rest) {
-        if (arg === '--json') json = true;
-        else if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
-        else return { ok: false, error: `Unknown flag for \`status\`: ${arg}` };
-      }
-      return { ok: true, command: { kind: 'status', json } };
-    }
-
-    case 'logs': {
-      let follow = false;
-      let lines = DEFAULT_LOG_LINES;
-      for (let i = 0; i < rest.length; i++) {
-        const arg = rest[i]!;
-        if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
-        if (arg === '-f' || arg === '--follow') {
-          follow = true;
-          continue;
-        }
-        if (arg === '-n' || arg === '--lines') {
-          const next = rest[++i];
-          if (!next) return { ok: false, error: `\`${arg}\` requires a line count.` };
-          const parsed = parsePositiveInt(next, arg);
-          if (typeof parsed === 'string') return { ok: false, error: parsed };
-          lines = parsed;
-          continue;
-        }
-        if (arg.startsWith('--lines=')) {
-          const parsed = parsePositiveInt(arg.slice('--lines='.length), '--lines');
-          if (typeof parsed === 'string') return { ok: false, error: parsed };
-          lines = parsed;
-          continue;
-        }
-        if (/^-n\d+$/.test(arg)) {
-          const parsed = parsePositiveInt(arg.slice(2), '-n');
-          if (typeof parsed === 'string') return { ok: false, error: parsed };
-          lines = parsed;
-          continue;
-        }
-        return { ok: false, error: `Unknown flag for \`logs\`: ${arg}` };
-      }
-      return { ok: true, command: { kind: 'logs', follow, lines } };
-    }
-
-    case 'service': {
-      const action = rest[0];
-      if (!action || action === '-h' || action === '--help') {
-        return { ok: true, command: { kind: 'help' } };
-      }
-      if (action !== 'install' && action !== 'uninstall' && action !== 'status') {
-        return {
-          ok: false,
-          error: `Unknown \`service\` subcommand: "${action}". Expected install, uninstall, or status.`,
-        };
-      }
-      let json = false;
-      for (const arg of rest.slice(1)) {
-        if (arg === '--json' && action === 'status') json = true;
-        else if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
-        else return { ok: false, error: `Unknown flag for \`service ${action}\`: ${arg}` };
-      }
-      return { ok: true, command: { kind: 'service', action, json } };
-    }
-
-    default:
-      return { ok: false, error: `Unknown command: "${first}".` };
-  }
-}
+const STARTUP_LOG_EXCERPT_LINES = 6;
 
 export type CliIo = {
   readonly stdout: (text: string) => void;
@@ -205,6 +72,30 @@ function shortenHome(filePath: string, userHome: string): string {
   if (filePath === userHome) return '~';
   if (filePath.startsWith(`${userHome}/`)) return `~${filePath.slice(userHome.length)}`;
   return filePath;
+}
+
+function formatDurationMs(ms: number): string {
+  if (ms < 1_000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1_000).toFixed(1)}s`;
+}
+
+function sanitizeErrorReason(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const firstLine = raw.split(/\r?\n/, 1)[0]?.trim() || 'unexpected error';
+  return redactTierAText(firstLine);
+}
+
+function pickKeyLogErrorLine(lines: readonly string[]): string | null {
+  const pattern = /\b(?:error|failed|exception|fatal|cannot|invalid|denied|conflict|eaddrinuse|eacces|enoent|lock)\b/i;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim();
+    if (line && pattern.test(line)) return line;
+  }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim();
+    if (line) return line;
+  }
+  return null;
 }
 
 export function renderHelp(colorLevel: ColorLevel): string {
@@ -248,6 +139,7 @@ export function formatStatusReport(
     readonly pid: number | null;
     readonly stalePid: number | null;
     readonly externalLockPid: number | null;
+    readonly externalLockPath?: string | null | undefined;
     readonly config: SafeConfigSummary;
     readonly service: Awaited<ReturnType<typeof getLaunchAgentStatus>>;
   },
@@ -264,8 +156,9 @@ export function formatStatusReport(
   if (params.running && params.pid !== null) {
     lines.push(`  ${ui.dot('running')} ${ui.ok('Running', true)}  ${ui.muted(`pid ${params.pid}`)}`);
   } else if (params.externalLockPid !== null) {
+    const lockSuffix = params.externalLockPath ? ` · ${short(params.externalLockPath)}` : '';
     lines.push(
-      `  ${ui.dot('accent')} ${ui.wisteria('Active (external lock)', true)}  ${ui.muted(`pid ${params.externalLockPid}`)}`,
+      `  ${ui.dot('accent')} ${ui.wisteria('Active (external lock)', true)}  ${ui.muted(`pid ${params.externalLockPid}${lockSuffix}`)}`,
     );
   } else if (params.stalePid !== null) {
     lines.push(
@@ -292,24 +185,46 @@ export function formatStatusReport(
 
   const { config } = params;
   const modelsCount = `${config.models.modelCount} model${config.models.modelCount === 1 ? '' : 's'}${config.models.gatewayName ? ` (${config.models.gatewayName})` : ''}`;
-  const modelsText = !config.models.configured
-    ? ui.muted('not configured')
-    : [
-        config.models.defaultModel ? `default ${config.models.defaultModel}` : 'no default model',
-        modelsCount,
-      ].join(' · ');
+  const modelsText = config.models.invalid
+    ? ui.error('invalid JSON (config.json)')
+    : !config.models.configured
+      ? ui.muted('not configured')
+      : [
+          config.models.defaultModel ? `default ${config.models.defaultModel}` : 'no default model',
+          modelsCount,
+        ].join(' · ');
 
-  const mcpText =
-    config.mcp.serverNames.length > 0
+  const mcpText = config.mcp.invalid
+    ? ui.error('invalid JSON (mcp.json)')
+    : config.mcp.serverNames.length > 0
       ? `${config.mcp.serverNames.length} server${config.mcp.serverNames.length === 1 ? '' : 's'} (${config.mcp.serverNames.join(', ')})`
       : ui.muted('none');
 
-  const webText = config.web.provider ?? ui.muted('not configured');
-  const telegramText = config.telegram.configured
-    ? config.telegram.paired
-      ? 'configured (paired)'
-      : 'configured (unpaired)'
-    : ui.muted('not configured');
+  const webText = config.web.invalid
+    ? ui.error('invalid JSON (web.json)')
+    : (config.web.provider ?? ui.muted('not configured'));
+
+  const telegramText = config.telegram.invalid
+    ? ui.error('invalid JSON (channels.json)')
+    : !config.telegram.configured
+      ? ui.muted('not configured')
+      : config.telegram.enabled
+        ? `${ui.ok('enabled')} · ${config.telegram.paired ? `${config.telegram.pairedCount || 1} paired` : 'unpaired'}`
+        : config.telegram.paired
+          ? 'configured (paired)'
+          : 'configured (unpaired)';
+
+  const feishuText = config.feishu.invalid
+    ? ui.error('invalid JSON (channels.json)')
+    : !config.feishu.configured
+      ? ui.muted('not configured')
+      : [
+          config.feishu.enabled ? ui.ok('enabled') : ui.muted('disabled'),
+          `${config.feishu.ownerCount} owner${config.feishu.ownerCount === 1 ? '' : 's'}`,
+          `${config.feishu.allowedGroupCount} group${config.feishu.allowedGroupCount === 1 ? '' : 's'}`,
+          ...(config.feishu.domain && config.feishu.domain !== 'feishu' ? [config.feishu.domain] : []),
+        ].join(' · ');
+
   const skillsText = `${config.skills.homeCount} home · ${config.skills.globalAgentsCount} global (~/.agents/skills)`;
   const extParts: string[] = [];
   if (config.hooksConfigured) extParts.push('hooks');
@@ -325,6 +240,7 @@ export function formatStatusReport(
         ['MCP', mcpText],
         ['Web', webText],
         ['Telegram', telegramText],
+        ['Feishu', feishuText],
         ['Skills', skillsText],
         ['Extensions', extText],
       ],
@@ -332,6 +248,15 @@ export function formatStatusReport(
       10,
     ),
   );
+
+  if (config.issues.length > 0) {
+    lines.push('', ui.section('Warnings'));
+    for (const issue of config.issues) {
+      lines.push(`    ${ui.dot('warn')} ${issue.file}: ${ui.error(issue.reason)}`);
+    }
+    const firstIssue = config.issues[0]!;
+    lines.push(ui.hint('Fix config:', short(join(params.paths.home, firstIssue.file))));
+  }
 
   const serviceState = !params.service.supported
     ? ui.muted('macOS only')
@@ -361,13 +286,30 @@ export function formatStatusReport(
   return lines.join('\n');
 }
 
-async function readTailLines(filePath: string, lineCount: number): Promise<string[] | null> {
-  const raw = await readFile(filePath, 'utf8').catch(() => null);
-  if (raw === null) return null;
-  if (!raw) return [];
+type LogReadOutcome =
+  | { readonly state: 'ok'; readonly lines: string[] }
+  | { readonly state: 'missing' }
+  | { readonly state: 'error'; readonly reason: string };
+
+async function readTailOutcome(filePath: string, lineCount: number): Promise<LogReadOutcome> {
+  let raw: string;
+  try {
+    raw = await readFile(filePath, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return { state: 'missing' };
+    }
+    return { state: 'error', reason: sanitizeErrorReason(error) };
+  }
+  if (!raw) return { state: 'ok', lines: [] };
   const all = raw.replace(/\r\n/g, '\n').split('\n');
   if (all.at(-1) === '') all.pop();
-  return all.slice(-lineCount);
+  return { state: 'ok', lines: all.slice(-lineCount) };
+}
+
+async function readTailLines(filePath: string, lineCount: number): Promise<string[] | null> {
+  const res = await readTailOutcome(filePath, lineCount);
+  return res.state === 'ok' ? res.lines : null;
 }
 
 async function followLogFile(filePath: string, initialLines: number, write: (text: string) => void): Promise<number> {
@@ -524,7 +466,10 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
   const parsed = parseCliArgs(argv);
   if (!parsed.ok) {
     io.stderr(
-      `${ui.errorBlock(parsed.error, { label: 'Usage:', command: 'wivyn --help' })}\n`,
+      `${ui.errorBlock(parsed.error, {
+        reason: parsed.reason,
+        nextStep: { label: 'Usage:', command: parsed.usage ?? COMMAND_USAGE.root },
+      })}\n`,
     );
     return 1;
   }
@@ -543,8 +488,12 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
   try {
     paths = resolveCliPaths(env);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    io.stderr(`${ui.errorBlock(`Invalid runtime configuration: ${msg}`)}\n`);
+    io.stderr(
+      `${ui.errorBlock('Invalid runtime configuration', {
+        reason: sanitizeErrorReason(error),
+        nextStep: { label: 'Check env:', command: 'wivyn --help' },
+      })}\n`,
+    );
     return 1;
   }
 
@@ -576,8 +525,17 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
     if (existing) {
       if (await isRecordAlive(existing, deps.processControl)) {
         io.stdout(
-          `${ui.dot('running')} ${ui.ok('Already running')}  ${ui.muted(`pid ${existing.pid}`)}\n` +
-            `${ui.hint('Status:', 'wivyn status')}\n`,
+          [
+            `${ui.dot('running')} ${ui.ok('Already running')}  ${ui.muted(`pid ${existing.pid}`)}`,
+            ...ui.keyValues(
+              [
+                ['Log', short(existing.logFile ?? paths.logFile)],
+                ['PID file', short(paths.pidFile)],
+              ],
+              '  ',
+            ),
+            ui.hint('Status:', 'wivyn status  (or wivyn restart)'),
+          ].join('\n') + '\n',
         );
         return 0;
       }
@@ -589,10 +547,10 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
       (await readActiveLockOwner(paths.dataDirectory, 'engine.lock', deps.processControl));
     if (externalLock) {
       io.stderr(
-        `${ui.errorBlock(
-          `Wivyn Core is already running under another launcher (pid ${externalLock.pid}).`,
-          { label: 'Inspect:', command: 'wivyn status' },
-        )}\n`,
+        `${ui.errorBlock('Wivyn Core is already running (lock conflict)', {
+          reason: `${short(externalLock.lockPath)} is held by pid ${externalLock.owner.pid}`,
+          nextStep: { label: 'Inspect:', command: 'wivyn status  (or wivyn restart)' },
+        })}\n`,
       );
       return 1;
     }
@@ -604,7 +562,17 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
           defaultRunForegroundCore(p, message => {
             io.stderr(`${message}\n`);
           }));
-      return await runner(paths);
+      try {
+        return await runner(paths);
+      } catch (error) {
+        io.stderr(
+          `${ui.errorBlock('Failed to start Wivyn Core in foreground', {
+            reason: sanitizeErrorReason(error),
+            nextStep: { label: 'Check status:', command: 'wivyn status' },
+          })}\n`,
+        );
+        return 1;
+      }
     }
 
     await mkdir(paths.home, { recursive: true, mode: 0o700 });
@@ -614,8 +582,12 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
       const spawned = await spawner({ nodePath, cliScriptPath, paths, env });
       spawnedPid = spawned.pid;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      io.stderr(`${ui.errorBlock(`Failed to start Wivyn Core: ${msg}`)}\n`);
+      io.stderr(
+        `${ui.errorBlock('Failed to start Wivyn Core daemon', {
+          reason: sanitizeErrorReason(error),
+          nextStep: { label: 'Reinstall CLI:', command: 'pnpm cli:install' },
+        })}\n`,
+      );
       return 1;
     }
 
@@ -636,15 +608,21 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
     }
 
     if (readyPid === null && !(await isRecordAlive({ pid: spawnedPid }, deps.processControl))) {
-      const tail = await readTailLines(paths.logFile, 10);
+      const tail = await readTailLines(paths.logFile, 20);
+      const redactedLines = (tail ?? [])
+        .map(line => redactTierAText(line).trimEnd())
+        .filter(line => line.trim().length > 0);
+      const keyError = pickKeyLogErrorLine(redactedLines);
+      const excerpt = redactedLines.slice(-STARTUP_LOG_EXCERPT_LINES);
       const lines = [
-        ui.errorBlock('Wivyn Core exited during startup.', {
-          label: 'Inspect logs:',
-          command: 'wivyn logs',
+        ui.errorBlock('Wivyn Core exited during startup', {
+          reason: keyError ?? `process exited immediately (pid ${spawnedPid}, no log output)`,
+          nextStep: { label: 'Inspect logs:', command: 'wivyn logs' },
         }),
       ];
-      if (tail && tail.length > 0) {
-        lines.push('', ...tail.map(line => `  ${ui.muted(line)}`));
+      if (excerpt.length > 0) {
+        lines.push('', `  ${ui.muted(`Recent log (${short(paths.logFile)}):`)}`);
+        lines.push(...excerpt.map(line => `    ${ui.muted(line)}`));
       }
       io.stderr(`${lines.join('\n')}\n`);
       return 1;
@@ -675,6 +653,18 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
         control: deps.processControl,
       });
       if (outcome.status === 'not_running') {
+        const externalLock =
+          (await readActiveLockOwner(paths.home, 'home.lock', deps.processControl)) ??
+          (await readActiveLockOwner(paths.dataDirectory, 'engine.lock', deps.processControl));
+        if (externalLock) {
+          io.stderr(
+            `${ui.errorBlock('Cannot stop Wivyn Core managed by another launcher', {
+              reason: `no core.pid found, but ${short(externalLock.lockPath)} is held by pid ${externalLock.owner.pid}`,
+              nextStep: { label: 'Check service:', command: 'wivyn service status' },
+            })}\n`,
+          );
+          return 1;
+        }
         io.stdout(`${ui.dot('stopped')} ${ui.muted('Wivyn Core is not running.')}\n`);
         return 0;
       }
@@ -684,14 +674,37 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
         );
         return 0;
       }
-      const mode = outcome.forced ? ui.warn('forced SIGKILL') : ui.muted('graceful SIGTERM');
+      if (outcome.status === 'failed') {
+        io.stderr(
+          `${ui.errorBlock(`Failed to stop Wivyn Core (pid ${outcome.pid})`, {
+            reason: outcome.reason,
+            nextStep: { label: 'Inspect process:', command: `ps -p ${outcome.pid}` },
+          })}\n`,
+        );
+        return 1;
+      }
+      const duration = formatDurationMs(outcome.elapsedMs);
+      if (outcome.forced) {
+        io.stdout(
+          `${ui.dot('stopped')} Stopped Wivyn Core  ${ui.muted(`pid ${outcome.pid}`)} · ` +
+            `${ui.warn(`forced SIGKILL after ${formatDurationMs(outcome.timeoutMs)} SIGTERM timeout`)} ` +
+            `${ui.muted(`(${duration})`)}\n` +
+            `${ui.hint('Inspect logs:', 'wivyn logs')}\n`,
+        );
+        return 0;
+      }
       io.stdout(
-        `${ui.dot('stopped')} Stopped Wivyn Core  ${ui.muted(`pid ${outcome.pid}`)} · ${mode}\n`,
+        `${ui.dot('stopped')} Stopped Wivyn Core  ${ui.muted(`pid ${outcome.pid}`)} · ` +
+          `${ui.muted(`graceful SIGTERM (${duration})`)}\n`,
       );
       return 0;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      io.stderr(`${ui.errorBlock(`Failed to stop Wivyn Core: ${msg}`)}\n`);
+      io.stderr(
+        `${ui.errorBlock('Failed to stop Wivyn Core', {
+          reason: sanitizeErrorReason(error),
+          nextStep: { label: 'Check status:', command: 'wivyn status' },
+        })}\n`,
+      );
       return 1;
     }
   }
@@ -716,11 +729,13 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
     }
 
     let externalLockPid: number | null = null;
+    let externalLockPath: string | null = null;
     if (!running) {
       const lockOwner =
         (await readActiveLockOwner(paths.home, 'home.lock', deps.processControl)) ??
         (await readActiveLockOwner(paths.dataDirectory, 'engine.lock', deps.processControl));
-      externalLockPid = lockOwner?.pid ?? null;
+      externalLockPid = lockOwner?.owner.pid ?? null;
+      externalLockPath = lockOwner?.lockPath ?? null;
     }
 
     if (asJson) {
@@ -733,6 +748,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
             pid,
             stalePid,
             externalLockPid,
+            externalLockPath,
             paths: {
               home: paths.home,
               dataDirectory: paths.dataDirectory,
@@ -751,7 +767,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
 
     io.stdout(
       formatStatusReport(
-        { paths, running, pid, stalePid, externalLockPid, config, service },
+        { paths, running, pid, stalePid, externalLockPid, externalLockPath, config, service },
         colorLevel,
       ),
     );
@@ -759,22 +775,37 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
   }
 
   async function handleLogs(follow: boolean, lineCount: number): Promise<number> {
+    const outcome = await readTailOutcome(paths.logFile, lineCount);
+    if (outcome.state === 'error') {
+      io.stderr(
+        `${ui.errorBlock(`Cannot read log file at ${short(paths.logFile)}`, {
+          reason: outcome.reason,
+          nextStep: { label: 'Check file:', command: `ls -la "${paths.logFile}"` },
+        })}\n`,
+      );
+      return 1;
+    }
     if (follow) {
+      if (outcome.state === 'missing') {
+        io.stderr(`${ui.dot('stopped')} ${ui.muted(`Waiting for log file at ${short(paths.logFile)}...`)}\n`);
+      }
       return await followLogFile(paths.logFile, lineCount, text => io.stdout(text));
     }
-    const lines = await readTailLines(paths.logFile, lineCount);
-    if (lines === null) {
+    if (outcome.state === 'missing') {
       io.stdout(
         `${ui.dot('stopped')} ${ui.muted(`No log file found at ${short(paths.logFile)}.`)}\n` +
           `${ui.hint('Start Core:', 'wivyn start')}\n`,
       );
       return 0;
     }
-    if (lines.length === 0) {
-      io.stdout(`${ui.muted(`Log file ${short(paths.logFile)} is empty.`)}\n`);
+    if (outcome.lines.length === 0) {
+      io.stdout(
+        `${ui.muted(`Log file ${short(paths.logFile)} is empty.`)}\n` +
+          `${ui.hint('Check status:', 'wivyn status')}\n`,
+      );
       return 0;
     }
-    io.stdout(`${lines.join('\n')}\n`);
+    io.stdout(`${outcome.lines.join('\n')}\n`);
     return 0;
   }
 
@@ -833,7 +864,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
       const lines = [
         ui.header('wivyn service', status.label),
         '',
-        `  ${status.loaded ? ui.dot('running') : ui.dot('stopped')} ${stateText}`,
+        `  ${status.loaded ? ui.dot('running') : status.installed ? ui.dot('warn') : ui.dot('stopped')} ${stateText}`,
         '',
         ...ui.keyValues(
           [
@@ -845,14 +876,27 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
         ),
       ];
       if (status.supported && !status.loaded) {
-        lines.push('', ui.hint('Install service:', 'wivyn service install'));
+        lines.push('', ui.hint(status.installed ? 'Load service:' : 'Install service:', 'wivyn service install'));
       }
       lines.push('');
       io.stdout(lines.join('\n'));
       return 0;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      io.stderr(`${ui.errorBlock(msg)}\n`);
+      if (error instanceof LaunchAgentError) {
+        io.stderr(
+          `${ui.errorBlock(error.message, {
+            reason: error.reason,
+            nextStep: error.nextStep,
+          })}\n`,
+        );
+        return 1;
+      }
+      io.stderr(
+        `${ui.errorBlock(`Service ${action} failed`, {
+          reason: sanitizeErrorReason(error),
+          nextStep: { label: 'Check service:', command: 'wivyn service status' },
+        })}\n`,
+      );
       return 1;
     }
   }

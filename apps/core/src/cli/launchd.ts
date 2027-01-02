@@ -148,6 +148,25 @@ async function fileExists(filePath: string): Promise<boolean> {
     .catch(() => false);
 }
 
+export class LaunchAgentError extends Error {
+  readonly code: 'unsupported_platform' | 'launchctl_failed' | 'plist_write_failed';
+  readonly reason: string;
+  readonly nextStep?: { readonly label: string; readonly command: string } | undefined;
+
+  constructor(
+    code: 'unsupported_platform' | 'launchctl_failed' | 'plist_write_failed',
+    message: string,
+    reason: string,
+    nextStep?: { readonly label: string; readonly command: string },
+  ) {
+    super(message);
+    this.name = 'LaunchAgentError';
+    this.code = code;
+    this.reason = reason;
+    this.nextStep = nextStep;
+  }
+}
+
 export async function installLaunchAgent(
   paths: CliPaths,
   options: {
@@ -159,7 +178,12 @@ export async function installLaunchAgent(
 ): Promise<{ readonly label: string; readonly plistPath: string }> {
   const platform = options.deps?.platform ?? process.platform;
   if (platform !== 'darwin') {
-    throw new Error('LaunchAgent service management is only supported on macOS (darwin).');
+    throw new LaunchAgentError(
+      'unsupported_platform',
+      'LaunchAgent service management is only supported on macOS (darwin).',
+      `current platform is "${platform}"`,
+      { label: 'Run daemon directly:', command: 'wivyn start' },
+    );
   }
   const runLaunchctl = options.deps?.runLaunchctl ?? defaultLaunchctl;
   const domain = guiDomain(options.deps?.uid);
@@ -188,15 +212,25 @@ export async function installLaunchAgent(
     await rename(tempPath, paths.launchAgentPlist);
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => {});
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new LaunchAgentError(
+      'plist_write_failed',
+      `Failed to write LaunchAgent plist at ${paths.launchAgentPlist}`,
+      reason,
+      { label: 'Check directory permissions:', command: `ls -ld "${dirname(paths.launchAgentPlist)}"` },
+    );
   }
 
   const boot = await runLaunchctl(['bootstrap', domain, paths.launchAgentPlist]);
   if (boot.code !== 0) {
     const fallback = await runLaunchctl(['load', '-w', paths.launchAgentPlist]);
     if (fallback.code !== 0) {
-      throw new Error(
-        `Failed to load LaunchAgent (${paths.launchAgentLabel}): ${(boot.stderr || fallback.stderr).trim() || 'launchctl failed'}`,
+      const detail = (boot.stderr || fallback.stderr).trim().split('\n')[0] || `launchctl exited with code ${fallback.code}`;
+      throw new LaunchAgentError(
+        'launchctl_failed',
+        `Failed to load LaunchAgent (${paths.launchAgentLabel})`,
+        `${detail} (plist written to ${paths.launchAgentPlist})`,
+        { label: 'Inspect service:', command: `launchctl print ${domain}/${paths.launchAgentLabel}` },
       );
     }
   }
@@ -210,7 +244,12 @@ export async function uninstallLaunchAgent(
 ): Promise<{ readonly label: string; readonly plistPath: string; readonly removed: boolean }> {
   const platform = deps.platform ?? process.platform;
   if (platform !== 'darwin') {
-    throw new Error('LaunchAgent service management is only supported on macOS (darwin).');
+    throw new LaunchAgentError(
+      'unsupported_platform',
+      'LaunchAgent service management is only supported on macOS (darwin).',
+      `current platform is "${platform}"`,
+      { label: 'Stop daemon directly:', command: 'wivyn stop' },
+    );
   }
   const runLaunchctl = deps.runLaunchctl ?? defaultLaunchctl;
   const domain = guiDomain(deps.uid);
