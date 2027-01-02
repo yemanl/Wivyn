@@ -8,7 +8,7 @@ below. Wivyn leaves existing bundle directories untouched.
 
 | Mechanism | What Core consumes | Implementation |
 | --- | --- | --- |
-| Skills | Home and project instructions, loaded as needed | [skills](../../apps/core/src/modules/skills/index.ts) |
+| Skills | Channel home (`<home>/skills`), global (`~/.agents/skills`), and project (`.agents/skills`, `.wivyn/skills`) instructions, loaded as needed | [skills](../../apps/core/src/modules/skills/index.ts) |
 | MCP | Named stdio/HTTP connectors (`mcp.json`) with `${VAR}` secret indirection, six-state health tracking, on-demand `connector_status`/`connector_discover`/`connector_call` tools, M4 event bridging and M6 briefing health | [mcp](../../apps/core/src/modules/mcp/index.ts) |
 | Hooks | Lifecycle actions such as commands or HTTP requests | [hooks](../../apps/core/src/modules/hooks/index.ts) |
 | Automations | Schedules, standing orders and script execution | [automations](../../apps/core/src/modules/automations/index.ts) |
