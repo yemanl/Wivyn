@@ -691,8 +691,18 @@ export default defineModule(ctx => {
       }),
     ],
     sections: [
-      section('wivyn', () => `${promptConstants.principles}\n\nYour home is ${home}.`, { tag: false }),
-      section('reply', () => promptConstants.reply, { tag: false }),
+      section(
+        'core',
+        input => {
+          const hasAskOwner = input.agent.tools.some(tool => tool.name === 'ask_owner');
+          return [
+            promptConstants.core,
+            ...(hasAskOwner ? [promptConstants.askOwner] : []),
+            `Home: ${home}.`,
+          ].join('\n');
+        },
+        { tag: false },
+      ),
       section('soul', async input => {
         const { conversationId } = input;
         const customSoul = await promptFile(join(home, 'SOUL.md'), FILE_LIMIT);

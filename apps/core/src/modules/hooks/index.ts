@@ -304,6 +304,14 @@ export default defineModule(ctx => {
       'Deterministic lifecycle hooks (PreToolUse, PostToolUse, TurnEnd, PreCompact) from global and project hooks.json.',
     sections: [
       section('hooks', async input => {
+        if (ctx.has('conversations') && input?.conversationId !== undefined) {
+          const conversations = ctx.use('conversations');
+          const [selfId, rootId] = await Promise.all([
+            conversations.idOf(input.conversationId),
+            conversations.rootOf(input.conversationId),
+          ]);
+          if (selfId && rootId && selfId !== rootId) return undefined;
+        }
         const { rules } = await loadRulesResult(input?.env?.cwd);
         return formatActiveHooksSummary(home, rules.filter(rule => rule.enabled));
       }),

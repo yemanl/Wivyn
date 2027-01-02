@@ -223,6 +223,26 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
         );
         return;
       }
+      if (routineToolToCall === 'briefing_generate' && toolOut.includes('briefing_generate') && toolOut.includes('inputSchema')) {
+        res.end(
+          toolCalls({
+            id: `call_brief_${callSeq}`,
+            name: 'briefing_generate',
+            arguments: { deliver: false },
+          }),
+        );
+        return;
+      }
+      if (routineToolToCall === 'reminder_set' && toolOut.includes('reminder_set') && toolOut.includes('inputSchema')) {
+        res.end(
+          toolCalls({
+            id: `call_rem_${callSeq}`,
+            name: 'reminder_set',
+            arguments: { title: 'Unauthorized routine alarm', delayMinutes: 5 },
+          }),
+        );
+        return;
+      }
       lastToolOutputText = toolOut;
       res.end(streamed('Routine finished after tool call.'));
       return;
@@ -239,6 +259,11 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
       return;
     }
     if (routineToolToCall === 'briefing_generate') {
+      const offered = new Set((body.tools ?? []).map(t => t.function.name));
+      if (!offered.has('briefing_generate')) {
+        res.end(toolCalls({ id: `call_search_brief_${callSeq}`, name: 'tool_search', arguments: { query: 'briefing' } }));
+        return;
+      }
       res.end(
         toolCalls({
           id: `call_brief_${callSeq}`,
@@ -249,6 +274,11 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
       return;
     }
     if (routineToolToCall === 'reminder_set') {
+      const offered = new Set((body.tools ?? []).map(t => t.function.name));
+      if (!offered.has('reminder_set')) {
+        res.end(toolCalls({ id: `call_search_rem_${callSeq}`, name: 'tool_search', arguments: { query: 'reminder' } }));
+        return;
+      }
       res.end(
         toolCalls({
           id: `call_rem_${callSeq}`,

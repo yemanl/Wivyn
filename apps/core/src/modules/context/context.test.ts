@@ -8,7 +8,7 @@ import { SubmissionSchema } from '@wivyn/protocol';
 import { localDay } from '../../runtime/local-day.js';
 import type { Op } from '../../runtime/mind.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
-import { gateway, openCore, settled, streamed } from '../../testing/core.js';
+import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
 import { promptConstants } from './prompts.js';
 
 function systemTextOf(body: { messages: Array<{ role: string; content: unknown }> }): string {
@@ -46,12 +46,11 @@ test('identity injects the neutral SOUL base constant and non-overriding reply g
     assert.ok(prompts[0]!.includes('我是 Wivyn'));
     assert.ok(prompts[0]!.includes('<inner>'));
     assert.ok(promptConstants.base.includes('我是 Wivyn'));
-    assert.equal(/热恋|御姐|女友/.test(promptConstants.base), false, 'built-in SOUL_BASE_PROMPT must stay neutral');
-    assert.equal(
-      promptConstants.reply.includes('与上面的语气习惯冲突时以这里为准'),
-      false,
-      'reply section must not override custom SOUL tone',
-    );
+    assert.equal(/热恋|御姐|女友|工作方式/.test(promptConstants.base), false, 'built-in SOUL_BASE_PROMPT must stay neutral and deduplicated');
+    assert.ok(promptConstants.core.includes('dirty git tree'));
+    assert.ok(promptConstants.core.includes('SOUL.md'));
+    assert.ok(promptConstants.core.includes('AGENTS.md'));
+    assert.equal(/不超过 4 行|最多 5 条|<br>|离桌通道/.test(prompts[0]!), false, 'must drop brittle micro-formatting rules and mixed-language channel labels');
   } finally {
     await core.close();
     await server.close();
@@ -260,6 +259,120 @@ test('system prompt places dynamic tail sections after static guides, omits empt
     assert.ok(idxTask > 0 && idxWeb > idxTask && idxProcesses > idxWeb && idxAutomations > idxProcesses);
     assert.ok(idxChannels > idxAutomations && idxSkills > idxChannels && idxEnv > idxSkills);
     assert.ok(prompt.trimEnd().endsWith('</environment>'), '<environment> must be the final section in system prompt');
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('subagents receive slim prompt mode without root-only/hooks noise, and low-frequency tools stay deferred until discovered', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-slim-subagent-'));
+  const home = join(root, 'home');
+  const projectDir = join(root, 'project');
+  await mkdir(join(projectDir, '.wivyn'), { recursive: true });
+  await mkdir(home, { recursive: true });
+  await writeFile(join(projectDir, 'AGENTS.md'), 'PROJECT_RULE_FOR_SUBAGENT');
+  await writeFile(
+    join(projectDir, '.wivyn', 'hooks.json'),
+    JSON.stringify({
+      hooks: {
+        PostToolUse: [{ matcher: 'read', hooks: [{ type: 'command', command: 'echo ok' }] }],
+      },
+    }),
+  );
+
+  let rootSystem = '';
+  let rootTools: string[] = [];
+  let childSystem = '';
+  let searchResult = '';
+  let rootRound = 0;
+
+  const server = await gateway((body, response) => {
+    const sys = systemTextOf(body);
+    const toolNames = (body.tools ?? []).map(t => t.function.name);
+    const lastUser = [...body.messages].reverse().find(m => m.role === 'user');
+    const lastUserText = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+    const lastMsg = body.messages.at(-1);
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+
+    if (lastUserText.includes('SUBAGENT_SLIM_CHECK')) {
+      childSystem = sys;
+      response.end(streamed('Subagent checked.'));
+      return;
+    }
+
+    if (lastUserText.includes('Message Type: FINAL_ANSWER')) {
+      response.end(streamed('Root got subagent result.'));
+      return;
+    }
+
+    if (lastUserText.includes('TEST_DEFERRED_SEARCH')) {
+      if (lastMsg?.role === 'tool') {
+        searchResult = typeof lastMsg.content === 'string' ? lastMsg.content : JSON.stringify(lastMsg.content);
+        response.end(streamed('Search done.'));
+        return;
+      }
+      rootSystem = sys;
+      rootTools = toolNames;
+      response.end(toolCalls({ id: 'ts-1', name: 'tool_search', arguments: { query: 'reminder' } }));
+      return;
+    }
+
+    if (rootRound === 0) {
+      rootRound += 1;
+      response.end(
+        toolCalls({
+          id: 'spawn-slim-1',
+          name: 'spawn_agent',
+          arguments: { task_name: 'slim_worker', message: 'SUBAGENT_SLIM_CHECK', fork_turns: 'none' },
+        }),
+      );
+      return;
+    }
+    response.end(streamed('Spawned.'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const conversationId = await core.root();
+    await core.conversations.update({ action: 'project', conversationId, cwd: projectDir });
+
+    // 1. Verify deferred tools are excluded from ordinary root turns and discoverable via tool_search
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'TEST_DEFERRED_SEARCH' }),
+    );
+    await settled(core, conversationId);
+    for (const deferred of [
+      'routine_report_silent',
+      'briefing_generate',
+      'proactivity_get',
+      'proactivity_update',
+      'reminder_set',
+      'reminder_list',
+      'reminder_cancel',
+    ]) {
+      assert.equal(rootTools.includes(deferred), false, `${deferred} must not be eagerly loaded in ordinary turns`);
+    }
+    assert.ok(rootSystem.includes('<hooks>'), 'root conversation sees active hooks summary');
+    assert.ok(rootSystem.includes('ask_owner'), 'root conversation sees ask_owner guidance');
+    assert.ok(searchResult.includes('reminder_set'), 'tool_search must discover deferred reminder_set');
+    assert.equal(searchResult.includes('routine_report_silent'), false, 'tool_search must not surface internal routine_report_silent');
+
+    // 2. Spawn subagent and inspect its slim prompt mode
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Run subagent.' }),
+    );
+    await settled(core, conversationId);
+    assert.ok(childSystem.length > 0, 'expected child subagent request');
+    assert.ok(childSystem.includes('PROJECT_RULE_FOR_SUBAGENT'), 'subagent keeps project AGENTS.md');
+    assert.ok(childSystem.includes('<environment>'), 'subagent keeps environment');
+    assert.ok(childSystem.includes('You are a subagent inside a multi-agent conversation tree'), 'subagent gets CHILD_SUBAGENT_GUIDE');
+    assert.equal(childSystem.includes('ask_owner'), false, 'subagent omits root-only ask_owner line');
+    for (const noisyTag of ['<hooks>', '<proactivity>', '<schedule_guide>', '<schedule>', '<automations>', '<channels>']) {
+      assert.equal(childSystem.includes(noisyTag), false, `subagent prompt must omit ${noisyTag}`);
+    }
   } finally {
     await core.close();
     await server.close();

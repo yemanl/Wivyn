@@ -90,10 +90,7 @@ export async function forceCompaction(
       if (!isSystem) return sum;
       return sum + contribution.reduce((acc, m) => acc + estimateMessageTokens(m), 0);
     }, 0);
-    const derivedKeepRecentTokens =
-      preView.head === undefined
-        ? Math.max(HANDOFF_KEEP_RECENT_TOKENS, baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN)
-        : baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN;
+    const derivedKeepRecentTokens = baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN;
     await native.commit(
       tx =>
         configure(tx, native.id, {

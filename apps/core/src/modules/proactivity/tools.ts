@@ -77,7 +77,7 @@ export function renderProactivitySection(prefs: ProactivityPreferences): string 
     : `off (${prefs.quietHours.timezone})`;
   const text =
     `Proactivity: quiet ${qh}; caps ${prefs.maxPerHour}/h, ${prefs.maxPerDay}/d; default ${prefs.defaultDelivery}. ` +
-    'Call `proactivity_update` immediately when the owner states quiet hours, frequency caps, topic/routine mutes, or delivery channel preferences rather than storing them only in memory.';
+    'Deferred tools (`tool_search({ query: "proactivity" })`): call `proactivity_update` immediately for quiet hours/cap/mute/channel preferences (not just memory), and `briefing_generate` for briefings.';
   return text.length <= 400 ? text : text.slice(0, 400);
 }
 
@@ -253,7 +253,7 @@ export function proactivityTools(
     ...defineTool({
       name: 'briefing_generate',
       description:
-        'Generate an on-demand structured briefing across digest, tasks, routines, and memory (owner turns only; defaults force=false, deliver=false).',
+        'Generate an on-demand structured proactivity briefing across digest, tasks, routines, and memory (owner turns only; defaults force=false, deliver=false).',
       replay: 'safe',
       parameters: Type.Object({
         force: Type.Optional(Type.Boolean()),
@@ -365,5 +365,8 @@ export function proactivityTools(
     effect: 'none',
   };
 
-  return [getTool, updateTool, generateBriefingTool, ledgerTool];
+  return [getTool, updateTool, generateBriefingTool, ledgerTool].map(tool => ({
+    ...tool,
+    deferred: true as const,
+  }));
 }

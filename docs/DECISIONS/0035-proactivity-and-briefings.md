@@ -3,6 +3,8 @@
 > **Accepted** Introduce a Core `proactivity` module backed by `proactivity.sqlite` as the single source of truth for IANA-timezone quiet hours, hourly/daily proactive frequency budgets, per-topic/per-routine overrides, digest batching, change-detected cross-module briefings, and a unified outreach gate + ledger—directly replacing `pulse` `quiet_hours`, cross-database SQLite reads in `automations`, and uncoordinated notification/Telegram forwarding paths without compatibility bridges.
 >
 > **Note (ADR-0041)**: Plan mode (`plan_ready` notice kind) and the `mutatesState` tool flag referenced below were removed under [ADR-0041](0041-subagents-v2.md); interactive `completed`, `failed`, and `waiting_ask` notices and the unified proactivity gate remain unchanged.
+>
+> **Note (Issue #198)**: `proactivity_get`, `proactivity_update`, `briefing_generate`, `proactivity_ledger`, and `reminder_*` are now registered with `deferred: true` (discovered on demand via `tool_search`) to reduce eager tool schema overhead; their semantics, persistence, and M3 provenance gates remain unchanged.
 
 ## Context
 

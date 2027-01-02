@@ -105,7 +105,7 @@ export function renderChannelsSection(config: StoredTelegramConfig, feishu?: Fei
         'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
       : `Telegram off-desk channel: ${
           config.botToken ? `configured${botTag} (${!config.enabled ? 'disabled' : 'unpaired'})` : 'not configured'
-        } (setup in Settings -> 离桌通道; phone commands: \`/today\`, \`/capture <text>\`, \`/status\`).`;
+        } (setup in Settings -> Off-Desk Channels; commands: \`/today\`, \`/capture <text>\`, \`/status\`).`;
 
   return feishu ? `${telegramLine}\n${renderFeishuLine(feishu)}` : telegramLine;
 }
@@ -146,7 +146,7 @@ export function createTelegramSendTool(opts: {
             output: [
               {
                 type: 'text',
-                text: 'telegram_not_connected: enable and configure Telegram in Settings -> 离桌通道 first.',
+                text: 'telegram_not_connected: enable and configure Telegram in Settings -> Off-Desk Channels first.',
               },
             ],
           };
@@ -157,7 +157,7 @@ export function createTelegramSendTool(opts: {
             output: [
               {
                 type: 'text',
-                text: 'no_paired_chats: pair an owner Telegram chat in Settings -> 离桌通道 first.',
+                text: 'no_paired_chats: pair an owner Telegram chat in Settings -> Off-Desk Channels first.',
               },
             ],
           };

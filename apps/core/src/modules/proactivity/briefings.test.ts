@@ -93,7 +93,18 @@ test('structured briefings stay completely silent when only noise occurred, then
     );
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (lastRole === 'tool') {
-      res.end(streamed(`INLINE_BRIEFING:${JSON.stringify(body.messages.at(-1)?.content ?? '')}`));
+      const lastMsg = body.messages.at(-1) as { tool_call_id?: string; content?: unknown } | undefined;
+      if (modelMode === 'briefing_tool' && lastMsg?.tool_call_id === 'call_search_brief') {
+        res.end(
+          toolCalls({
+            id: 'call_brief_gen',
+            name: 'briefing_generate',
+            arguments: {},
+          }),
+        );
+        return;
+      }
+      res.end(streamed(`INLINE_BRIEFING:${JSON.stringify(lastMsg?.content ?? '')}`));
       return;
     }
     if (lastUser.includes('Message Type: FINAL_ANSWER')) {
@@ -121,6 +132,11 @@ test('structured briefings stay completely silent when only noise occurred, then
       return;
     }
     if (modelMode === 'briefing_tool') {
+      const offered = new Set((body.tools ?? []).map(t => t.function.name));
+      if (!offered.has('briefing_generate')) {
+        res.end(toolCalls({ id: 'call_search_brief', name: 'tool_search', arguments: { query: 'briefing' } }));
+        return;
+      }
       res.end(
         toolCalls({
           id: 'call_brief_gen',

@@ -557,7 +557,23 @@ export async function admitRoutineTriggerMessage(
     }
     if (existing && alreadyDurable) return;
     if (target.archived) throw new ModuleError('conversation_archived');
-    const agentDoc = !existing ? await tx.doc(AgentDoc, conversation.id) : undefined;
+    const agentDoc = await tx.doc(AgentDoc, conversation.id);
+    const silentTool = 'routine_report_silent';
+    const currentTools = agentDoc.modelTools;
+    if (Array.isArray(currentTools)) {
+      if (!currentTools.includes(silentTool)) {
+        agentDoc.modelTools = [...currentTools, silentTool];
+      }
+    } else {
+      const add = currentTools?.add ?? [];
+      const remove = (currentTools?.remove ?? []).filter(name => name !== silentTool);
+      if (!add.includes(silentTool) || remove.length !== (currentTools?.remove?.length ?? 0)) {
+        agentDoc.modelTools = {
+          ...(remove.length > 0 ? { remove } : {}),
+          add: add.includes(silentTool) ? [...add] : [...add, silentTool],
+        };
+      }
+    }
 
     if (!alreadySubmitted) {
       await conversation.admit(tx, {

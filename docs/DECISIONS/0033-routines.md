@@ -3,6 +3,8 @@
 > **Accepted** Extend the `automations` module with a pluggable `EventSource` interface, pre-run event filtering and audit logging, structured agent `silent` outcomes, bounded lifecycle stop conditions, and M2/M3-aligned durability, provenance, and final-answer delivery.
 >
 > **Note (ADR-0041)**: The `code_dry_run` mode, `stagedBranch` run metadata, `mutatesState` tool flag, and plan-mode (`plan_ready`) references below were removed under [ADR-0041](0041-subagents-v2.md); routines retain `script_only` and `agent` modes and `routine_report_silent` termination.
+>
+> **Note (Issue #198)**: `routine_report_silent` is registered with `deferred: true` (excluded from ordinary conversations' eager `tools[]` and from `tool_search`) and attached automatically to routine runs upon routine-trigger admission.
 
 ## Context
 
