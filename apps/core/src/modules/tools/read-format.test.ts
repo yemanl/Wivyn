@@ -12,28 +12,36 @@ test('formatNumberedLines aligns 1-based line numbers and respects offset', () =
   );
 });
 
-test('wrapReadTool numbers text reads and leaves images and errors untouched', async () => {
+test('wrapReadTool numbers text reads (including structuredOutput) and leaves images and errors untouched', async () => {
   const textTool: ModuleTool = {
     name: 'read',
     description: 'Read a file.',
     parameters: {},
-    execute: async () => ({ output: [{ type: 'text', text: 'first\nsecond' }] }),
+    execute: async () => ({
+      output: [{ type: 'text', text: 'first\nsecond' }],
+      structuredOutput: 'first\nsecond',
+    }),
   } as unknown as ModuleTool;
 
   const wrappedText = wrapReadTool(textTool);
   const res = await wrappedText.execute({ path: 'a.ts', offset: 10 }, {} as never, {} as never);
+  assert.ok(res.kind !== 'sleep' && res.kind !== 'wait');
   assert.deepEqual(res.output, [{ type: 'text', text: '10| first\n11| second' }]);
+  assert.equal(res.structuredOutput, '10| first\n11| second');
 
+  const imageBlock = { type: 'image', data: 'abc', mimeType: 'image/png' } as const;
   const imageTool: ModuleTool = {
     name: 'read',
     description: 'Read a file.',
     parameters: {},
-    execute: async () => ({ output: [{ type: 'image', data: 'abc', mimeType: 'image/png' }] }),
+    execute: async () => ({ output: [imageBlock], structuredOutput: imageBlock }),
   } as unknown as ModuleTool;
 
   const wrappedImage = wrapReadTool(imageTool);
   const imgRes = await wrappedImage.execute({ path: 'a.png' }, {} as never, {} as never);
-  assert.deepEqual(imgRes.output, [{ type: 'image', data: 'abc', mimeType: 'image/png' }]);
+  assert.ok(imgRes.kind !== 'sleep' && imgRes.kind !== 'wait');
+  assert.deepEqual(imgRes.output, [imageBlock]);
+  assert.deepEqual(imgRes.structuredOutput, imageBlock);
 });
 
 test('wrapReadTool bounds numbered output within outputLimits and keeps offset diagnostics exact', async () => {
@@ -90,6 +98,7 @@ test('wrapReadTool bounds numbered output within outputLimits and keeps offset d
     assert.ok(res.kind !== 'sleep' && res.kind !== 'wait');
     const firstPart = res.output?.[0];
     const text = firstPart?.type === 'text' ? firstPart.text : '';
+    assert.equal(res.structuredOutput, text, `round ${round}: structuredOutput must match numbered output`);
     assert.ok(
       Buffer.byteLength(text, 'utf8') <= maxBytes,
       `round ${round}: numbered output ${Buffer.byteLength(text, 'utf8')}B exceeded ${maxBytes}B`,

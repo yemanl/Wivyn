@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import type { AssistantMessage, ToolResultMessage, UserMessage } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
@@ -293,9 +293,10 @@ test('H1 + H6 + M7: pre-persistence redaction scrubs SQLite CodemodeRunDoc, subj
     // M7: generated image stored inside managed conversation tool-output dir with 0o600 permissions
     assert.ok(Array.isArray(details.artifactPaths) && details.artifactPaths.length === 1);
     const imgPath = details.artifactPaths[0]!;
+    const canonicalToolOutputDir = await realpath(join(root, 'data', 'tool-output'));
     assert.ok(
-      imgPath.startsWith(join(root, 'data', 'tool-output')),
-      `image must live in managed tool-output: ${imgPath}`,
+      imgPath.startsWith(`${canonicalToolOutputDir}${sep}`),
+      `image must live in managed tool-output (${canonicalToolOutputDir}): ${imgPath}`,
     );
     const imgStat = await stat(imgPath);
     assert.equal(imgStat.mode & 0o777, 0o600, 'managed image artifact must have 0o600 permissions');
