@@ -3,18 +3,14 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { PROCESS_LIMITS, type Process } from '@wivyn/protocol';
-import { OutputBuffer, plainText } from './output.js';
+import { createRequire } from 'node:module';
+import { constants } from 'node:os';
+import type { IPty } from 'node-pty';
+import { ownGroup, shellEnv } from '../../runtime/shell.js';
+import { HeadTail, OutputBuffer, plainText } from './output.js';
 
 /** The shell the `bash` tool runs, so a command behaves the same in the background. */
 const SHELL = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
-/** How long a process gets to end after SIGTERM before it and everything it started are killed outright. */
-const GRACE_MS = 2000;
-
-/** Send `signal` to the process group `pid` leads: the process and everything it started. Gone already is fine. */
-export function signalGroup(pid: number, signal: NodeJS.Signals) {
-  try { process.kill(-pid, signal); } catch { /* No such group. */ }
-}
-
 /** Whether `promise` settles within `ms`. Rejects when `signal` aborts first. */
 export async function within(promise: Promise<void>, ms: number, signal?: AbortSignal) {
   const timer = new AbortController();
@@ -25,13 +21,9 @@ export async function within(promise: Promise<void>, ms: number, signal?: AbortS
   }
 }
 
-/** The environment a background command gets: the owner's, asking programs for plain output. */
-function environment(): NodeJS.ProcessEnv {
-  const { FORCE_COLOR: _color, ...env } = process.env;
-  return { ...env, NO_COLOR: '1' };
-}
-
 export type ProcessOrigin = {
+  readonly tty?: boolean;
+  readonly timeout?: number | undefined;
   readonly childConversationId?: string | undefined;
   readonly rootRequestId?: string | undefined;
   readonly taskCallId?: string | undefined;
@@ -48,8 +40,9 @@ export class BackgroundProcess {
   /** Settles once the process has ended and its output is all in. */
   readonly ended: Promise<void>;
   readonly pid: number | undefined;
-  /** Where Wivyn has read the output to. */
-  read = 0;
+  readonly model = new HeadTail(16_000);
+  #terminal: IPty | undefined;
+  #release: () => Promise<void>;
   #status: Process['status'] = 'running';
   #exitCode: number | null = null;
   #signal: string | null = null;
@@ -63,26 +56,60 @@ export class BackgroundProcess {
     readonly origin: ProcessOrigin,
     on: { output(): void; ended(): void },
   ) {
-    const child = spawn(SHELL, ['-c', command], { cwd, detached: true, env: environment(), stdio: ['ignore', 'pipe', 'pipe'] });
-    this.pid = child.pid;
-    const streams = [[child.stdout, plainText()], [child.stderr, plainText()]] as const;
-    for (const [stream, text] of streams) stream.on('data', (chunk: Buffer) => { this.output.append(text.write(chunk)); on.output(); });
-    let exit: { code: number | null; signal: string | null } | undefined;
-    child.once('exit', (code, signal) => {
-      exit = { code, signal };
-      if (this.pid) signalGroup(this.pid, 'SIGKILL');
-    });
-    child.once('error', error => { if (!this.pid) this.output.append(`${error.message}\n`); });
-    this.ended = new Promise(resolve => child.once('close', (code, signal) => {
-      for (const [, text] of streams) this.output.append(text.end());
-      const ending = exit ?? { code, signal };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...shellEnv };
+    delete env.FORCE_COLOR;
+    const append = (text: string) => {
+      if (!text) return;
+      this.output.append(text);
+      this.model.append(text);
+      on.output();
+    };
+    let done!: () => void;
+    this.ended = new Promise(resolve => { done = resolve; });
+    const finish = async (code: number | null, signal: string | null) => {
+      clearTimeout(timer);
+      await this.#release();
       this.#status = this.#killing ? 'killed' : 'exited';
-      this.#exitCode = ending.code;
-      this.#signal = ending.signal;
+      this.#exitCode = code;
+      this.#signal = signal;
       this.#endedAt = new Date();
-      resolve();
+      done();
       on.ended();
-    }));
+    };
+    if (origin.tty) {
+      const pty = createRequire(import.meta.url)('node-pty') as typeof import('node-pty');
+      const term = pty.spawn(SHELL, ['-c', command], { cwd, env, name: 'dumb', encoding: null });
+      this.pid = term.pid;
+      this.#terminal = term;
+      const text = plainText();
+      term.onData(data => append(text.write(Buffer.from(data))));
+      term.onExit(({ exitCode, signal }) => {
+        this.#terminal = undefined;
+        append(text.end());
+        const name = Object.entries(constants.signals).find(([, value]) => value === signal)?.[0];
+        void finish(signal ? null : exitCode, signal ? name ?? String(signal) : null);
+      });
+    } else {
+      const child = spawn(SHELL, ['-c', command], { cwd, detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      this.pid = child.pid;
+      const streams = [[child.stdout, plainText()], [child.stderr, plainText()]] as const;
+      for (const [stream, text] of streams) stream.on('data', (chunk: Buffer) => append(text.write(chunk)));
+      child.once('exit', () => { void this.#release(); });
+      child.once('error', error => append(error.message + '\n'));
+      child.once('close', (code, signal) => {
+        for (const [, text] of streams) append(text.end());
+        void finish(code, signal);
+      });
+    }
+    this.#release = this.pid ? ownGroup(this.pid, origin.tty) : async () => {};
+    const timer = origin.timeout ? setTimeout(() => { void this.kill().catch(() => {}); }, origin.timeout * 1000) : undefined;
+  }
+
+  write(chars: string) {
+    if (!this.origin.tty) throw new Error('Start a terminal with tty: true before writing input.');
+    if (!chars) return;
+    if (!this.#terminal || this.#killing) throw new Error('Terminal has ended.');
+    this.#terminal.write(chars);
   }
 
   get running() { return this.#status === 'running'; }
@@ -97,12 +124,9 @@ export class BackgroundProcess {
   /** Ends the process and everything it started: SIGTERM, then SIGKILL after a grace period. */
   kill(): Promise<void> {
     if (!this.running || !this.pid) return this.ended;
-    const pid = this.pid;
     this.#killing ??= (async () => {
-      signalGroup(pid, 'SIGTERM');
-      if (await within(this.ended, GRACE_MS)) return;
-      signalGroup(pid, 'SIGKILL');
-      if (!(await within(this.ended, GRACE_MS))) {
+      await this.#release();
+      if (!(await within(this.ended, 2000))) {
         this.#killing = undefined;
         throw new Error('Child process termination timed out');
       }

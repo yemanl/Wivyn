@@ -76,6 +76,8 @@ test('auditBundleClosure and stampBundleInfoPlist enforce self-contained symlink
     const contents = join(appPath, 'Contents');
     const required = [
       'Resources/bin/node',
+      'Resources/core/node_modules/node-pty/prebuilds/darwin-arm64/pty.node',
+      'Resources/core/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper',
       'Resources/core/package.json',
       'Resources/core/dist/main.js',
       'Resources/core/node_modules/@wivyn/protocol/package.json',

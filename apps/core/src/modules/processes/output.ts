@@ -67,3 +67,29 @@ export class OutputBuffer {
     return { text: this.#text.slice(from - this.#start), skipped: from - position, next: this.end };
   }
 }
+
+/** A separate incremental view for the model. The window retains its own absolute scrollback cursor. */
+export class HeadTail {
+  #head = '';
+  #tail = '';
+  #length = 0;
+
+  constructor(private readonly limit: number) {}
+
+  append(text: string) {
+    this.#length += text.length;
+    const take = Math.max(0, Math.floor(this.limit / 2) - this.#head.length);
+    this.#head += text.slice(0, take);
+    this.#tail = (this.#tail + text.slice(take)).slice(-Math.ceil(this.limit / 2));
+  }
+
+  drain() {
+    const skipped = this.#length - this.#head.length - this.#tail.length;
+    const result = skipped
+      ? this.#head.replace(/[\uD800-\uDBFF]$/, '') + '\n[' + skipped + ' characters omitted]\n' + this.#tail.replace(/^[\uDC00-\uDFFF]/, '')
+      : this.#head + this.#tail;
+    this.#length = 0;
+    this.#head = this.#tail = '';
+    return result;
+  }
+}

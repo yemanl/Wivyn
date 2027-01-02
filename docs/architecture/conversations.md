@@ -33,7 +33,18 @@ of direction. [Dequeue](../../apps/core/src/modules/conversations/queue.test.ts)
 request while leaving the active turn alone. `conversations.cancel` stops work at conversation scope.
 Cancelling pending work or archiving the parent interrupts its active subagents, including children
 started on earlier turns. The child remains available for follow-up. Core drains its processes on
-interruption and before publishing a completed turn. Processes started by the parent keep running.
+interruption and before publishing a completed turn. Parent background jobs survive child cleanup.
+
+`process_start` with `tty: true` runs a command on a PTY. Start an interactive shell to keep
+its directory, exports and activated environment across turns. `write_stdin` sends characters
+to that agent’s process ID, including Ctrl+C, or polls with empty input. Both tools wait up to
+`yield_time_ms` for exit. The optional start `timeout` limits lifetime in seconds. Model reads
+retain the head and tail of unread output independently of the window’s scrollback.
+The process exit is evidence for the launch command only. Terminal input may mutate files.
+Cancellation and archive close the conversation’s terminals. A restart reaps surviving groups
+using the saved leader and start time. Foreground bash uses Pi’s streaming and spill handling
+with a pinned lifecycle patch so group cleanup starts at shell exit even if descendants hold
+stdio open. Cleanup sends TERM and allows two seconds before KILL.
 Consult the outcome before presenting a request as stopped.
 
 [Live state](../../apps/macos/WivynKit/Sources/WivynKit/ConversationLive.swift) belongs to the selected

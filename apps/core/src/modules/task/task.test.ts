@@ -870,7 +870,7 @@ for (const end of ['archive', 'cancel', 'complete'] as const) {
       const count = toolMsgsSinceLastUser(body).length;
       if (prompt.includes('CHILD_JOB')) {
         if (!count) return void response.end(toolCalls({
-          id: 'child-job', name: 'process_start', arguments: { command: 'sleep 121' },
+          id: 'child-job', name: 'process_start', arguments: { command: 'sleep 121', tty: end === 'complete' },
         }));
         waiting = true;
         await gate;

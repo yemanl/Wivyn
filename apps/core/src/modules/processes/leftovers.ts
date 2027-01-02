@@ -3,11 +3,11 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { systemNow } from '../../runtime/clock.js';
-import { signalGroup } from './table.js';
+import { ownGroup } from '../../runtime/shell.js';
 
 /** A process group the core leads: its leader's pid and when it started, in epoch milliseconds. */
-export type Leader = { pid: number; startedAt: number };
-const LeadersSchema = z.array(z.strictObject({ pid: z.number().int().positive(), startedAt: z.number() }));
+export type Leader = { pid: number; startedAt: number; tty?: boolean | undefined };
+const LeadersSchema = z.array(z.strictObject({ pid: z.number().int().positive(), startedAt: z.number(), tty: z.boolean().optional() }));
 /** `ps` reports whole seconds, and the clock read at spawn is a moment late. */
 const SLACK_MS = 5000;
 
@@ -25,7 +25,7 @@ export async function remember(file: string, leaders: readonly Leader[]) {
  */
 export async function endLeftovers(file: string, now: () => number = systemNow) {
   const saved = await readFile(file, 'utf8').then(text => LeadersSchema.parse(JSON.parse(text)), () => []);
-  for (const leader of saved) if (await stillRunning(leader, now)) signalGroup(leader.pid, 'SIGKILL');
+  for (const leader of saved) if (await stillRunning(leader, now)) await ownGroup(leader.pid, leader.tty)();
   await rm(file, { force: true });
 }
 
