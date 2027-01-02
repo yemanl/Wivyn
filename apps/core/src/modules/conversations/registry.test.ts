@@ -125,6 +125,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'web_fetch',
         'web_search',
         'write',
+        'write_stdin',
       ]);
     }
     await assert.rejects(core.conversations.submit({ ...bi, message: 'changed' }), /request_id_conflict/);

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/prepare-pty.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js"
@@ -15,6 +16,7 @@
     "@earendil-works/pi-durable": "1.12.0",
     "@modelcontextprotocol/client": "2.3.1",
     "@wivyn/protocol": "workspace:*",
+    "node-pty": "1.1.0",
     "typebox": "1.3.27",
     "zod": "4.6.7"
   }

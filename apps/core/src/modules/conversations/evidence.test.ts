@@ -1122,6 +1122,7 @@ test('verification must start after edits and a process must exit with a numeric
   assert.equal(extractRounds([[start], [write], [output]]).staleVerification, true);
   assert.deepEqual(extractRounds([[write], [output]]).gaps, ['unverified_changes']);
   assert.deepEqual(extractRounds([[write], [start], [output]]).gaps, []);
+  assert.deepEqual(extractRounds([[write], [start], [{ ...output, name: 'write_stdin' }]]).gaps, []);
   assert.deepEqual(extractRounds([[write], [{ ...start, details: output.details }]]).gaps, []);
   const killed = { ...output, details: { ...output.details, exitCode: null, signal: 'SIGTERM' } };
   assert.deepEqual(extractRounds([[write], [start], [killed]]).gaps, ['unverified_changes']);

@@ -396,7 +396,7 @@ function extractProcessDetails(
   details: Record<string, unknown> | undefined,
   redact: (text: string) => string,
 ): CodemodeNestedProcessDetails | undefined {
-  if (toolName !== 'process_start' && toolName !== 'process_output') return undefined;
+  if (toolName !== 'process_start' && toolName !== 'process_output' && toolName !== 'write_stdin') return undefined;
   if (!details) return undefined;
   const out: { id?: string; status?: string; command?: string; signal?: string } = {};
   if (typeof details.id === 'string') out.id = boundMetadataString(redact(details.id), 128);
@@ -413,7 +413,7 @@ function extractCommandCheckMetadata(
   rawArgs: unknown,
   details: Record<string, unknown> | undefined,
 ): PreTruncationCommandCheck | undefined {
-  if (toolName !== 'bash' && toolName !== 'process_start' && toolName !== 'process_output') {
+  if (toolName !== 'bash' && toolName !== 'process_start' && toolName !== 'process_output' && toolName !== 'write_stdin') {
     return undefined;
   }
   let fullCommand: string | undefined;
@@ -482,7 +482,7 @@ function resolveExitCode(
   if (details && typeof details.exitCode === 'number') {
     return details.exitCode;
   }
-  if (toolName === 'bash' || toolName === 'process_start' || toolName === 'process_output') {
+  if (toolName === 'bash' || toolName === 'process_start' || toolName === 'process_output' || toolName === 'write_stdin') {
     const parsed = parseExitCodeFromText(outputText);
     if (parsed !== null) return parsed;
     if (toolName === 'bash') return isError ? 1 : 0;
@@ -674,7 +674,7 @@ export function boundNestedEvidenceWithMeta(
     } else if (
       entry.toolName === 'bash' ||
       entry.toolName === 'process_start' ||
-      entry.toolName === 'process_output'
+      entry.toolName === 'process_output' || entry.toolName === 'write_stdin'
     ) {
       checkIndices.push(i);
     } else {
