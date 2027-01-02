@@ -334,6 +334,13 @@ export function createConnectorTools(
       ...deferredFlag,
       replay: 'safe',
       async execute(args) {
+        const decorateStatus = (server: McpServer) => {
+          if (server.status === 'error' || server.status === 'degraded' || server.status === 'needs_auth') {
+            const stderrTail = manager.recentStderr(server.name);
+            if (stderrTail) return { ...server, stderrTail };
+          }
+          return server;
+        };
         if (args.connector) {
           if (!manager.get(args.connector)) {
             return {
@@ -369,17 +376,18 @@ export function createConnectorTools(
               ],
             };
           }
+          const decorated = decorateStatus(server);
           return {
             output: [
               {
                 type: 'text' as const,
-                text: JSON.stringify({ connector: server, connectors: [server] }),
+                text: JSON.stringify({ connector: decorated, connectors: [decorated] }),
               },
             ],
           };
         }
 
-        const servers = args.refresh ? await manager.refresh() : manager.list();
+        const servers = (args.refresh ? await manager.refresh() : manager.list()).map(decorateStatus);
         return {
           output: [{ type: 'text' as const, text: JSON.stringify({ connectors: servers }) }],
         };

@@ -39,7 +39,7 @@ import {
   scrubConnectorTextWithEdits,
   scrubConnectorValue,
 } from './secrets.js';
-import { createDefaultTransport } from './transport.js';
+import { appendRedactedStderr, createDefaultTransport, StderrTailBuffer } from './transport.js';
 import type {
   ConnectorCallOutcome,
   ConnectorEventInput,
@@ -78,6 +78,7 @@ type ConnectorRuntime = CallRuntimeHandle & {
   pendingClient?: Client | undefined;
   pendingTransport?: Transport | undefined;
   pendingConnectAbort?: AbortController | undefined;
+  stderrTail: StderrTailBuffer;
 };
 
 type RefreshToolsResult =
@@ -197,6 +198,16 @@ export class ConnectorManager {
   get(name: string): McpServer | undefined {
     const rt = this.runtimes.get(name);
     return rt ? this.toWireServer(rt) : undefined;
+  }
+
+  /** Returns the bounded, secret-redacted stdio stderr tail for a connector (or `null` if empty). */
+  recentStderr(name: string): string | null {
+    const rt = this.runtimes.get(name);
+    if (!rt) return null;
+    const raw = rt.stderrTail.tail({ maxLines: 20, maxChars: 2_000 });
+    if (!raw) return null;
+    const scrubbed = scrubConnectorText(raw, rt.secrets).trim();
+    return scrubbed || null;
   }
 
   connectorNames(): string[] {
@@ -434,6 +445,7 @@ export class ConnectorManager {
       rt.status = 'connecting';
       rt.lastError = null;
       rt.authHint = null;
+      rt.stderrTail.clear();
       if (prevStatus !== 'connecting') this.notifyChanged();
 
       const startMs = this.now();
@@ -474,7 +486,7 @@ export class ConnectorManager {
         rt.schemaVersion = null;
         if (wasConnected) {
           rt.status = 'degraded';
-          rt.lastError = 'Connection closed unexpectedly.';
+          rt.lastError = appendRedactedStderr('Connection closed unexpectedly.', rt.stderrTail, rt.secrets, 500);
           rt.lastCheckedAt = this.isoNow();
           this.notifyChanged();
         } else if (hadCachedCatalog) {
@@ -490,13 +502,18 @@ export class ConnectorManager {
       const connectAbort = new AbortController();
       rt.pendingClient = client;
       rt.pendingConnectAbort = connectAbort;
+      const onStderr = (chunk: string) => {
+        if (!this.isDetached(rt, myGen)) {
+          rt.stderrTail.append(chunk);
+        }
+      };
       try {
         transport = this.transportFactory
-          ? await this.transportFactory({ name: rt.name, entry: resolved.resolved })
+          ? await this.transportFactory({ name: rt.name, entry: resolved.resolved, onStderr })
           : createDefaultTransport({
               name: rt.name,
               entry: resolved.resolved,
-              onStderr: () => {},
+              onStderr,
             });
         if (this.isDetached(rt, myGen)) {
           await transport.close().catch(() => {});
@@ -560,12 +577,22 @@ export class ConnectorManager {
         if (isAuthError(error)) {
           rt.status = 'needs_auth';
           rt.needsAuthReason = 'remote_auth';
-          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
+          rt.lastError = appendRedactedStderr(
+            formatSafeError(error, rt.secrets, 500) || 'Authentication required.',
+            rt.stderrTail,
+            rt.secrets,
+            500,
+          );
           rt.authHint = buildAuthHint(error, rt.secrets);
         } else {
           rt.status = 'error';
           rt.needsAuthReason = null;
-          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Connection failed.';
+          rt.lastError = appendRedactedStderr(
+            formatSafeError(error, rt.secrets, 500) || 'Connection failed.',
+            rt.stderrTail,
+            rt.secrets,
+            500,
+          );
           rt.authHint = null;
         }
         this.scheduleIconResolution(rt, myGen, {
@@ -635,11 +662,21 @@ export class ConnectorManager {
           rt.schemaVersion = null;
           rt.status = 'needs_auth';
           rt.needsAuthReason = 'remote_auth';
-          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
+          rt.lastError = appendRedactedStderr(
+            formatSafeError(error, rt.secrets, 500) || 'Authentication required.',
+            rt.stderrTail,
+            rt.secrets,
+            500,
+          );
           rt.authHint = buildAuthHint(error, rt.secrets);
         } else {
           rt.status = 'degraded';
-          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Tool list refresh failed.';
+          rt.lastError = appendRedactedStderr(
+            formatSafeError(error, rt.secrets, 500) || 'Tool list refresh failed.',
+            rt.stderrTail,
+            rt.secrets,
+            500,
+          );
           if (!rt.client) {
             rt.tools.clear();
             rt.toolCount = 0;
@@ -700,6 +737,7 @@ export class ConnectorManager {
         secrets: EMPTY_SECRET_BAG,
         generation: 0,
         reconnectFromGeneration: null,
+        stderrTail: new StderrTailBuffer(),
       };
       this.runtimes.set(name, rt);
       toConnect.push(rt);

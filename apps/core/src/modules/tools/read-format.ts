@@ -184,11 +184,16 @@ export function wrapReadTool(tool: ModuleTool): ModuleTool {
 
       const joinedRaw = result.output.map(part => (part.type === 'text' ? part.text : '')).join('');
       const fitted = fitNumberedReadOutput(joinedRaw, startLine, maxBytes, maxLines);
+      // Keep `structuredOutput` aligned with numbered `output` so `codemode` scripts (`tools.read(...)`)
+      // receive the same 1-based line numbers and byte-bounded slice as direct `read` tool calls.
+      const nextStructuredOutput =
+        typeof result.structuredOutput === 'string' ? { structuredOutput: fitted.text } : {};
 
       if (!fitted.trimmed) {
         return {
           ...result,
           output: [{ type: 'text' as const, text: fitted.text }],
+          ...nextStructuredOutput,
         };
       }
 
@@ -234,6 +239,7 @@ export function wrapReadTool(tool: ModuleTool): ModuleTool {
         return {
           ...result,
           output: [{ type: 'text' as const, text: fitted.text }],
+          ...nextStructuredOutput,
           diagnostics: nextDiagnostics,
           details: nextDetails,
         };
@@ -271,6 +277,7 @@ export function wrapReadTool(tool: ModuleTool): ModuleTool {
       return {
         ...result,
         output: [{ type: 'text' as const, text: fitted.text }],
+        ...nextStructuredOutput,
         diagnostics: nextDiagnostics,
         details: nextDetails,
       };

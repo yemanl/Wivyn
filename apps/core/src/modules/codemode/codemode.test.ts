@@ -165,7 +165,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
     );
 
     const basicRes = toolMsgsAfterLastUser(capturedBodies[1]!)[0]!.content;
-    assert.match(basicRes, /READS:.*ALPHA_VALUE.*BETA_VALUE/);
+    assert.match(basicRes, /READS:1\| ALPHA_VALUE\+1\| BETA_VALUE/);
     assert.match(basicRes, /"hasReadApi":true/);
     assert.match(basicRes, /"hasRead":true/);
 
@@ -409,6 +409,61 @@ test('(e) PreToolUse and PostToolUse hooks fire on nested codemode calls and Pre
     const postLog = await readFile(postLogPath, 'utf8');
     assert.match(postLog, /write:allowed\.txt/);
     assert.doesNotMatch(postLog, /blocked\.txt/);
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('codemode tools.read() matches direct read() 1-based line numbering across offsets', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-codemode-read-align-'));
+  const project = join(root, 'project');
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, 'lines.txt'), 'alpha\nbeta\ngamma\ndelta\n', 'utf8');
+
+  let directReadText = '';
+  let codemodeReadText = '';
+
+  const server = await gateway((body: Body, response) => {
+    const tools = toolMsgsAfterLastUser(body);
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (tools.length === 0) {
+      response.end(
+        toolCalls(
+          { id: 'direct-r', name: 'read', arguments: { path: 'lines.txt', offset: 2, limit: 2 } },
+          {
+            id: 'cm-r',
+            name: 'codemode',
+            arguments: {
+              code: 'const slice = await tools.read({ path: "lines.txt", offset: 2, limit: 2 }); return { slice };',
+            },
+          },
+        ),
+      );
+      return;
+    }
+    directReadText = tools[0]!.content;
+    codemodeReadText = tools[1]!.content;
+    response.end(streamed('Read alignment verified.'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const conversationId = await core.root();
+    await core.conversations.update({ action: 'project', conversationId, cwd: project });
+    await submit(core, conversationId, 'Compare direct read and codemode read.');
+    await settled(core, conversationId);
+
+    const expectedSlice = '2| beta\n3| gamma';
+    assert.ok(
+      directReadText.includes(expectedSlice),
+      `direct read must include numbered slice: ${directReadText}`,
+    );
+    assert.ok(
+      codemodeReadText.includes(JSON.stringify(expectedSlice)),
+      `codemode tools.read() must return identical numbered slice: ${codemodeReadText}`,
+    );
   } finally {
     await core.close();
     await server.close();

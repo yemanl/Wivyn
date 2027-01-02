@@ -41,6 +41,7 @@ export type ResolvedServerEntry = ResolvedStdioServerEntry | ResolvedHttpServerE
 export type ConnectorTransportFactory = (params: {
   readonly name: string;
   readonly entry: ResolvedServerEntry;
+  readonly onStderr?: ((chunk: string) => void) | undefined;
 }) => Transport | Promise<Transport>;
 
 export type ConnectorCallErrorKind =
