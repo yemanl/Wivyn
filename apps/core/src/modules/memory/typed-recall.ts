@@ -814,7 +814,7 @@ export function renderTypedMemoryPrompt(
              (r.goal IS NOT NULL AND length(trim(r.goal)) > 0)
              OR EXISTS (SELECT 1 FROM memory_facts f WHERE f.record_path = r.path AND f.status = 'active')
            )
-         ORDER BY r.updated_at DESC, r.path ASC`,
+         ORDER BY r.path ASC`,
       )
       .all() as { path: string }[]
   ).map(r => r.path);
@@ -828,7 +828,7 @@ export function renderTypedMemoryPrompt(
              WHERE r.type='world'
                AND r.lifecycle_status = 'active'
                AND EXISTS (SELECT 1 FROM memory_facts f WHERE f.record_path = r.path AND f.status = 'active')
-             ORDER BY r.updated_at DESC, r.path ASC`,
+             ORDER BY r.path ASC`,
           )
           .all() as { path: string }[]
       ).map(r => r.path);

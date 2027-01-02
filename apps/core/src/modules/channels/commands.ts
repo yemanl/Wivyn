@@ -62,12 +62,14 @@ export async function handleOwnerSlash(opts: {
   return false;
 }
 
-export function renderChannelsSection(config: StoredTelegramConfig, connected: boolean): string {
+export function renderChannelsSection(config: StoredTelegramConfig): string {
   const botTag = config.botUsername ? ` (@${config.botUsername})` : '';
   const pairedCount = config.allowedChatIds.length;
   if (config.enabled && config.botToken && pairedCount > 0) {
+    // Keep the prompt section cache-stable across transient polling reconnects (ADR-0038 §4):
+    // omit live connectivity flips and surface only static configured readiness.
     return (
-      `Telegram off-desk channel: ${connected ? 'connected' : 'enabled'}${botTag}, ${pairedCount} paired chat(s). ` +
+      `Telegram off-desk channel: enabled${botTag}, ${pairedCount} paired chat(s). ` +
       'Call `tool_search({ query: "telegram" })` then `telegram_send` only when asked to message Telegram. ' +
       'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
     );

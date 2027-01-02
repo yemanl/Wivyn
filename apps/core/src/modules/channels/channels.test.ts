@@ -12,6 +12,7 @@ import { openRuntime } from '../../runtime/runtime.js';
 import { automationsModule } from '../automations/index.js';
 import { proactivityModule } from '../proactivity/index.js';
 import scheduleModule from '../schedule/index.js';
+import { renderChannelsSection } from './commands.js';
 import { channelsModule } from './index.js';
 import { chunkTelegramText, redactTelegramToken, type TelegramUpdate } from './telegram.js';
 
@@ -303,6 +304,19 @@ test('pairing flow pairs 6-digit code, expires stale codes, and rejects unauthor
     assert.deepEqual(status.allowedChatIds, ['888999']);
     assert.equal(status.pendingPairingCode, null);
     assert.equal((await stat(join(home, 'channels.json'))).mode & 0o777, 0o600);
+
+    // Channels prompt section stays cache-stable and omits transient live connectivity flips.
+    const rendered = renderChannelsSection({
+      enabled: true,
+      botToken: token,
+      botUsername: 'wivyn_test_bot',
+      allowedChatIds: ['888999'],
+      activeConversationId: null,
+      apiBaseUrl: null,
+      lastUpdateId: null,
+    });
+    assert.match(rendered, /Telegram off-desk channel: enabled/);
+    assert.doesNotMatch(rendered, /Telegram off-desk channel: connected/);
   } finally {
     await host.close();
     await mock.close();

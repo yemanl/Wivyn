@@ -53,16 +53,23 @@ export type ContextShapingResult = {
   readonly savedTokens: number;
   readonly workingStateReminderCount: number;
   readonly hasWorkingStateReminder: boolean;
+  readonly workingStateText: string | null;
   readonly occupancyPercent: number | null;
   readonly effectiveTokens: number;
   readonly blockingThreshold: number | null;
   readonly changed: boolean;
 };
 
+export type PinnedWorkingState = {
+  readonly compactionEntryId: number;
+  readonly text: string | null;
+};
+
 function defaultPolicyForWindow(contextWindow: number): CompactionPolicy {
-  const reserveTokens = Math.max(1_024, Math.min(32_768, Math.floor(contextWindow / 8)));
+  const reserveTokens = Math.max(1_024, Math.min(Math.floor(contextWindow / 2), Math.floor(contextWindow / 8)));
+  const blockingAt = Math.max(1, contextWindow - reserveTokens);
   const keepRecentTokens = Math.max(2_048, Math.min(65_536, Math.floor(contextWindow / 4)));
-  const backgroundTokens = Math.max(1_024, Math.min(32_768, Math.floor(contextWindow / 8)));
+  const backgroundTokens = Math.max(1_024, Math.min(Math.floor(blockingAt / 4), Math.floor(contextWindow / 8)));
   return {
     enabled: true,
     reserveTokens,
@@ -310,6 +317,26 @@ function coalesceCompactionHeadUser(messages: readonly Message[]): readonly Mess
   return messages;
 }
 
+function attachInternalCompactionHeadFragment(
+  messages: readonly Message[],
+  fragment: TextContent,
+): readonly Message[] | null {
+  let headIdx = 0;
+  while (headIdx < messages.length && messages[headIdx]!.role === 'system') {
+    headIdx++;
+  }
+  const head = messages[headIdx];
+  if (!head || head.role !== 'user') return null;
+  return [
+    ...messages.slice(0, headIdx),
+    {
+      ...head,
+      content: [...userContentParts(head.content), fragment],
+    },
+    ...messages.slice(headIdx + 1),
+  ];
+}
+
 function attachInternalTailFragment(
   messages: readonly Message[],
   fragment: TextContent,
@@ -361,6 +388,8 @@ export function shapeRequestMessages(input: {
   readonly messages: readonly Message[];
   readonly thresholds: ContextThresholds | null;
   readonly workingState?: WorkingStateInput | undefined;
+  /** Pinned working-state text captured once per compaction boundary for append-only prompt cache stability. */
+  readonly pinnedWorkingState?: PinnedWorkingState | undefined;
   readonly nowMs: number;
   /** Message index (inclusive) before which assistant usage is pre-compaction and must be ignored. */
   readonly minUsageMessageIndex?: number | undefined;
@@ -377,7 +406,7 @@ export function shapeRequestMessages(input: {
   /** Trusted Pi Durable `bash` spill paths per `toolCallId`, in chronological occurrence order. */
   readonly trustedBashSpillPaths?: ReadonlyMap<string, readonly (string | undefined)[]> | undefined;
 }): ContextShapingResult {
-  const { thresholds, workingState, nowMs } = input;
+  const { thresholds, workingState, pinnedWorkingState, nowMs } = input;
   let currentMessages = input.messages;
   let clearedToolResults = 0;
   let clearedKeys: readonly string[] = [];
@@ -434,13 +463,26 @@ export function shapeRequestMessages(input: {
 
   const tailBlocks: string[] = [];
   let workingStateReminderCount = 0;
+  let workingStateText: string | null = null;
   let attachedCompactionId: number | undefined;
-  if (workingState) {
+  if (pinnedWorkingState) {
+    workingStateText = pinnedWorkingState.text;
+    if (pinnedWorkingState.text) {
+      if (hasTrustedWorkingState(currentMessages, pinnedWorkingState.compactionEntryId)) {
+        workingStateReminderCount = 1;
+      } else {
+        tailBlocks.push(pinnedWorkingState.text);
+        workingStateReminderCount = 1;
+        attachedCompactionId = pinnedWorkingState.compactionEntryId;
+      }
+    }
+  } else if (workingState) {
     if (hasTrustedWorkingState(currentMessages, workingState.compactionEntryId)) {
       workingStateReminderCount = 1;
     } else {
       const rendered = renderWorkingStateReminder(workingState);
       if (rendered) {
+        workingStateText = rendered;
         tailBlocks.push(rendered);
         workingStateReminderCount = 1;
         attachedCompactionId = workingState.compactionEntryId;
@@ -452,16 +494,23 @@ export function shapeRequestMessages(input: {
     ? Math.round((thresholds.blockingAt > 0 ? effectiveTokens / thresholds.blockingAt : 0) * 100)
     : null;
 
+  if (input.hasCompactionHead || workingState !== undefined || pinnedWorkingState !== undefined) {
+    currentMessages = coalesceCompactionHeadUser(currentMessages);
+  }
+
   if (tailBlocks.length > 0) {
     const fragment: TextContent = { type: 'text', text: tailBlocks.join('\n\n') };
     markTrustedInternalFragment(fragment, {
       ...(attachedCompactionId !== undefined ? { compactionEntryId: attachedCompactionId } : {}),
     });
-    currentMessages = attachInternalTailFragment(currentMessages, fragment, nowMs);
-  }
-
-  if (input.hasCompactionHead || workingState !== undefined) {
-    currentMessages = coalesceCompactionHeadUser(currentMessages);
+    // When a compaction head is present, anchor the pinned working-state fragment to the coalesced
+    // compaction head user message instead of moving it onto each request's trailing message. This
+    // keeps the post-compaction message prefix append-only and byte-identical across turns and tool
+    // rounds, preserving Anthropic's moving messages[last] cache breakpoint and OpenAI/Google caches.
+    const anchored = input.hasCompactionHead
+      ? attachInternalCompactionHeadFragment(currentMessages, fragment)
+      : null;
+    currentMessages = anchored ?? attachInternalTailFragment(currentMessages, fragment, nowMs);
   }
 
   return {
@@ -473,6 +522,7 @@ export function shapeRequestMessages(input: {
     savedTokens,
     workingStateReminderCount,
     hasWorkingStateReminder: workingStateReminderCount > 0,
+    workingStateText,
     occupancyPercent,
     effectiveTokens,
     blockingThreshold: thresholds?.blockingAt ?? null,

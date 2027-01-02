@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { SubmissionSchema } from '@wivyn/protocol';
 import { extractFileOps, extractRecentFilePaths, formatFileOperations } from '../../runtime/context-files.js';
 import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { estimateTextTokens } from '../../runtime/tokens.js';
-import { countSpillFiles, spillAndTruncate, truncateHeadTail } from '../../runtime/tool-output.js';
+import { cleanupSpillFiles, countSpillFiles, spillAndTruncate, truncateHeadTail } from '../../runtime/tool-output.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import {
   allItems,
@@ -330,6 +330,73 @@ test('truncateHeadTail and spillAndTruncate preserve head+tail, write 0o600 spil
   }
 });
 
+test('cleanupSpillFiles evicts expired files by TTL, enforces total byte quota oldest-first, prunes empty dirs, and skips symlinks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-spill-cleanup-'));
+  const externalFile = join(root, 'outside-target.txt');
+  try {
+    await writeFile(externalFile, 'do-not-delete-external');
+    const t0 = 1_700_000_000_000;
+    const oldSpill = await spillAndTruncate({
+      text: 'OLD_SPILL_'.repeat(300),
+      maxChars: 200,
+      dataDirectory: root,
+      conversationId: 'conv-old',
+      keyPrefix: 'old',
+      nowMs: t0 - 10 * 24 * 60 * 60 * 1000,
+    });
+    const midSpill = await spillAndTruncate({
+      text: 'MID_SPILL_'.repeat(300),
+      maxChars: 200,
+      dataDirectory: root,
+      conversationId: 'conv-live',
+      keyPrefix: 'mid',
+      nowMs: t0 - 2 * 60 * 60 * 1000,
+    });
+    const newSpill = await spillAndTruncate({
+      text: 'NEW_SPILL_'.repeat(300),
+      maxChars: 200,
+      dataDirectory: root,
+      conversationId: 'conv-live',
+      keyPrefix: 'new',
+      nowMs: t0 - 1_000,
+    });
+    assert.ok(oldSpill.spillPath && midSpill.spillPath && newSpill.spillPath);
+    await utimes(oldSpill.spillPath, new Date(t0 - 10 * 24 * 60 * 60 * 1000), new Date(t0 - 10 * 24 * 60 * 60 * 1000));
+    await utimes(midSpill.spillPath, new Date(t0 - 2 * 60 * 60 * 1000), new Date(t0 - 2 * 60 * 60 * 1000));
+    await utimes(newSpill.spillPath, new Date(t0 - 1_000), new Date(t0 - 1_000));
+
+    // Place a symlink inside conv-live to ensure cleanup never follows or deletes external targets.
+    const symlinkPath = join(root, 'tool-output', 'conv-live', 'escape.txt');
+    await symlink(externalFile, symlinkPath);
+
+    // Phase 1: TTL eviction deletes oldSpill and prunes its now-empty conv-old directory.
+    const ttlResult = await cleanupSpillFiles(root, {
+      nowMs: t0,
+      maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+      maxTotalBytes: 10 * 1024 * 1024,
+    });
+    assert.equal(ttlResult.deletedFiles, 1);
+    assert.equal(ttlResult.deletedDirs, 1);
+    assert.equal(await countSpillFiles(root, ['conv-old']), 0);
+    assert.equal(await countSpillFiles(root, ['conv-live']), 2);
+    assert.equal(await readFile(externalFile, 'utf8'), 'do-not-delete-external');
+
+    // Phase 2: Byte-quota eviction deletes midSpill (oldest) while keeping newSpill.
+    const newSize = (await stat(newSpill.spillPath)).size;
+    const quotaResult = await cleanupSpillFiles(root, {
+      nowMs: t0,
+      maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+      maxTotalBytes: newSize,
+    });
+    assert.equal(quotaResult.deletedFiles, 1);
+    assert.equal(await countSpillFiles(root, ['conv-live']), 1);
+    assert.ok(await stat(newSpill.spillPath));
+    assert.equal(await readFile(externalFile, 'utf8'), 'do-not-delete-external');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('post-compaction working state restores todos, plan, tasks, processes, files idempotently across restart and isolates subagents', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m9-working-state-'));
   const projectDir = join(root, 'project');
@@ -534,6 +601,17 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
     );
     assert.equal(wsMessages2.length, 1, 'idempotent per compaction entry ID (no duplication)');
     assert.ok(wsMessages2[0]!.includes(`compaction-id="${compactionId1}"`));
+    // Post-compaction working-state is anchored and pinned at the compaction head so subsequent
+    // turns repeat the entire prior request prefix byte-for-byte (preserving provider prompt caches).
+    assert.deepEqual(
+      postCompactReq2.messages.slice(0, postCompactReq1.messages.length),
+      postCompactReq1.messages,
+      'post-compaction message prefix must stay byte-for-byte identical across turns',
+    );
+    assert.ok(
+      !JSON.stringify(postCompactReq2.messages.at(-1)).includes('<working-state '),
+      'trailing user message must not be mutated with moving working-state reminder',
+    );
 
     // Verify internal context is NEVER owner-attributed in transcript or evidenceTurns.
     const historyItems = await allItems(core, conversationId);

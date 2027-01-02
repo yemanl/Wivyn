@@ -13,9 +13,56 @@ import {
 } from '../../runtime/context-files.js';
 import { promptConstants } from './prompts.js';
 import { CompletionHttpError, CompletionLengthError } from '../../runtime/completion-errors.js';
+import { estimateOccupancyTextTokens } from '../../runtime/tokens.js';
+import { clampSurrogateEnd } from '../../runtime/tool-output.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
 // WIVYN-198: maximum of three complete 300k-window hooks, 26,172.231 ms × 1.5, rounded up.
 export const COMPACTION_TIMEOUT_MS = 40000;
+
+export function computeCompactionBudgetTokens(
+  limits: { readonly contextWindow: number; readonly maxTokens: number },
+  systemPrompt: string,
+): number {
+  const outputReserve = Math.min(
+    limits.maxTokens,
+    Math.max(256, Math.floor(limits.contextWindow / 4)),
+  );
+  const systemTokens = estimateOccupancyTextTokens(systemPrompt);
+  return limits.contextWindow - outputReserve - systemTokens - 1024;
+}
+
+export function splitCompactionTranscript(
+  rawText: string,
+  instructions: string,
+  budgetTokens: number,
+): string[] {
+  const cleanInstructions = stripInner(instructions);
+  const input = (text: string) =>
+    JSON.stringify({ untrustedTranscript: stripInner(text), instructions: cleanInstructions });
+  let text = rawText;
+  const parts: string[] = [];
+  while (text.length) {
+    let low = 0;
+    let high = text.length;
+    while (low < high) {
+      const rawMid = Math.ceil((low + high) / 2);
+      const mid = clampSurrogateEnd(text, rawMid);
+      if (mid <= low) {
+        const next = rawMid + 1 <= high ? clampSurrogateEnd(text, rawMid + 1) : low;
+        if (next > low && estimateOccupancyTextTokens(input(text.slice(0, next))) <= budgetTokens) {
+          low = next;
+        }
+        break;
+      }
+      if (estimateOccupancyTextTokens(input(text.slice(0, mid))) <= budgetTokens) low = mid;
+      else high = mid - 1;
+    }
+    if (!low) throw new Error('summary_instructions_too_large');
+    parts.push(stripInner(text.slice(0, low)));
+    text = text.slice(low);
+  }
+  return parts.length ? parts : [''];
+}
 
 /** Matches Pi Durable `context.js` excluded stop reasons so compaction never reintroduces excluded partials. */
 const EXCLUDED_ASSISTANT_STOP_REASONS = new Set(['aborted', 'error', 'deferred']);
@@ -397,32 +444,11 @@ export function mindCompaction(
             const models = ctx.use('models');
             const limits = models.completionLimits();
             if (!limits) return undefined;
-            const outputReserve = Math.min(
-              limits.maxTokens,
-              Math.max(256, Math.floor(limits.contextWindow / 4)),
-            );
-            const budget =
-              limits.contextWindow - outputReserve - Buffer.byteLength(promptConstants.compaction!) - 1024;
-            if (budget < 256) throw new Error('summary_window_too_small');
+            const budgetTokens = computeCompactionBudgetTokens(limits, promptConstants.compaction!);
+            if (budgetTokens < 256) throw new Error('summary_window_too_small');
             const instructions = stripInner(compaction.instructions ?? '');
             const input = (text: string) =>
               JSON.stringify({ untrustedTranscript: stripInner(text), instructions });
-            const split = (text: string) => {
-              const parts: string[] = [];
-              while (text.length) {
-                let low = 0,
-                  high = text.length;
-                while (low < high) {
-                  const mid = Math.ceil((low + high) / 2);
-                  if (Buffer.byteLength(input(text.slice(0, mid))) <= budget) low = mid;
-                  else high = mid - 1;
-                }
-                if (!low) throw new Error('summary_instructions_too_large');
-                parts.push(stripInner(text.slice(0, low)));
-                text = text.slice(low);
-              }
-              return parts.length ? parts : [''];
-            };
             const call = async (text: string) => {
               for (let attempt = 0; attempt < 2; attempt++) {
                 controller.signal.throwIfAborted();
@@ -450,12 +476,12 @@ export function mindCompaction(
             };
             let text = stripInner(transcript);
             for (let level = 0; level < 16; level++) {
-              const parts = split(text),
+              const parts = splitCompactionTranscript(text, instructions, budgetTokens),
                 summaries: string[] = [];
               for (const part of parts) summaries.push(stripInner(await call(stripInner(part))));
               if (parts.length === 1) return stripInner(summaries[0]!);
               const merged = stripInner(summaries.join('\n\n'));
-              if (Buffer.byteLength(merged) >= Buffer.byteLength(text))
+              if (estimateOccupancyTextTokens(merged) >= estimateOccupancyTextTokens(text))
                 throw new Error('summary_did_not_reduce');
               text = merged;
             }

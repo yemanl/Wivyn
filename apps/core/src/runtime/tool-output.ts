@@ -5,6 +5,17 @@ import type { FileHandle } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message, ToolResultMessage } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
+import { scheduleSpillCleanup } from './tool-output-cleanup.js';
+
+export {
+  cleanupSpillFiles,
+  DEFAULT_SPILL_CLEANUP_INTERVAL_MS,
+  DEFAULT_SPILL_MAX_AGE_MS,
+  DEFAULT_SPILL_MAX_TOTAL_BYTES,
+  scheduleSpillCleanup,
+  type CleanupSpillOptions,
+  type CleanupSpillResult,
+} from './tool-output-cleanup.js';
 
 export const DEFAULT_HEAD_RATIO = 0.6;
 export const TOOL_OUTPUT_DIR_NAME = 'tool-output';
@@ -716,6 +727,7 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
       if (pinnedConv) await pinnedConv.handle.close().catch(() => {});
       await pinnedRoot.handle.close().catch(() => {});
     }
+    scheduleSpillCleanup(input.dataDirectory, Date.now(), spillPath);
   }
 
   const notice = spillPath
@@ -819,6 +831,7 @@ export async function writeManagedSpillArtifact(input: {
       throw writeErr;
     }
     await fileHandle.close();
+    scheduleSpillCleanup(input.dataDirectory, Date.now(), candidate);
     return candidate;
   } finally {
     if (pinnedSub) await pinnedSub.handle.close().catch(() => {});

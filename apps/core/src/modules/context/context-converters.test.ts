@@ -240,4 +240,43 @@ test('M9 R2 H3: actual Pi Google and OpenAI Completions converters produce zero 
     ).map(m => m.role),
     'OpenAI post-compaction user',
   );
+
+  // (e) Post-compaction prefix stability across consecutive turns/tool rounds (Anthropic messages[last] cache breakpoint):
+  // anchoring pinned working-state at the compaction head keeps messages[0..k] byte-identical on turn k+1.
+  const turn1Shaped = shapeRequestMessages({
+    messages: [
+      systemMsg('Sys'),
+      userMsg('Compaction summary'),
+      assistantToolCallMsg([], 'Kept assistant reply'),
+      userMsg('Turn 1 prompt'),
+    ],
+    thresholds: null,
+    workingState: wsInput,
+    hasCompactionHead: true,
+    nowMs: 1_000,
+  });
+  assert.ok(turn1Shaped.workingStateText);
+  const turn2Shaped = shapeRequestMessages({
+    messages: [
+      systemMsg('Sys'),
+      userMsg('Compaction summary'),
+      assistantToolCallMsg([], 'Kept assistant reply'),
+      userMsg('Turn 1 prompt'),
+      assistantToolCallMsg([{ id: 't1', name: 'read', arguments: { path: 'src/app.ts' } }]),
+      toolResultMsg('t1', 'read', 'FILE_DATA'),
+    ],
+    thresholds: null,
+    pinnedWorkingState: { compactionEntryId: wsInput.compactionEntryId, text: turn1Shaped.workingStateText },
+    hasCompactionHead: true,
+    nowMs: 2_000,
+  });
+  assert.deepEqual(
+    turn2Shaped.messages.slice(0, turn1Shaped.messages.length),
+    turn1Shaped.messages,
+    'post-compaction prefix must remain byte-for-byte identical across tool rounds',
+  );
+  assert.ok(
+    !JSON.stringify(turn1Shaped.messages.at(-1)).includes('working-state'),
+    'turn 1 trailing message remains clean so Anthropic cache_control matches on turn 2',
+  );
 });

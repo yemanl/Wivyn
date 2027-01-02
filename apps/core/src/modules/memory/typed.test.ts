@@ -450,6 +450,18 @@ test('M5.5: typed_memory prompt section injects behavior/user_profile + path-onl
     assert.ok(prompt.includes('The owner is a systems architect based in Shanghai.'));
     assert.ok(prompt.includes('workstream/storage-upgrade'));
     assert.ok(prompt.includes('world/person/eve-lin'));
+    // Touching an existing workstream/world record's updated_at must not reorder the path index or bust prompt cache.
+    setNow(now() + 500);
+    write({
+      type: 'workstream',
+      fact: 'Second non-injected fact on storage upgrade.',
+      meta: { name: 'Storage Upgrade', goal: 'Upgrade storage' },
+    });
+    assert.equal(
+      renderTypedMemoryPrompt(store),
+      prompt,
+      'updating facts inside an already-indexed workstream must keep typed_memory prompt bytes identical',
+    );
     assert.ok(!prompt.includes('SECRET_BODY_DO_NOT_INJECT_WORLD_FACT'), 'world fact bodies must NOT leak into prompt');
     assert.ok(
       !prompt.includes('SECRET_BODY_DO_NOT_INJECT_WORKSTREAM_FACT'),

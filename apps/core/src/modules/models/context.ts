@@ -9,9 +9,10 @@ export function compactionPolicyFor(
   preference: CompactionPreference = { enabled: true, thresholdPercent: 85 },
 ): CompactionPolicy {
   const reserveRatio = preference.thresholdPercent === 85 ? 1 / 8 : (100 - preference.thresholdPercent) / 100;
-  const reserveTokens = Math.max(1_024, Math.min(32_768, Math.floor(limit * reserveRatio)));
+  const reserveTokens = Math.max(1_024, Math.min(Math.floor(limit / 2), Math.floor(limit * reserveRatio)));
+  const blockingAt = Math.max(1, limit - reserveTokens);
   const keepRecentTokens = Math.max(2_048, Math.min(65_536, Math.floor(limit / 4)));
-  const backgroundTokens = Math.max(1_024, Math.min(32_768, Math.floor(limit / 8)));
+  const backgroundTokens = Math.max(1_024, Math.min(Math.floor(blockingAt / 4), Math.floor(limit / 8)));
   return {
     ...DEFAULT_COMPACTION_POLICY,
     enabled: preference.enabled,

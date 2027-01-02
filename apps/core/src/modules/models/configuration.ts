@@ -241,6 +241,67 @@ function effectiveGatewayKey(baseUrl: string, apiKey?: string): string | undefin
   return isLoopbackHttpEndpoint(baseUrl) ? 'magpie-local' : undefined;
 }
 
+function parseHostname(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Derive wire-protocol-safe Pi AI `compat` overrides for models routed through `wivyn-gateway`.
+ * - `openai-responses`: standard Responses API `input[]` accepts mid-conversation system/developer
+ *   updates natively, avoiding `collapseSystemMessages()` prefix invalidation.
+ * - `openai-completions`: enables mid-conversation system updates only for `api.openai.com`
+ *   (strict non-OpenAI proxies can reject mid-conversation `system` roles), and restores
+ *   Anthropic `cache_control` + session affinity for OpenRouter Claude routes masked by `provider: 'wivyn-gateway'`.
+ * - `anthropic-messages`: keeps `supportsMidConvoSystemMessages: false` because standard `/v1/messages`
+ *   only allows `user`/`assistant` roles in `messages[]`, while enabling OpenRouter session affinity when applicable.
+ */
+export function buildModelCompat(
+  api: ProviderApi,
+  baseUrl: string,
+  modelId: string,
+): Record<string, unknown> | undefined {
+  const host = parseHostname(baseUrl);
+  const isOpenRouter = host === 'openrouter.ai' || host.endsWith('.openrouter.ai');
+  const isOpenAI = host === 'api.openai.com';
+
+  if (api === 'openai-responses') {
+    return {
+      supportsMidConvoSystemMessages: true,
+      ...(isOpenRouter ? { sessionAffinityFormat: 'openrouter' } : {}),
+    };
+  }
+
+  if (api === 'openai-completions') {
+    if (isOpenAI) {
+      return { supportsMidConvoSystemMessages: true };
+    }
+    if (isOpenRouter) {
+      return {
+        sendSessionAffinityHeaders: true,
+        sessionAffinityFormat: 'openrouter',
+        ...(modelId.startsWith('anthropic/') ? { cacheControlFormat: 'anthropic' } : {}),
+      };
+    }
+    return undefined;
+  }
+
+  if (api === 'anthropic-messages') {
+    if (isOpenRouter) {
+      return {
+        sendSessionAffinityHeaders: true,
+        sessionAffinityFormat: 'openrouter',
+      };
+    }
+    return undefined;
+  }
+
+  return undefined;
+}
+
 export function providerConfiguration(input: Source): ProviderConfiguration {
   const models = createModels();
   const thinking = new Map<string, ThinkingLevel>();
@@ -276,6 +337,7 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
     auth: { apiKey: { name: gw.name + ' key', resolve: async () => ({ auth: { apiKey: key } }) } },
     models: gw.models.map(model => {
       const thinkingLevelMap = buildThinkingLevelMap(model);
+      const compat = buildModelCompat(api, baseUrl, model.id);
       return {
         id: model.id,
         name: model.label ?? model.id,
@@ -284,6 +346,7 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
         baseUrl,
         reasoning: model.reasoning,
         ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
+        ...(compat ? { compat } : {}),
         input: model.images ? ['text', 'image'] : ['text'],
         contextWindow: model.contextWindow,
         maxTokens: model.maxTokens,
