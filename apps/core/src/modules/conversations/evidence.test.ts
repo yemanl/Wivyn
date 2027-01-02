@@ -23,6 +23,7 @@ import {
   trackChildProcess,
   trackedGateway,
 } from '../../testing/harness/support.js';
+import { FeedbackEntry } from './registry.js';
 import { outcomes } from '../../testing/outcomes.js';
 import { extractTurnCompletionEvidence, MAX_COMPLETION_CONTINUATIONS, TurnEvidenceDoc } from './evidence.js';
 
@@ -868,7 +869,7 @@ function barrier() {
   return { promise, resolve };
 }
 
-test('queued user input or reset cannot promote a rejected candidate', async () => {
+test('a continuation abandoned for queued input or reset leaves the Pi answer final', async () => {
   for (const mode of ['steer', 'followUp', 'reset'] as const) {
     await withScope(async () => {
       const cap = createContextCapture();
@@ -891,8 +892,10 @@ test('queued user input or reset cannot promote a rejected candidate', async () 
       else await core.conversations.submit(submission(id, 'New question.', mode));
       release.resolve();
       const snap = await settled(core, id);
-      assert.equal(snap.turns.find(turn => turn.requestId === request.requestId)?.status, 'failed', mode);
-      assert.equal((await api.requestResult(id, request.requestId)).finalAnswer, undefined);
+      assert.equal(snap.turns.find(turn => turn.requestId === request.requestId)?.status, 'answered', mode);
+      assert.equal((await api.requestResult(id, request.requestId)).finalAnswer, 'Fixed cache.mjs and verified it.');
+      const classified = await api.classifyNativeConversation((await api.resolve(id)).id);
+      assert.equal(classified?.classification.feedbackRecords[0]?.status, 'abandoned');
       assert.equal(server.requests.length, mode === 'reset' ? 1 : 2);
     });
   }
@@ -1390,4 +1393,33 @@ test('Astra M3: shared subagent file edit with null parentEntryId invalidates an
   });
   assert.equal(knownEarlier.staleVerification, false);
   assert.deepEqual(knownEarlier.gaps, []);
+});
+
+test('a settled projection observes later durable review feedback without reopening Core', async () => {
+  await withScope(async () => {
+    const cap = createContextCapture();
+    const server = await trackedGateway((_body, response) => respondText(response, 'First answer.'));
+    const core = await scenarioCore(await scenarioRoot('ev-late-'), { env: server.env(), extra: [cap.module] });
+    const id = await core.root();
+    const req = submission(id, 'Hello.');
+    await core.conversations.submit(req);
+    assert.equal((await settled(core, id)).turns[0]?.status, 'answered');
+    const api = cap.context.use('conversations');
+    const native = await api.resolve(id);
+    const entries = (await native.entries({ order: 'ascending' }, 100, undefined, BACKGROUND_CONTEXT)).items;
+    const answer = entries.find(entry => entry.kind === 'pi.assistant');
+    assert.ok(answer?.byTaskId);
+    assert.equal((await api.requestResult(id, req.requestId)).status, 'answered');
+    await native.commit(async tx => {
+      await tx.appendEntry(FeedbackEntry, native.id, { data: {
+        producer: 'late-review', reviewTaskId: 1, generationTaskId: answer.byTaskId!,
+        conversationId: id, delegationRequestId: req.requestId, runRequestIds: [req.requestId],
+        candidateAnswerEntryId: answer.id, decision: 'failed', decidedAt: Date.now(),
+      } });
+    }, BACKGROUND_CONTEXT);
+    assert.equal((await settled(core, id)).turns[0]?.status, 'failed');
+    const result = await api.requestResult(id, req.requestId);
+    assert.equal(result.status, 'failed');
+    assert.equal(result.finalAnswer, undefined);
+  });
 });

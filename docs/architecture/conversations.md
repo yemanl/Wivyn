@@ -31,6 +31,9 @@ The drawing shows the normal path. Notifications can race replies. [Admission](.
 and answer settlement are distinct. During a run, `followUp` queues work and `steer` requests a change
 of direction. [Dequeue](../../apps/core/src/modules/conversations/queue.test.ts) can remove a pending
 request while leaving the active turn alone. `conversations.cancel` stops work at conversation scope.
+Cancelling pending work or archiving the parent interrupts its active subagents, including children
+started on earlier turns. The child remains available for follow-up. Core drains its processes on
+interruption and before publishing a completed turn. Processes started by the parent keep running.
 Consult the outcome before presenting a request as stopped.
 
 [Live state](../../apps/macos/WivynKit/Sources/WivynKit/ConversationLive.swift) belongs to the selected
@@ -66,7 +69,9 @@ become stale after another edit. A compound command can succeed without matching
 answer eligible for independent review and never trigger a retry or rejection on their own.
 
 A missing required edit or unresolved owner question can trigger one continuation. Pi may skip it
-when new input is waiting. A rejected candidate that still has a blocking gap settles as failed.
+when new input is waiting. If Pi abandons the continuation, the original answer stands. An explicit
+failed review still rejects the candidate. Each projection reads durable feedback and task outcomes
+again so a late failure or cancellation remains visible without a restart.
 A precheck exception produces durable failed feedback. Recovery checks durable review and generation
 outcomes even when Core exited before observing run end.
 

@@ -76,9 +76,9 @@ For each item in a `background: true` call:
    `parentPlanning`) to preserve tool-wrapper enforcement; and registers the child in `Registry` and
    `Admissions` via `conversations.child` with `parent` linkage and optional `backgroundTaskId: taskId`
    persisted atomically in the same commit. Add optional `backgroundTaskId` to the `Registry` entry
-   schema; its presence keeps background children out of parent foreground `working` state (`track`),
-   parent [`conversations.cancel`](../../apps/core/src/modules/conversations/index.ts), and generic
-   child admission recovery.
+   schema; its presence keeps background children out of parent foreground `working` state (`track`) and
+   generic child admission recovery. [ADR-0041](0041-subagents-v2.md) governs parent cancellation
+   for shared-workspace subagents.
 6. Persist `child_conversation_id` and `child_native_id` to `tasks.sqlite`. Re-check that the row is
    still `queued | running` (blocking a race with `stop`) before calling `child.submit` with
    `child_request_id` without awaiting `submission.wait`. Mark `running`, attach an in-process

@@ -47,6 +47,7 @@ import {
 } from './provenance.js';
 import { projectList } from './projects.js';
 import {
+  abortConversationWork,
   bootstrapRegistry,
   configureAllConversations,
   configureExplorationTools,
@@ -375,6 +376,9 @@ export default defineModule(ctx => {
         RegistrySchema.parse(index).conversations.find(item => item.conversationId === input.conversationId)!,
       );
     }, context);
+    if (input.action === 'archive' && input.archived && ctx.has('task')) {
+      await ctx.use('task').interruptActive(entry.conversationId);
+    }
     changed(entry.conversationId);
     return entry;
   }
@@ -899,19 +903,7 @@ export default defineModule(ctx => {
         };
         if ((await status()) === 'pending') {
           await waitForRecovery();
-          const childIds = (await registry()).conversations
-            .filter(item => item.parent === conversationId && !item.backgroundTaskId)
-            .map(item => item.conversationId);
-          await Promise.all([
-            conversation.abort(context),
-            ...childIds.map(async childId => {
-              const childConv = await find(childId, true).then(
-                found => found.conversation,
-                () => undefined,
-              );
-              await childConv?.abort(context).catch(() => {});
-            }),
-          ]);
+          await abortConversationWork(lifecycleDeps, conversationId, conversation);
         }
         return { requestId, outcome: { status: await status() } };
       },

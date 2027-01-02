@@ -39,10 +39,10 @@ export function collectFeedbackSettlements(
     const parsed = FeedbackEntryDataSchema.safeParse(entry.data);
     if (!parsed.success) continue;
     const candId = parsed.data.candidateAnswerEntryId as EntryId;
+    // A requested continuation can be abandoned by Pi when input is queued.
     if (parsed.data.decision === 'aborted') {
       byAnswer.set(candId, 'cancelled');
-    } else if ((parsed.data.decision === 'failed' ||
-      (parsed.data.decision === 'continue' && parsed.data.producer === 'wivyn.completion-gate')) && !byAnswer.has(candId)) {
+    } else if (parsed.data.decision === 'failed' && !byAnswer.has(candId)) {
       byAnswer.set(candId, 'failed');
     }
   }
@@ -86,7 +86,7 @@ export async function recordRestartCuts(ctx: ModuleContext) {
 export async function taskSettlements(conversation: Conversation, answers: readonly EntryRecord[]) {
   const byGeneration = new Map<TaskId, EntryId>();
   for (const answer of answers) if (answer.byTaskId !== undefined) byGeneration.set(answer.byTaskId, answer.id);
-  const results = new Map<EntryId, SettlementOverrideStatus | undefined>();
+  const results = new Map<EntryId, SettlementOverrideStatus>();
   if (!byGeneration.size) return results;
   const first = Math.min(...byGeneration.keys());
   await conversation.commit(async tx => {
@@ -105,22 +105,10 @@ export async function taskSettlements(conversation: Conversation, answers: reado
           results.set(id, 'cancelled');
         } else if (outcome.status !== 'completed' && results.get(id) !== 'cancelled') {
           results.set(id, 'failed');
-        } else if (parent !== undefined && !results.has(id)) {
-          results.set(id, undefined);
         }
       }
       cursor = page.next;
     } while (cursor);
   }, context);
   return results;
-}
-
-// Only cache immutable receipts. A new Harness after reopen starts empty.
-const settled = new WeakMap<Harness, Map<EntryId, SettlementOverrideStatus | undefined>>();
-export function settlementCache(harness?: Harness) {
-  const cache = harness && settled.get(harness);
-  if (cache) return cache;
-  const created = new Map<EntryId, SettlementOverrideStatus | undefined>();
-  if (harness) settled.set(harness, created);
-  return created;
 }

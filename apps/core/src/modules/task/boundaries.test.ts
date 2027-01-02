@@ -145,7 +145,7 @@ for (const accepted of [false, true]) {
     assert.equal(db.getSubmission('agent', 'two')?.status, 'submitting');
     manager.ready();
     await until(() => db.get('agent')?.status === 'completed');
-    assert.deepEqual(log, ['two', 'three']);
+    assert.deepEqual(log, ['two', 'drain', 'three', 'drain']);
     assert.deepEqual(
       db.listSubmissions('agent').map(r => [r.status, r.turnNumber]),
       [

@@ -299,6 +299,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     }
     if ((outcome.status === 'unanswered' && outcome.reason === 'aborted') || childResult?.status === 'cancelled') {
       try {
+        if (ctx.has('processes')) await ctx.use('processes').killForChild(childConversationId);
         const placedSubmissionIds = await confirmWithdrawals(
           ctx,
           childConversationId,
@@ -343,6 +344,9 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       return 'indeterminate';
     }
 
+    if (stopped) return 'resolved';
+    // Drain child jobs before publishing completion or launching another turn on this child.
+    if (ctx.has('processes')) await ctx.use('processes').killForChild(childConversationId);
     if (stopped) return 'resolved';
     const postFinalizeLedger = getLedger();
     if (!postFinalizeLedger) return 'resolved';
