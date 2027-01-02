@@ -53,8 +53,9 @@ Packaged channels and UITest ignore that file.
 
 ## Connect tools
 
-- **Skills** live in `skills/<name>/SKILL.md`. A project's `.agents/skills` and `.wivyn/skills`
-  provide project-specific instructions. Use a leading `/<name>` in a message to request a Skill.
+- **Skills** live in `skills/<name>/SKILL.md` (channel home) and `~/.agents/skills/<name>/SKILL.md`
+  (global fallback). A project's `.agents/skills` and `.wivyn/skills` take precedence for
+  project-specific instructions. Use a leading `/<name>` in a message to request a Skill.
 - **MCP** settings accept a server-name map or an object containing `mcpServers`. Each entry specifies
   a stdio command (`command`, `args`, `env`, optional `cwd`) or Streamable HTTP URL (`url`, `headers`).
   Values inside `env` and `headers` support `${VAR_NAME}` placeholders resolved strictly in memory at
