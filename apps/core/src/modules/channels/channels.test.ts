@@ -306,7 +306,7 @@ test('pairing flow pairs 6-digit code, expires stale codes, and rejects unauthor
     assert.equal((await stat(join(home, 'channels.json'))).mode & 0o777, 0o600);
 
     // Channels prompt section stays cache-stable and omits transient live connectivity flips.
-    const rendered = renderChannelsSection({
+    const tgConfig = {
       enabled: true,
       botToken: token,
       botUsername: 'wivyn_test_bot',
@@ -314,9 +314,55 @@ test('pairing flow pairs 6-digit code, expires stale codes, and rejects unauthor
       activeConversationId: null,
       apiBaseUrl: null,
       lastUpdateId: null,
-    });
+    };
+    const rendered = renderChannelsSection(tgConfig);
     assert.match(rendered, /Telegram off-desk channel: enabled/);
     assert.doesNotMatch(rendered, /Telegram off-desk channel: connected/);
+
+    const withFeishuEnabled = renderChannelsSection(tgConfig, {
+      configured: true,
+      enabled: true,
+      domain: 'feishu',
+      ownerOpenIds: ['ou_1'],
+      ownerChatIds: ['oc_dm_1'],
+      allowedGroupChatIds: ['oc_grp_1', 'oc_grp_2'],
+    });
+    assert.match(
+      withFeishuEnabled,
+      /Feishu off-desk channel: enabled, 1 paired owner\(s\), 1 DM chat\(s\), 2 allowed group\(s\)/,
+    );
+    assert.match(withFeishuEnabled, /feishu_send/);
+    assert.doesNotMatch(withFeishuEnabled, /Feishu off-desk channel: connected/);
+
+    const withFeishuUnpaired = renderChannelsSection(tgConfig, {
+      configured: true,
+      enabled: true,
+      domain: 'feishu',
+      ownerOpenIds: [],
+      ownerChatIds: [],
+      allowedGroupChatIds: [],
+    });
+    assert.match(withFeishuUnpaired, /Feishu off-desk channel: enabled \(unpaired/);
+
+    const withFeishuDisabled = renderChannelsSection(tgConfig, {
+      configured: true,
+      enabled: false,
+      domain: 'feishu',
+      ownerOpenIds: ['ou_1'],
+      ownerChatIds: ['oc_dm_1'],
+      allowedGroupChatIds: [],
+    });
+    assert.match(withFeishuDisabled, /Feishu off-desk channel: configured \(disabled\)/);
+
+    const withFeishuUnconfigured = renderChannelsSection(tgConfig, {
+      configured: false,
+      enabled: false,
+      domain: 'feishu',
+      ownerOpenIds: [],
+      ownerChatIds: [],
+      allowedGroupChatIds: [],
+    });
+    assert.match(withFeishuUnconfigured, /Feishu off-desk channel: not configured\./);
   } finally {
     await host.close();
     await mock.close();

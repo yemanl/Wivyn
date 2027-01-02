@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { FeishuStatus } from '@wivyn/protocol';
 import { defineTool, type ModuleContext, type ModuleTool, Type } from '../../runtime/module.js';
 import {
   formatScheduleOverview,
@@ -62,22 +63,51 @@ export async function handleOwnerSlash(opts: {
   return false;
 }
 
-export function renderChannelsSection(config: StoredTelegramConfig): string {
+export type FeishuSectionInfo = Pick<
+  FeishuStatus,
+  'configured' | 'enabled' | 'domain' | 'ownerOpenIds' | 'ownerChatIds' | 'allowedGroupChatIds'
+>;
+
+function renderFeishuLine(feishu: FeishuSectionInfo): string {
+  const domainTag = feishu.domain === 'lark' ? ' (Lark)' : '';
+  const ownerCount = Math.max(feishu.ownerOpenIds.length, feishu.ownerChatIds.length);
+  const dmChatCount = feishu.ownerChatIds.length;
+  const groupCount = feishu.allowedGroupChatIds.length;
+  const groupPart = groupCount > 0 ? `, ${groupCount} allowed group(s)` : '';
+
+  // Keep the prompt section cache-stable across transient WebSocket reconnects (ADR-0038 §4):
+  // omit live connectivity flips and surface only static configured readiness (never appId/appSecret).
+  if (feishu.enabled && feishu.configured) {
+    if (ownerCount > 0 || dmChatCount > 0) {
+      return (
+        `Feishu off-desk channel: enabled${domainTag}, ${ownerCount} paired owner(s), ` +
+        `${dmChatCount} DM chat(s)${groupPart}. ` +
+        'Call `tool_search({ query: "feishu" })` then `feishu_send` only when asked to deliver to Feishu.'
+      );
+    }
+    return `Feishu off-desk channel: enabled${domainTag} (unpaired${groupPart}; pair via \`wivyn feishu pair\`).`;
+  }
+  if (feishu.configured) {
+    return `Feishu off-desk channel: configured${domainTag} (disabled).`;
+  }
+  return 'Feishu off-desk channel: not configured.';
+}
+
+export function renderChannelsSection(config: StoredTelegramConfig, feishu?: FeishuSectionInfo): string {
   const botTag = config.botUsername ? ` (@${config.botUsername})` : '';
   const pairedCount = config.allowedChatIds.length;
-  if (config.enabled && config.botToken && pairedCount > 0) {
-    // Keep the prompt section cache-stable across transient polling reconnects (ADR-0038 §4):
-    // omit live connectivity flips and surface only static configured readiness.
-    return (
-      `Telegram off-desk channel: enabled${botTag}, ${pairedCount} paired chat(s). ` +
-      'Call `tool_search({ query: "telegram" })` then `telegram_send` only when asked to message Telegram. ' +
-      'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
-    );
-  }
-  const status = config.botToken
-    ? `configured${botTag} (${!config.enabled ? 'disabled' : 'unpaired'})`
-    : 'not configured';
-  return `Telegram off-desk channel: ${status} (setup in Settings -> 离桌通道; phone commands: \`/today\`, \`/capture <text>\`, \`/status\`).`;
+  const telegramLine =
+    config.enabled && config.botToken && pairedCount > 0
+      ? // Keep the prompt section cache-stable across transient polling reconnects (ADR-0038 §4):
+        // omit live connectivity flips and surface only static configured readiness.
+        `Telegram off-desk channel: enabled${botTag}, ${pairedCount} paired chat(s). ` +
+        'Call `tool_search({ query: "telegram" })` then `telegram_send` only when asked to message Telegram. ' +
+        'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
+      : `Telegram off-desk channel: ${
+          config.botToken ? `configured${botTag} (${!config.enabled ? 'disabled' : 'unpaired'})` : 'not configured'
+        } (setup in Settings -> 离桌通道; phone commands: \`/today\`, \`/capture <text>\`, \`/status\`).`;
+
+  return feishu ? `${telegramLine}\n${renderFeishuLine(feishu)}` : telegramLine;
 }
 
 export function createTelegramSendTool(opts: {

@@ -389,8 +389,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       rootOnly: true,
       description: 'Telegram long polling and Feishu WebSocket channels with pairing and owner delivery.',
       api,
-      sections: [section('channels', () => renderChannelsSection(config) +
-        (feishu.targets(true).length ? '\nUse tool_search to find feishu_send when the owner requests delivery to Feishu.' : ''))],
+      sections: [section('channels', () => renderChannelsSection(config, feishu.status()))],
       tools: [telegramSendTool, feishu.tool],
       methods: serve(channelsContract, {
         feishuStatus: async () => feishu.status(),
