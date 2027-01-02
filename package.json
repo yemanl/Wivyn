@@ -33,6 +33,7 @@
     "app:stable": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel stable",
     "app:nightly": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel nightly",
     "build": "pnpm -r build",
+    "cli:install": "pnpm build && pnpm exec tsx --conditions=development scripts/cli-install.ts",
     "docs": "pnpm exec tsx --conditions=development scripts/docs/check.ts",
     "docs:generate": "pnpm exec tsx --conditions=development scripts/docs/check.ts --write"
   },
