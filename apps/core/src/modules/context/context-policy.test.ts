@@ -673,10 +673,10 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
   const captured: ModelRequest[] = [];
   let step = 0;
   // Derive synthetic provider prompt_tokens directly from the actual serialized shaped request bytes
-  // (plus a fixed 10,000-token baseline so req3 crosses clearing threshold ~26,624, then drops below
+  // (plus a fixed 11,500-token baseline so req3 crosses clearing threshold ~26,624, then drops below
   // 26,624 on req4 once old-big.txt is cleared, testing both non-oscillation and restart durability).
   const derivePromptTokens = (body: ModelRequest) =>
-    10_000 + Math.ceil(JSON.stringify(body.messages).length / 3.5);
+    11_500 + Math.ceil(JSON.stringify(body.messages).length / 3.5);
 
   const server = await gateway(async (body, response) => {
     const req = body as ModelRequest;

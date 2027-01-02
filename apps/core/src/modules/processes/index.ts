@@ -36,10 +36,9 @@ declare module '../../runtime/module.js' {
 }
 
 const GUIDE = [
-  'Use process_start for a command that keeps running or that you want to check on later: a dev server, a watcher, a long build or test run. Use bash for a command that finishes on its own.',
-  'process_start returns the process id after yield_time_ms (default 1000) or exit. process_output gives what the process wrote since you last read it, and can wait for it to exit; process_kill stops it. Everything a process starts ends with it.',
-  'For interactive work use process_start with tty:true and command "bash --noprofile --norc -i". Use write_stdin with its id and chars ending in newline, empty to poll, or U+0003 for Ctrl+C. The shell keeps cwd and environment. Never type secrets.',
-  'The owner can inspect and stop running background processes beside the composer. Kill one when it is no longer needed; all of them end when Wivyn closes.',
+  'Use `bash` for commands that finish on their own; use `process_start` for long-running servers, watchers, or builds you want to monitor or stop later.',
+  'For interactive work, start a PTY via `process_start` with `tty: true` and `"bash --noprofile --norc -i"`, then drive it with `write_stdin` (never type secrets).',
+  'Kill background processes when no longer needed; all of them stop when Wivyn closes.',
 ].join('\n');
 
 const IdParameter = Type.String({ pattern: '^p-[0-9a-f]{8}$', description: 'The id process_start returned.' });

@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClient, errorCode, skills } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
-import skillsModule from './index.js';
+import skillsModule, {
+  formatSkillsPromptSection,
+  MAX_SKILL_DESCRIPTION_CHARS,
+} from './index.js';
 
 test('Skills discovers file edits immediately and reads instructions only on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-file-skills-'));
@@ -190,4 +193,45 @@ test('global ~/.agents/skills loads inside project cwd with global scope and fol
     await host.close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('formatSkillsPromptSection renders compact lines, truncates long descriptions, and enforces prompt budget', () => {
+  const empty = formatSkillsPromptSection([]);
+  assert.match(empty, /Available skills: none\./);
+  assert.equal(empty.includes('baseDir'), false);
+
+  const longDesc = 'A '.repeat(100) + 'tail-must-be-clipped';
+  const rendered = formatSkillsPromptSection([
+    {
+      name: 'alpha',
+      description: longDesc,
+      path: '/home/u/.wivyn/skills/alpha/SKILL.md',
+      scope: 'global',
+      commands: ['run', 'check'],
+    },
+    {
+      name: 'beta',
+      description: 'Project workflow\nwith newline',
+      path: '/repo/.agents/skills/beta/SKILL.md',
+      scope: 'project',
+    },
+  ]);
+  assert.match(rendered, /- alpha \(global\): .*… \(cmds: run, check\) \[\/home\/u\/\.wivyn\/skills\/alpha\/SKILL\.md\]/);
+  assert.match(rendered, /- beta \(project\): Project workflow with newline \[\/repo\/\.agents\/skills\/beta\/SKILL\.md\]/);
+  assert.equal(rendered.includes('tail-must-be-clipped'), false);
+  assert.equal(rendered.includes('baseDir'), false);
+  const alphaLine = rendered.split('\n').find(l => l.startsWith('- alpha '))!;
+  const descMatch = /^- alpha \(global\): (.*?) \(cmds:/.exec(alphaLine);
+  assert.ok(descMatch && descMatch[1]!.length <= MAX_SKILL_DESCRIPTION_CHARS);
+
+  // Budget enforcement omits overflow skills with a clear footer.
+  const many = Array.from({ length: 40 }, (_, i) => ({
+    name: `skill-${String(i).padStart(2, '0')}`,
+    description: `Description number ${i} for budget testing`,
+    path: `/home/u/.agents/skills/skill-${String(i).padStart(2, '0')}/SKILL.md`,
+    scope: 'global' as const,
+  }));
+  const budgeted = formatSkillsPromptSection(many, 900);
+  assert.ok(budgeted.length <= 960, `expected budgeted output near 900 chars, got ${budgeted.length}`);
+  assert.match(budgeted, /more skills omitted due to prompt budget/);
 });

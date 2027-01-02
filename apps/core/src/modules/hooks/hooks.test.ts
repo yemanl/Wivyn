@@ -563,16 +563,20 @@ process.stdout.write(JSON.stringify({ additionalContext: 'stream-hook-note' }));
     const stdinPayload = JSON.parse(await readFile(payloadFile, 'utf8')) as { resultSummary?: string };
     assert.match(stdinPayload.resultSummary ?? '', /line-1\nline-2/);
 
-    // Hooks module also renders static capability guide with exact home hooks.json path.
+    // Hooks module omits prompt section when no hooks are active and renders a concise 1-line summary when active.
     const hooksExt = runtime.extension('hooks');
     const hooksSection = hooksExt?.sections?.find(s => s.key === 'hooks');
-    assert.ok(hooksSection, 'hooks module must expose static hooks guide section');
-    const hooksGuide = await hooksSection.render({} as never, {} as never);
+    assert.ok(hooksSection, 'hooks module must expose hooks section');
+    const inactiveSummary = await hooksSection.render({ env: { cwd: root } } as never, {} as never);
+    assert.equal(inactiveSummary, undefined, 'hooks section must be omitted when no hooks are active');
+    const activeSummary = await hooksSection.render({ env: { cwd: projectDir } } as never, {} as never);
     assert.ok(
-      typeof hooksGuide === 'string' &&
-        hooksGuide.includes(`${home}/hooks.json`) &&
-        hooksGuide.includes('PreToolUse') &&
-        hooksGuide.includes('additionalContext'),
+      typeof activeSummary === 'string' &&
+        activeSummary.includes(`${home}/hooks.json`) &&
+        activeSummary.includes('PostToolUse') &&
+        activeSummary.includes('[Hook]') &&
+        !activeSummary.includes('bash|edit') &&
+        !activeSummary.includes('`Write`'),
     );
   } finally {
     await runtime?.close();

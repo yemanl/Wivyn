@@ -131,6 +131,8 @@ export type Provides = {
 export type Module = Omit<Extension<ModuleTool>, 'wraps'> & {
   /** Reserved for root-session tools and sections; enforcement belongs to the child-isolation slice. */
   readonly rootOnly?: boolean;
+  /** Prompt sections rendered after all static module sections (cache-first tail: catalogs, dynamic state, environment). */
+  readonly tailSections?: Extension<ModuleTool>['sections'];
   readonly description?: string;
   readonly wraps?: readonly (Wrap<ModuleTool> | EffectWrap | AllWrap)[];
   readonly methods?: MethodTable;

@@ -319,10 +319,10 @@ export default defineModule(() => {
     description: 'Project-local UI anatomy & terminology maps (.wivyn/feature-map.json).',
     sections: [
       section('feature_map', async ({ env }) => {
-        if (!env?.cwd) return '';
+        if (!env?.cwd) return undefined;
         const result = await loadFeatureMap(env.cwd);
-        if (!result.document) return '';
-        return formatFeatureMapPromptSection(result.document);
+        if (!result.document) return undefined;
+        return formatFeatureMapPromptSection(result.document) || undefined;
       }),
     ],
     methods: serve(featureMap, {

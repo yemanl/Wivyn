@@ -206,6 +206,41 @@ export async function openRuntime({
     if (new Set(tasks).size !== tasks.length) throw new Error('duplicate_task');
   }
 
+const TAIL_SECTION_ORDER: readonly string[] = [
+  'skills',
+  'mcp',
+  'channels',
+  'typed_memory',
+  'schedule',
+  'environment',
+];
+
+function tailSectionRank(key: string): number {
+  const idx = TAIL_SECTION_ORDER.indexOf(key);
+  if (idx !== -1) return idx;
+  // Unknown tail sections appear right before `environment` so `environment` stays strictly last.
+  return TAIL_SECTION_ORDER.indexOf('environment') - 0.5;
+}
+
+  /** Wraps a module's prompt sections with the rootOnly guard when applicable. */
+  function wrapSections(module: Module, list: NonNullable<Extension<ModuleTool>['sections']>) {
+    if (!module.rootOnly) return [...list];
+    return list.map(part => ({
+      ...part,
+      async render(input: Parameters<typeof part.render>[0], renderCtx: Parameters<typeof part.render>[1]) {
+        type RootLookup = {
+          idOf(native: unknown): Promise<string | undefined>;
+          inputState(id: string): Promise<{ root: boolean }>;
+        };
+        const conversations = modules.get('conversations')?.api as RootLookup | undefined;
+        if (!conversations) return undefined;
+        const id = await conversations.idOf(input.conversationId);
+        if (!id || !(await conversations.inputState(id)).root) return undefined;
+        return part.render(input, renderCtx);
+      },
+    }));
+  }
+
   /** A module's Pi Durable part. Effect wraps and universal `all` wraps expand over every module's matching tools. */
   function extensionOf(module: Module): Extension<ModuleTool> {
     const tools = [...modules.values()].flatMap(item => item.tools ?? []);
@@ -221,28 +256,7 @@ export async function openRuntime({
     return {
       name: module.name,
       ...(module.tools ? { tools: module.tools } : {}),
-      ...(module.sections
-        ? {
-            sections: module.sections.map(part =>
-              module.rootOnly
-                ? {
-                    ...part,
-                    async render(input, context) {
-                      type RootLookup = {
-                        idOf(native: unknown): Promise<string | undefined>;
-                        inputState(id: string): Promise<{ root: boolean }>;
-                      };
-                      const conversations = modules.get('conversations')?.api as RootLookup | undefined;
-                      if (!conversations) return undefined;
-                      const id = await conversations.idOf(input.conversationId);
-                      if (!id || !(await conversations.inputState(id)).root) return undefined;
-                      return part.render(input, context);
-                    },
-                  }
-                : part,
-            ),
-          }
-        : {}),
+      ...(module.sections ? { sections: wrapSections(module, module.sections) } : {}),
       ...(module.hooks ? { hooks: module.hooks } : {}),
       ...(module.tasks ? { tasks: module.tasks } : {}),
       ...(wraps.length ? { wraps } : {}),
@@ -262,6 +276,16 @@ export async function openRuntime({
     checkFit();
     defined = true;
     for (const module of modules.values()) registry.install(extensionOf(module));
+    const tailEntries = [...modules.values()].flatMap(module =>
+      module.tailSections?.length ? wrapSections(module, module.tailSections) : [],
+    );
+    if (tailEntries.length > 0) {
+      const orderedTail = tailEntries
+        .map((part, index) => ({ part, index, rank: tailSectionRank(part.key) }))
+        .sort((a, b) => a.rank - b.rank || a.index - b.index)
+        .map(entry => entry.part);
+      registry.install({ name: '__tail__', sections: orderedTail });
+    }
     invalidateToolCache();
     const emptyModels = createModels();
     storage = await openNodeSqliteStorage(resolve(dataDirectory, 'wivyn.sqlite'));
