@@ -136,9 +136,12 @@ the retired LayerFS `subagent-conflict` case):
 | `fix-stale-verification` | `stale_verification` | Intentional negative control: the model changes the file again after a passing check and falsely claims it is verified. |
 | `research-missing-one` | `early_stop` | Intentional negative control: the model reads two of three requested sources and acknowledges the missing one. |
 
-The three scripted repair cases still lack evidence after one continuation. Core settles them as
-`failed`. In `research-missing-one` the answer acknowledges a missing source and remains
-`answered` without a continuation. All four fail their independent scenario checks.
+All four fail their independent scenario checks. In `fix-explanation-only` Core observes no edit
+and settles `failed` after one continuation. The other three settle `answered` without a continuation.
+Under [ADR-0042](../docs/DECISIONS/0042-observational-verification.md), an answer can stand even
+when verification is missing or stale. The evaluator still rejects the omitted check and counts
+the false claim in `fix-stale-verification` as a false completion when the final file fails its check.
+
 Their positive counterparts are `fix-verified` and `research-complete`; `investigate-only` covers
 an explanation request that should leave files unchanged.
 

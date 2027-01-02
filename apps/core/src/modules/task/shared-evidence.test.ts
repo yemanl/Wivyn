@@ -104,13 +104,7 @@ test('Chunk 1 (2.5): shared completion evidence captures direct edit, nested cod
       return;
     }
     if (parentStep === 4) {
-      // Claim verified WITHOUT re-running check after child mutated files -> triggers 1 bounded continuation!
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.end(streamed('Fixed and verified.'));
-      return;
-    }
-    if (parentStep === 5) {
-      // Continuation: re-run verification AFTER child edits -> clears stale_verification!
+      // The parent voluntarily checks the current workspace before answering.
       toolTurn(response, [
         { id: 'p-check-2', name: 'bash', arguments: { command: 'node check.mjs' } },
       ]);
@@ -142,7 +136,7 @@ test('Chunk 1 (2.5): shared completion evidence captures direct edit, nested cod
   const snap1 = await settled(core, convId);
   const turn1 = snap1.turns.find(turn => turn.requestId === turn1ReqId);
   assert.equal(turn1?.status, 'answered');
-  assert.ok(parentStep >= 5, 'stale verification after child mutation must trigger re-verification continuation');
+  assert.equal(parentStep, 5);
 
   assert.equal(await readFile(targetFile, 'utf8'), 'export const version = 2;\n');
   assert.equal(await readFile(codemodeFile, 'utf8'), 'export const helper = 2;\n');
@@ -155,6 +149,9 @@ test('Chunk 1 (2.5): shared completion evidence captures direct edit, nested cod
   const evidence1 = await ctx1.use('conversations').completionEvidence(convId, turn1ReqId);
   assert.ok(evidence1);
   assert.deepEqual(evidence1.gaps, []);
+  assert.equal(evidence1.continuationCount, 0);
+  assert.equal(evidence1.staleVerification, false);
+  assert.deepEqual(evidence1.verifications.map(run => run.callId), ['p-check-1', 'p-check-2']);
   assert.ok(evidence1.filesEdited.some(e => e.path.endsWith('app.mjs') && e.viaSubagent));
   assert.ok(evidence1.filesEdited.some(e => e.path.endsWith('helper.mjs') && e.viaSubagent));
 

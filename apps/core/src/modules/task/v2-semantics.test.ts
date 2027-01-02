@@ -396,7 +396,6 @@ test('shared-workspace subagent edits record completion evidence and invalidate 
         response.end(toolCalls({ id: 'p-wait', name: 'wait_agent', arguments: {} }));
         return;
       }
-      // On continuation after stale_verification, refuse to re-verify so turn settles failed with stale_verification!
       response.end(streamed('Still claiming done without re-running check.'));
       return;
     }
@@ -436,5 +435,6 @@ test('shared-workspace subagent edits record completion evidence and invalidate 
     evidence.gaps.includes('stale_verification'),
     `shared-workspace edit after earlier verification must trigger stale_verification (got gaps: ${JSON.stringify(evidence.gaps)})`,
   );
-  assert.equal(snap.turns[0]?.status, 'failed');
+  assert.equal(evidence.continuationCount, 0);
+  assert.equal(snap.turns[0]?.status, 'answered');
 });

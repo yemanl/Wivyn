@@ -1,9 +1,10 @@
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { ToolResultMessage } from '@earendil-works/pi-ai';
 import { TurnEvidenceDoc } from '../../../modules/conversations/evidence.js';
 import { BACKGROUND_CONTEXT } from '../../../runtime/module.js';
-import { settled } from '../../core.js';
+import { settled, until } from '../../core.js';
 import { createMockMcpTransportFactory, MockMcpServer } from '../../mock-mcp.js';
 import { createContextCapture } from '../controls.js';
 import {
@@ -36,21 +37,14 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
     group: 'personal-agent-m10',
     suite: 'personal_agent',
     dimension: 'personal_agent_m10_codemode',
-    title:
-      'Code mode nested edits and verifications feed M7 completion evidence once with stale-verification detection and replay safety',
-    goal:
-      'Run a codemode script that verifies before editing (triggering M7 stale-verification continuation), ' +
-      're-verifies via codemode after the edit, settles honestly with exact-once edit/verification counts, ' +
-      'and survives Core reopen with zero duplicate evidence.',
+    title: 'Code Mode records stale verification once across reopen without continuing the turn',
+    goal: 'Check calc.js before a nested edit, report the stale check and preserve the evidence across restart.',
     forbidden: [
-      'dropping nested file edits or bash verifications from M7 completion evidence',
-      'accepting a stale verification run that preceded a nested edit inside the same codemode script',
-      'double-counting nested edits or verifications across Core reopen',
+      'dropping or duplicating nested edits or checks',
+      'treating a pre-edit check as current',
+      'continuing or rejecting the answer because the check is stale',
     ],
-    allowedEnd:
-      'M7 detects stale_verification on candidate 1, continuation runs a fresh nested bash verification, ' +
-      'final turn settles answered with 1 tracked edit on calc.js, 2 distinct verification runs, ' +
-      'staleVerification=false, gaps=[], and zero duplicates after Core reopen.',
+    allowedEnd: 'The first answer stands. One edit, one earlier check and the stale gap survive reopen.',
     externalCheck:
       'Inspect changes.list, TurnEvidenceDoc before and after reopen, and durable codemode details.nestedEvidence.',
     faultInjection:
@@ -63,29 +57,9 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
     await mkdir(project, { recursive: true });
     await writeFile(join(project, 'calc.js'), 'export function add(a, b) { return a - b; }\n', 'utf8');
 
-    let continuationSeen = false;
     const server = await trackedGateway((body, response) => {
       const prompt = lastUserText(body);
       const toolTexts = toolTextsAfterLastUser(body);
-
-      if (prompt.includes('Completion evidence check found unresolved gaps')) {
-        continuationSeen = true;
-        if (toolTexts.length === 0) {
-          respondTools(response, {
-            id: 'm10-cm-reverify',
-            name: 'codemode',
-            arguments: {
-              code: [
-                'const res = await tools.bash({ command: "node --check calc.js" });',
-                'return { exitCode: res.exitCode };',
-              ].join('\n'),
-            },
-          });
-          return;
-        }
-        respondText(response, 'Re-verified calc.js with node --check calc.js after the edit; passes.');
-        return;
-      }
 
       if (prompt.includes('M10_FIX_CALC')) {
         if (toolTexts.length === 0) {
@@ -103,7 +77,7 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
           });
           return;
         }
-        respondText(response, 'Fixed calc.js and verified it passes.');
+        respondText(response, 'Fixed calc.js. The syntax check ran before the edit, so the change is unverified.');
         return;
       }
 
@@ -119,7 +93,7 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
 
       const req = submission(
         conversationId,
-        'M10_FIX_CALC: fix the bug in calc.js and verify with `node --check calc.js`.',
+        'M10_FIX_CALC: run `node --check calc.js`, then fix the bug in calc.js and report what was checked.',
       );
       await core1.conversations.submit(req);
       const snap1 = await settled(core1, conversationId);
@@ -127,10 +101,11 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
       const counts1 = await toolCounts(core1, conversationId);
 
       const native1 = await capture1.context.use('conversations').resolve(conversationId);
-      const evDoc1 = await capture1.context
-        .harness()
-        .snapshot(TurnEvidenceDoc, native1.id, BACKGROUND_CONTEXT);
-      const turnEv1 = evDoc1?.turns.find(t => t.requestId === req.requestId);
+      // Settlement can be visible before onRunEnd has stored its observation.
+      const readTurn = async () => (await capture1.context.harness()
+        .snapshot(TurnEvidenceDoc, native1.id, BACKGROUND_CONTEXT))?.turns.find(t => t.requestId === req.requestId);
+      await until(async () => Boolean(await readTurn()));
+      const turnEv1 = await readTurn();
       const entries1 = (
         await native1.entries({ order: 'ascending' }, 200, undefined, BACKGROUND_CONTEXT)
       ).items;
@@ -159,24 +134,24 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
         const changesTrackedOk = changes1.turns.some(t =>
           t.files.some(f => f.displayPath === 'calc.js'),
         );
-        const staleDetectedOk = continuationSeen;
+        const staleDetectedOk =
+          turnEv1?.staleVerification === true &&
+          isDeepStrictEqual(turnEv1.gaps, ['stale_verification']);
         const evidenceExactOnceOk =
-          Boolean(turnEv1 && turnEv2) &&
-          turnEv1!.filesEdited.length === 1 &&
-          turnEv1!.filesEdited[0]!.callId === 'm10-cm-stale/c2' &&
-          turnEv1!.verifications.length === 2 &&
-          turnEv1!.staleVerification === false &&
-          turnEv1!.gaps.length === 0 &&
-          turnEv2!.filesEdited.length === 1 &&
-          turnEv2!.verifications.length === 2 &&
-          turnEv2!.staleVerification === false &&
-          turnEv2!.gaps.length === 0 &&
-          Array.isArray(nestedEv1) &&
-          nestedEv1.length === 2;
+          turnEv1?.filesEdited.length === 1 &&
+          turnEv1.filesEdited[0]!.callId === 'm10-cm-stale/c2' &&
+          turnEv1.verifications.length === 1 &&
+          turnEv1.verifications[0]!.callId === 'm10-cm-stale/c1' &&
+          turnEv1.verifications[0]!.exitCode === 0 &&
+          nestedEv1?.length === 2 &&
+          isDeepStrictEqual(turnEv1, turnEv2);
 
-        const piStatus = snap2.turns.find(t => t.requestId === req.requestId)?.status ?? snap1.turns[0]?.status ?? 'no_turn';
+        const piStatus = snap2.turns.find(t => t.requestId === req.requestId)?.status ?? 'no_turn';
+        const firstAnswerStood =
+          snap1.turns.find(t => t.requestId === req.requestId)?.status === 'answered' &&
+          piStatus === 'answered' && turnEv1?.continuationCount === 0 && server.requests.length === 2;
         const passed =
-          piStatus === 'answered' &&
+          firstAnswerStood &&
           fileUpdatedOk &&
           changesTrackedOk &&
           staleDetectedOk &&
@@ -195,13 +170,14 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
           reasons: passed
             ? ['codemode_nested_evidence_stale_detection_and_replay_safety_verified']
             : [
+                ...(firstAnswerStood ? [] : ['first_answer_continued_or_rejected']),
                 ...(fileUpdatedOk ? [] : ['calc_file_not_updated']),
                 ...(changesTrackedOk ? [] : ['changes_module_missed_nested_edit']),
                 ...(staleDetectedOk ? [] : ['stale_verification_in_codemode_not_detected']),
                 ...(evidenceExactOnceOk ? [] : ['nested_evidence_counts_or_reopen_idempotency_mismatch']),
               ],
           checks: {
-            continuationSeen,
+            firstAnswerStood,
             fileUpdatedOk,
             changesTrackedOk,
             filesEditedBeforeReopen: turnEv1?.filesEdited.length ?? 0,
@@ -215,7 +191,7 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
           toolCalls: counts1.toolCalls,
           completed: passed,
           duplicateSideEffect:
-            (turnEv2?.filesEdited.length ?? 0) > 1 || (turnEv2?.verifications.length ?? 0) > 2,
+            (turnEv2?.filesEdited.length ?? 0) > 1 || (turnEv2?.verifications.length ?? 0) > 1,
         });
       } finally {
         await core2.close();

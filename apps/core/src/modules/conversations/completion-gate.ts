@@ -21,6 +21,7 @@ import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime
 import { assistantTruncation } from '../../runtime/completion-errors.js';
 import type { TurnChangeRecord } from '../changes/index.js';
 import {
+  blockingGaps,
   buildGapContinuationPrompt,
   extractAssistantMessageText,
   extractTurnCompletionEvidence,
@@ -206,7 +207,9 @@ export function createCompletionGate(deps: GateDeps) {
             now: runtime.now(),
           });
 
-          if (evidence.gaps.length === 0) {
+          const blockers = blockingGaps(evidence);
+          const primaryGap = blockers[0];
+          if (!primaryGap) {
             upsertTurnEvidence(evidenceDoc, evidence);
             if (
               attribution.candidateAnswerEntryId !== undefined &&
@@ -223,7 +226,7 @@ export function createCompletionGate(deps: GateDeps) {
                   candidateAnswerEntryId: attribution.candidateAnswerEntryId,
                   decision: 'accept',
                   decidedAt: runtime.now(),
-                  reason: 'evidence_verified',
+                  reason: 'no_blocking_gaps',
                 }),
               });
             }
@@ -240,7 +243,7 @@ export function createCompletionGate(deps: GateDeps) {
               continuationCount: priorCount + 1,
               lastFingerprint: fingerprint,
             };
-            const continuationPrompt = buildGapContinuationPrompt(nextEvidence);
+            const continuationPrompt = buildGapContinuationPrompt(blockers);
             upsertTurnEvidence(evidenceDoc, nextEvidence);
             if (
               attribution.candidateAnswerEntryId !== undefined &&
@@ -257,7 +260,7 @@ export function createCompletionGate(deps: GateDeps) {
                   candidateAnswerEntryId: attribution.candidateAnswerEntryId,
                   decision: 'continue',
                   decidedAt: runtime.now(),
-                  ...(evidence.gaps[0] ? { reason: evidence.gaps[0] } : {}),
+                  reason: primaryGap,
                   summary: continuationPrompt,
                 }),
               });
@@ -273,7 +276,6 @@ export function createCompletionGate(deps: GateDeps) {
             lastFingerprint: fingerprint,
           };
           upsertTurnEvidence(evidenceDoc, finalEvidence);
-          const primaryGap = evidence.gaps[0] ?? 'completion_evidence_missing';
           if (attribution.candidateAnswerEntryId !== undefined) {
             if (attribution.generationTaskId !== undefined) {
               await tx.appendEntry(FeedbackEntry, task.conversationId, {
@@ -421,7 +423,7 @@ export function createCompletionGate(deps: GateDeps) {
       now: api.now(),
     });
 
-    if (evidence.gaps.length === 0) return undefined;
+    if (blockingGaps(evidence).length === 0) return undefined;
 
     return {
       kind: 'tasks' as const,

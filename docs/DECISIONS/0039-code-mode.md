@@ -80,7 +80,8 @@ Every nested call made by `await tools.<name>(args)` executes through Pi Durable
   - Plan mode blocks nested `write`/`edit`/`bash` while allowing nested `read`/`grep`.
   - `explore` subagent can run read-only `codemode` scripts and is blocked from nested writes/edits/bash; `general` subagent can run `codemode` with LayerFS path remapping; `task` and `ask` are unreachable from scripts.
   - `PreToolUse` and `PostToolUse` hooks fire for nested calls (including hook blocking a nested call).
-  - M7 completion evidence counts nested edits and verification runs once, detects stale verification across nested edit → verify ordering, and does not double-count across restart replay.
+  - A nested check followed by an edit leaves stale verification evidence. The first answer stands
+    under [ADR-0042](0042-observational-verification.md), and the check and edit each appear once after reopen.
   - M8 connector redaction: nested `connector_call` receives redacted output inside the script, and `codemode` output/spill files never leak secrets to disk.
   - M9 spill & clearing: large `codemode` output spills post-redaction to `details.spillPath` (`0o600`) and old `codemode` tool results are cleared with restorable pointers.
 - **Offline deterministic evals** (`pnpm eval:harness`):
