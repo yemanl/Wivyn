@@ -1,5 +1,6 @@
+import { realpath } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   GenerationTask,
   type AgentState,
@@ -124,6 +125,14 @@ function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
     if (a[i] !== b[i]) return false;
   }
   return true;
+}
+
+async function sameDirectory(a: string, b: string): Promise<boolean> {
+  const [ra, rb] = await Promise.all([
+    realpath(a).catch(() => resolve(a)),
+    realpath(b).catch(() => resolve(b)),
+  ]);
+  return ra === rb;
 }
 
 type EntriesCursor = Parameters<NonNullable<Parameters<GenerationHooks['beforeRequest']>[1]['entries']>>[2];
@@ -686,10 +695,12 @@ export default defineModule(ctx => {
       section('reply', () => promptConstants.reply, { tag: false }),
       section('soul', async input => {
         const { conversationId } = input;
-        if (!ctx.has('self')) return promptConstants.base;
+        const customSoul = await promptFile(join(home, 'SOUL.md'), FILE_LIMIT);
+        const fallbackBase = customSoul ?? promptConstants.base;
+        if (!ctx.has('self')) return fallbackBase;
         const conversations = ctx.use('conversations');
         if ((await conversations.idOf(conversationId)) !== (await conversations.rootOf(conversationId))) {
-          return promptConstants.base;
+          return fallbackBase;
         }
         const at = promptNow(input);
         const created = await conversations.createdAtOf(conversationId);
@@ -699,13 +710,23 @@ export default defineModule(ctx => {
         const dispositionsText = dispositions.length
           ? dispositions.map(item => `- (${item.kind}) ${item.statement}`).join('\n')
           : '';
-        return [ground.base, ground.narrative, ground.relationship, dispositionsText]
+        return [customSoul ?? ground.base, ground.narrative, ground.relationship, dispositionsText]
           .filter(Boolean)
           .join('\n\n');
       }),
+      section('global', async () => {
+        const globalPath = join(home, 'AGENTS.md');
+        const text = await promptFile(globalPath, FILE_LIMIT);
+        return text ? `Global instructions from ${globalPath}:\n\n${text}` : undefined;
+      }),
       section('project', async ({ env }) => {
         if (!env) return undefined;
+        const inHomeDir = await sameDirectory(env.cwd, home);
         for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+          if (inHomeDir && name === 'AGENTS.md') {
+            if (await promptFile(join(home, 'AGENTS.md'), FILE_LIMIT)) return undefined;
+            continue;
+          }
           const text = await promptFile(join(env.cwd, name), FILE_LIMIT);
           if (text) return `Instructions from ${join(env.cwd, name)}:\n\n${text}`;
         }

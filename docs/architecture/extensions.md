@@ -8,6 +8,7 @@ below. Wivyn leaves existing bundle directories untouched.
 
 | Mechanism | What Core consumes | Implementation |
 | --- | --- | --- |
+| Identity & instructions | Channel home `<home>/SOUL.md` (overrides neutral base identity while keeping learned `self` state), global `<home>/AGENTS.md`, and project `<cwd>/AGENTS.md` or `CLAUDE.md` (layered after global, deduplicated when `cwd` is `<home>`) | [context](../../apps/core/src/modules/context/index.ts) |
 | Skills | Channel home (`<home>/skills`), global (`~/.agents/skills`), and project (`.agents/skills`, `.wivyn/skills`) instructions, loaded as needed | [skills](../../apps/core/src/modules/skills/index.ts) |
 | MCP | Named stdio/HTTP connectors (`mcp.json`) with `${VAR}` secret indirection, six-state health tracking, on-demand `connector_status`/`connector_discover`/`connector_call` tools, M4 event bridging and M6 briefing health | [mcp](../../apps/core/src/modules/mcp/index.ts) |
 | Hooks | Lifecycle actions such as commands or HTTP requests | [hooks](../../apps/core/src/modules/hooks/index.ts) |
