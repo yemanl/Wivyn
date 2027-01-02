@@ -22,9 +22,15 @@ const forkTurnsParam = Type.Union([Type.Literal('all'), Type.Literal('none')], {
     'Context inheritance mode: `"all"` (default, inherits parent effective context — native full fork when same model/compatible format, portable context across providers) or `"none"` (fresh context with only `message`).',
 });
 
+const isolationParam = Type.Union([Type.Literal('shared'), Type.Literal('worktree')], {
+  description:
+    'Workspace isolation mode: `"shared"` (default, works directly in the target directory) or `"worktree"` (on-demand detached `git worktree` with macOS APFS CoW cache cloning; requires a Git repository with at least one commit and never falls back silently to shared).',
+});
+
 export const spawnParameters = Type.Object(
   {
     working_dir: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, description: 'Existing absolute project directory. Defaults to the parent working directory.' })),
+    isolation: Type.Optional(isolationParam),
     task_name: Type.String({
       minLength: 1,
       maxLength: SUBAGENT_LIMITS.taskNameMaxLength,

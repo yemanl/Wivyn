@@ -18,7 +18,7 @@ import {
   toAgentStatus,
   toRecord,
 } from './ledger-schema.js';
-import { createLedgerAuxiliaryStores } from './ledger-stores.js';
+import { createLedgerAuxiliaryStores, ensureAdditiveLedgerColumns } from './ledger-stores.js';
 import { normalizeCanonicalPath, ROOT_AGENT_PATH } from './paths.js';
 
 export {
@@ -55,18 +55,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   migrateTasksLedgerIfNeeded(db, now);
   db.exec(SUBAGENTS_V2_SCHEMA);
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagents') WHERE name='working_dir'").get()) {
-    db.exec('ALTER TABLE subagents ADD COLUMN working_dir TEXT');
-  }
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagents') WHERE name='promoted'").get()) {
-    db.exec('ALTER TABLE subagents ADD COLUMN promoted INTEGER NOT NULL DEFAULT 0 CHECK(promoted IN (0,1))');
-  }
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_submissions') WHERE name='route_key'").get()) {
-    db.exec('ALTER TABLE subagent_submissions ADD COLUMN route_key TEXT');
-  }
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_mailbox') WHERE name='route_key'").get()) {
-    db.exec('ALTER TABLE subagent_mailbox ADD COLUMN route_key TEXT');
-  }
+  ensureAdditiveLedgerColumns(db);
   db.exec(SUBAGENTS_V2_INDEXES);
   installMailboxClaims(db);
   db.exec(
@@ -169,8 +158,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
             description, prompt, model_id, reasoning_effort,
             status, last_idle_status, last_agent_message, result_summary, error,
             turn_count, report_request_id, reported_at, cleanup_pending,
-            initialized, retired, created_at, started_at, ended_at, working_dir
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL, ?)
+            initialized, retired, created_at, started_at, ended_at,
+            working_dir, isolation, source_repo_dir, worktree_path, worktree_base_head, worktree_status, worktree_cloned_dirs_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
@@ -194,6 +184,12 @@ export async function openTasksLedger(directory: string, now: () => number) {
           reportRequestId,
           ts,
           input.workingDir ?? null,
+          input.isolation ?? 'shared',
+          input.sourceRepoDir ?? null,
+          input.worktreePath ?? null,
+          input.worktreeBaseHead ?? null,
+          input.worktreeStatus ?? null,
+          input.worktreeClonedDirs?.length ? JSON.stringify(input.worktreeClonedDirs) : null,
         );
       if (Number(inserted.changes) > 0) {
         db.prepare(
@@ -845,14 +841,6 @@ export async function openTasksLedger(directory: string, now: () => number) {
     },
     restoreWorkingDir(native: number, cwd: string) {
       db.prepare('UPDATE subagents SET working_dir=? WHERE child_native_id=? AND working_dir IS NULL').run(cwd, native);
-    },
-    projects(owner: string) {
-      return db.prepare(`SELECT id, agent_path, child_conversation_id, working_dir, promoted FROM subagents
-        WHERE owner_conversation_id=? AND initialized=1 AND retired=0 AND child_conversation_id IS NOT NULL
-        ORDER BY created_at, rowid`).all(owner).map(row => ({
-          agentId: String(row.id), agentPath: String(row.agent_path),
-          conversationId: String(row.child_conversation_id), workingDir: typeof row.working_dir === 'string' ? row.working_dir : null, promoted: row.promoted === 1,
-        }));
     },
     promotedIds() {
       return new Set(db.prepare('SELECT child_conversation_id FROM subagents WHERE promoted=1').all()

@@ -357,8 +357,8 @@ export default defineModule(ctx => {
       );
     }, context);
     if (input.action === 'archive' && input.archived && ctx.has('task')) {
-      if (original.backgroundTaskId) await ctx.use('task').interruptPromoted(original.backgroundTaskId);
-      else await ctx.use('task').interruptActive(entry.conversationId);
+      if (original.backgroundTaskId) await ctx.use('task').archivePromoted(original.backgroundTaskId);
+      else await ctx.use('task').archiveOwner(entry.conversationId);
     }
     changed(entry.conversationId);
     return entry;
