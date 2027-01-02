@@ -1,6 +1,10 @@
 # ADR-0036: Track per-turn completion evidence, enforce honest settlement, and expand offline Personal-Agent harness evals
 
-> **Accepted** Introduce structured per-turn completion evidence tracking (`wivyn.turn-evidence`), unified honest turn settlement for failed/timed-out/invalid/cancelled `onYield` reviews and stale or unverified edits, explicit unresolved-exploration semantics in `pulse`, five deterministic offline M2–M6 Personal-Agent evaluation scenarios in `pnpm eval:harness`, and capability-dimension + baseline-comparison reporting—with zero approval/permission layers, zero new SQLite databases, and zero wire protocol changes.
+> **Accepted** Track per-turn evidence, preserve review and interruption outcomes, and evaluate completion independently. ADR-0042 supersedes the settlement rules for stale and unverified edits.
+
+> [ADR-0042](0042-observational-verification.md) makes `unverified_changes` and `stale_verification`
+> observational. The continuation, rejection, test expectations and measured outcomes for these
+> two gaps below describe the original M7 decision.
 
 ## Context
 

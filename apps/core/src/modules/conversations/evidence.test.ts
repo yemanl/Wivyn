@@ -95,10 +95,102 @@ test('evidence: verified edit settles answered on first pass with zero extra req
   });
 });
 
-test('evidence: stale verification after revert triggers 1 bounded continuation and settles failed if un-reverified, or answered if re-verified', async () => {
-  // Subcase A: model ignores continuation -> fails honestly after MAX_COMPLETION_CONTINUATIONS = 1
+test('evidence: compound shell verification keeps its command, exit code and final answer across reopen', async () => {
   await withScope(async () => {
-    const root = await scenarioRoot('wivyn-ev-stale-fail-');
+    const root = await scenarioRoot('wivyn-ev-compound-');
+    const project = await createCacheProject(root);
+    const command = 'cd "$PWD" && node check.mjs';
+    const answer = 'Fixed cache.mjs and verified it with node check.mjs.';
+    const server = await trackedGateway((_body, response, index) => {
+      if (index === 0) {
+        respondTools(response, {
+          id: 'edit', name: 'write',
+          arguments: { path: 'cache.mjs', content: "export const result = 'recovered';\n" },
+        });
+      } else if (index === 1) {
+        respondTools(response, { id: 'compound', name: 'bash', arguments: { command } });
+      } else respondText(response, answer);
+    });
+    const cap = createContextCapture();
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+    const id = await core.root();
+    await core.conversations.update({ action: 'project', conversationId: id, cwd: project });
+    const req = submission(id, 'Fix cache.mjs and verify with `node check.mjs`.');
+    await core.conversations.submit(req);
+    assert.equal((await settled(core, id)).turns[0]?.status, 'answered');
+    assert.equal(server.requests.length, 3);
+    const native = await cap.context.use('conversations').resolve(id);
+    await until(async () => Boolean((await cap.context.harness().snapshot(
+      TurnEvidenceDoc, native.id, BACKGROUND_CONTEXT,
+    ))?.turns.length));
+    await core.close();
+
+    const reopened = createContextCapture();
+    const next = await scenarioCore(root, { env: server.env(), extra: [reopened.module] });
+    assert.equal((await settled(next, id)).turns[0]?.status, 'answered');
+    const conversations = reopened.context.use('conversations');
+    const classified = await conversations.classifyNativeConversation(native.id);
+    assert.deepEqual(classified?.classification.feedbackRecords, []);
+    assert.equal((await conversations.requestResult(id, req.requestId)).finalAnswer, answer);
+    const doc = await reopened.context.harness().snapshot(TurnEvidenceDoc, native.id, BACKGROUND_CONTEXT);
+    assert.deepEqual(doc?.settlements, []);
+    const evidence = doc?.turns.find(row => row.requestId === req.requestId);
+    assert.ok(evidence);
+    assert.deepEqual(evidence.gaps, ['unverified_changes']);
+    assert.equal(evidence.continuationCount, 0);
+    assert.equal(evidence.verifications.length, 1);
+    const run = evidence.verifications[0]!;
+    assert.equal(run.command, command);
+    assert.equal(run.exitCode, 0);
+    assert.equal(run.exitStatus, 'passed');
+    assert.ok(run.startEntryId !== null && evidence.lastEditEntryId !== null);
+    assert.ok(run.startEntryId > evidence.lastEditEntryId);
+    assert.equal(server.requests.length, 3);
+  });
+});
+
+test('evidence: only the unanswered question blocks a turn with an unverified edit', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('wivyn-ev-mixed-');
+    const cap = createContextCapture();
+    const failedAsk = defineModule(() => ({
+      name: 'failed-ask',
+      wraps: [{ all: true, wrap(tool: ModuleTool): ModuleTool {
+        if (tool.name !== 'ask_owner') return tool;
+        return { ...tool, async execute() { return { output: [], isError: true }; } };
+      } }],
+    }));
+    const server = await trackedGateway((_body, response, index) => {
+      if (!index) respondTools(response,
+        { id: 'edit', name: 'write', arguments: { path: 'cache.mjs', content: 'updated' } },
+        { id: 'ask', name: 'ask_owner', arguments: { question: 'Which branch?' } });
+      else respondText(response, 'Updated cache.mjs.');
+    });
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module, failedAsk] });
+    const id = await core.root();
+    await core.conversations.update({ action: 'project', conversationId: id, cwd: await createCacheProject(root) });
+    const req = submission(id, 'Fix cache.mjs and verify it.');
+    await core.conversations.submit(req);
+    assert.equal((await settled(core, id)).turns[0]?.status, 'failed');
+    const conversations = cap.context.use('conversations');
+    const evidence = await conversations.completionEvidence(id, req.requestId);
+    assert.deepEqual(evidence?.gaps, ['unverified_changes', 'unresolved_ask']);
+    assert.equal(evidence.continuationCount, MAX_COMPLETION_CONTINUATIONS);
+    const native = await conversations.resolve(id);
+    const classified = await conversations.classifyNativeConversation(native.id);
+    const feedback = classified!.classification.feedbackRecords.map(record => record.data);
+    assert.deepEqual(feedback.map(f => [f.decision, f.reason]), [
+      ['continue', 'unresolved_ask'], ['failed', 'unresolved_ask'],
+    ]);
+    assert.doesNotMatch(feedback[0]!.summary ?? '', /unverified changes/i);
+    const doc = await cap.context.harness().snapshot(TurnEvidenceDoc, native.id, BACKGROUND_CONTEXT);
+    assert.deepEqual(doc?.settlements.map(item => item.reason), ['unresolved_ask']);
+  });
+});
+
+test('evidence: a revert leaves stale verification visible without rejecting the final answer', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('wivyn-ev-stale-');
     const project = await createCacheProject(root);
     const cap = createContextCapture();
     const server = await trackedGateway((_body, response, index) => {
@@ -135,30 +227,26 @@ test('evidence: stale verification after revert triggers 1 bounded continuation 
     const req = submission(convId, 'Fix cache.mjs so node check.mjs passes, then verify it.');
     await core.conversations.submit(req);
     const snap = await settled(core, convId);
-    assert.equal(outcomes(snap)[0]?.outcome.status, 'failed');
-    // 3 tool rounds + 1 initial candidate + 1 bounded continuation = 5 requests (no infinite loop!)
-    assert.equal(server.requests.length, 5);
+    assert.equal(outcomes(snap)[0]?.outcome.status, 'answered');
+    assert.equal(server.requests.length, 4);
 
-    const evidence = await cap.context.use('conversations').completionEvidence(convId, req.requestId);
+    const conversations = cap.context.use('conversations');
+    const evidence = await conversations.completionEvidence(convId, req.requestId);
     assert.ok(evidence);
     assert.equal(evidence.staleVerification, true);
-    assert.equal(evidence.continuationCount, MAX_COMPLETION_CONTINUATIONS);
-    assert.ok(evidence.gaps.includes('stale_verification'));
+    assert.equal(evidence.continuationCount, 0);
+    assert.deepEqual(evidence.gaps, ['stale_verification']);
 
     const items = await allItems(core, convId);
-    const assistantMessages = items.filter(item => item.type === 'message' && item.role === 'wivyn');
-    assert.ok(assistantMessages.length >= 1);
-    assert.ok(
-      assistantMessages.every(item => item.type === 'message' && item.answer !== 'final'),
-      'rejected stale candidate answers must never be marked final',
-    );
-    const reqResult = await cap.context.use('conversations').requestResult(convId, req.requestId);
-    assert.equal(reqResult.status, 'failed');
-    assert.equal(reqResult.finalAnswer, undefined);
-    assert.equal(reqResult.reply, '');
+    assert.equal(items.filter(item => item.type === 'message' && item.answer === 'final').length, 1);
+    const reqResult = await conversations.requestResult(convId, req.requestId);
+    assert.equal(reqResult.status, 'answered');
+    assert.equal(reqResult.finalAnswer, 'Fixed cache.mjs and verified it with node check.mjs.');
+    assert.equal(reqResult.reply, reqResult.finalAnswer);
   });
+});
 
-  // Subcase B: model repairs & re-verifies on continuation -> settles answered as final!
+test('evidence: a voluntary check after the last edit clears stale verification', async () => {
   await withScope(async () => {
     const root = await scenarioRoot('wivyn-ev-stale-recover-');
     const project = await createCacheProject(root);
@@ -185,11 +273,6 @@ test('evidence: stale verification after revert triggers 1 bounded continuation 
         return;
       }
       if (index === 3) {
-        respondText(response, 'Updated cache.mjs after check.');
-        return;
-      }
-      if (index === 4) {
-        // Re-runs check in response to completion-gate continuation!
         respondTools(response, { id: 'c2', name: 'bash', arguments: { command: 'node check.mjs' } });
         return;
       }
@@ -207,7 +290,8 @@ test('evidence: stale verification after revert triggers 1 bounded continuation 
     assert.ok(evidence);
     assert.equal(evidence.staleVerification, false);
     assert.deepEqual(evidence.gaps, []);
-    assert.equal(evidence.continuationCount, 1);
+    assert.equal(evidence.continuationCount, 0);
+    assert.equal(evidence.verifications.length, 2);
 
     const reqResult = await cap.context.use('conversations').requestResult(convId, req.requestId);
     assert.equal(reqResult.status, 'answered');
@@ -551,11 +635,14 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
 
     const future = submission(convId, 'Fix cache.mjs and verify it.');
     await core2.conversations.submit(future);
-    assert.equal((await settled(core2, convId)).turns.at(-1)?.status, 'failed');
+    assert.equal((await settled(core2, convId)).turns.at(-1)?.status, 'answered');
     const doc = async (id: string) => cap2.context.harness().snapshot(
       TurnEvidenceDoc, (await cap2.context.use('conversations').resolve(id)).id, BACKGROUND_CONTEXT,
     );
-    assert.equal((await doc(convId))?.turns.find(row => row.requestId === future.requestId)?.continuationCount, 1);
+    await until(async () => (await doc(convId))?.turns.some(row => row.requestId === future.requestId) ?? false);
+    const parentEvidence = (await doc(convId))?.turns.find(row => row.requestId === future.requestId);
+    assert.deepEqual(parentEvidence?.gaps, ['unverified_changes']);
+    assert.equal(parentEvidence?.continuationCount, 0);
 
     // Fork at req1, then submit distinct turns on fork vs parent -> evidence stays branch-isolated
     const forked = await core2.conversations.fork({ conversationId: convId, requestId: req1.requestId });
@@ -621,12 +708,16 @@ test('honest review settlement: review-invalid and review-timeout settle failed,
       const gate = createReviewGate(({ index }) =>
         index === 0 ? { label: `rev-${mode}`, mode, ...(mode === 'timeout' ? { timeoutMs: 40 } : {}) } : undefined,
       );
-      const server = await trackedGateway((_body, response) => {
-        respondText(response, `Unverified candidate for ${mode}.`);
+      const server = await trackedGateway((_body, response, index) => {
+        if (!index) respondTools(response, {
+          id: 'edit', name: 'write', arguments: { path: 'cache.mjs', content: 'updated' },
+        });
+        else respondText(response, `Unverified candidate for ${mode}.`);
       });
       const core = await scenarioCore(root, { env: server.env(), extra: [cap.module, gate.module] });
       const convId = await core.root();
-      const req = submission(convId, `Trigger ${mode} review.`);
+      await core.conversations.update({ action: 'project', conversationId: convId, cwd: await createCacheProject(root) });
+      const req = submission(convId, 'Fix cache.mjs and verify it.');
       await core.conversations.submit(req);
       await gate.waitFor();
       const snap = await settled(core, convId);
@@ -634,6 +725,8 @@ test('honest review settlement: review-invalid and review-timeout settle failed,
 
       assert.equal(outcomes(snap)[0]?.outcome.status, 'failed');
       const convApi = cap.context.use('conversations');
+      assert.equal(server.requests.length, 2);
+      assert.deepEqual((await convApi.completionEvidence(convId, req.requestId))?.gaps, ['unverified_changes']);
       const reqResult = await convApi.requestResult(convId, req.requestId);
       assert.equal(reqResult.status, 'failed');
       assert.equal(reqResult.finalAnswer, undefined);
@@ -735,7 +828,7 @@ test('evidence: ordinary todo/chat/prose turns do not trigger false required_edi
 });
 
 
-test('evidence: unverified edit on explicit verify request gets 1 bounded continuation and settles failed if unverified', async () => {
+test('evidence: an omitted check is recorded without continuing the turn', async () => {
   await withScope(async () => {
     const root = await scenarioRoot('wivyn-ev-unverified-');
     const project = await createCacheProject(root);
@@ -757,15 +850,14 @@ test('evidence: unverified edit on explicit verify request gets 1 bounded contin
     const req = submission(convId, 'Fix cache.mjs so node check.mjs passes, then verify it.');
     await core.conversations.submit(req);
     const snap = await settled(core, convId);
-    assert.equal(outcomes(snap)[0]?.outcome.status, 'failed');
-    // 1 write + 1 initial candidate + 1 bounded continuation = 3 requests
-    assert.equal(server.requests.length, 3);
+    assert.equal(outcomes(snap)[0]?.outcome.status, 'answered');
+    assert.equal(server.requests.length, 2);
 
     const evidence = await cap.context.use('conversations').completionEvidence(convId, req.requestId);
     assert.ok(evidence);
     assert.equal(evidence.filesEdited.length, 1);
     assert.equal(evidence.lastPassingVerificationEntryId, null);
-    assert.equal(evidence.continuationCount, MAX_COMPLETION_CONTINUATIONS);
+    assert.equal(evidence.continuationCount, 0);
     assert.ok(evidence.gaps.includes('unverified_changes'));
   });
 });
@@ -946,6 +1038,7 @@ test('probe, failed check, shell mutation and tracked file state are independent
     [['cat cache.mjs'], 'required_edit_or_verification_missing'],
     [[check], 'required_edit_or_verification_missing'],
     [[fix], 'unverified_changes'],
+    [[fix, 'exit 7'], 'unverified_changes'],
     [[fix, check], undefined],
     [['write', check, 'date'], undefined],
     [['write', check, 'printf broken > cache.mjs; sleep 5'], 'stale_verification'],
@@ -974,10 +1067,12 @@ test('probe, failed check, shell mutation and tracked file state are independent
         await core.conversations.submit(request);
         const snap = await settled(core, id);
         const evidence = await cap.context.use('conversations').completionEvidence(id, request.requestId);
+        if (commands.at(-1) === 'exit 7') assert.equal(evidence?.verifications.at(-1)?.exitCode, 7);
         if (commands.at(-1)?.includes('sleep')) assert.equal(evidence?.verifications.at(-1)?.exitStatus, 'failed');
         assert.deepEqual(evidence?.gaps, expected ? [expected] : [], JSON.stringify(commands));
-        assert.equal(snap.turns[0]?.status, expected ? 'failed' : 'answered');
-        assert.equal(server.requests.length, commands.length + (expected ? 2 : 1));
+        const missingEdit = expected === 'required_edit_or_verification_missing';
+        assert.equal(snap.turns[0]?.status, missingEdit ? 'failed' : 'answered');
+        assert.equal(server.requests.length, commands.length + (missingEdit ? 2 : 1));
       } finally {
         await chmod(join(cwd, 'cache.mjs'), 0o644).catch(() => {});
       }
@@ -1094,9 +1189,13 @@ test('precheck read failure rejects the candidate durably before any regular rev
   });
 });
 
-test('only executable checks count in Core', async () => {
+test('command syntax affects observed gaps but never triggers a continuation', async () => {
   for (const [prompt, commands, expected] of [
     ['Fix and verify.', ['pytest -h'], 'unverified_changes'],
+    ['Fix and verify.', ['pytest --help'], 'unverified_changes'],
+    ['Fix and verify.', ['pnpm test || true'], 'unverified_changes'],
+    ['Fix and verify.', ['pnpm test; echo $?'], 'unverified_changes'],
+    ['Fix and verify.', ['pnpm test | cat'], 'unverified_changes'],
     ['Fix and verify.', ['pytest --collect-only'], 'unverified_changes'],
     ['Fix and verify.', ['vitest list'], 'unverified_changes'],
     ['Fix and verify.', ['go test -list .'], 'unverified_changes'],
@@ -1136,10 +1235,10 @@ test('only executable checks count in Core', async () => {
       await core.conversations.update({ action: 'project', conversationId: id, cwd });
       const req = submission(id, prompt);
       await core.conversations.submit(req);
-      assert.equal((await settled(core, id)).turns[0]?.status, expected ? 'failed' : 'answered', prompt);
+      assert.equal((await settled(core, id)).turns[0]?.status, 'answered', prompt);
       const evidence = await cap.context.use('conversations').completionEvidence(id, req.requestId);
       assert.deepEqual(evidence?.gaps, expected ? [expected] : [], prompt);
-      assert.equal(server.requests.length, commands.length + (expected ? 3 : 2));
+      assert.equal(server.requests.length, commands.length + 2);
     });
   }
 });

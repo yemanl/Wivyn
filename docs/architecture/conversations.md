@@ -59,13 +59,16 @@ assistant answers carry optional additive `answer: 'candidate' | 'final'` stage 
 ([ADR-0032](../DECISIONS/0032-feedback-provenance.md)).
 
 [Completion evidence](../DECISIONS/0036-completion-evidence-and-evals.md) follows the latest placed
-owner instruction. Each consumed steer starts a fresh evidence range. A requested repair and
-verification need an observed edit followed by a passing check. Explicit checks must match the
-requested commands. Help and collection modes cannot prove success. A failed concurrent attempt
-needs a later retry. Shell observations include tracked files that change or become unreadable
-before a timeout. A precheck exception produces durable failed feedback. Pi may skip the single continuation when new input is waiting. A candidate with a
-remaining evidence gap then settles as failed. Recovery checks durable review and generation outcomes
-even when Core exited before observing run end.
+owner instruction. Each consumed steer starts a fresh evidence range. Core records shell commands,
+exit results and edit order, including nested calls and shared subagent edits. A passing check can
+become stale after another edit. A compound command can succeed without matching a requested check.
+[Both gaps are observations](../DECISIONS/0042-observational-verification.md). They leave the
+answer eligible for independent review and never trigger a retry or rejection on their own.
+
+A missing required edit or unresolved owner question can trigger one continuation. Pi may skip it
+when new input is waiting. A rejected candidate that still has a blocking gap settles as failed.
+A precheck exception produces durable failed feedback. Recovery checks durable review and generation
+outcomes even when Core exited before observing run end.
 
 When a final model response ends at the output token limit (`stopReason: "length"`), Core derives the
 turn status as `failed` rather than `answered` across snapshots, live activity and `requestResult`

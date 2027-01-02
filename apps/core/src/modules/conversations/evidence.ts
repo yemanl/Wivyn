@@ -839,28 +839,18 @@ export function upsertSettlementOverride(state: TurnEvidenceState, override: Tur
   }
 }
 
-export function buildGapContinuationPrompt(evidence: TurnCompletionEvidence): string {
+// Command recognition is diagnostic. Keep all gaps in the durable evidence.
+export function blockingGaps(evidence: TurnCompletionEvidence) {
+  return evidence.gaps.filter(gap => gap === 'required_edit_or_verification_missing' || gap === 'unresolved_ask');
+}
+
+export function buildGapContinuationPrompt(gaps: ReturnType<typeof blockingGaps>): string {
   const lines = [
     'Completion evidence check found unresolved gaps before finalizing this turn:',
     'Respect the latest user instruction, including any request to stop, avoid edits or skip tests.',
   ];
-  for (const gap of evidence.gaps) {
+  for (const gap of gaps) {
     switch (gap) {
-      case 'stale_verification': {
-        const edited = [...new Set(evidence.filesEdited.map(f => f.displayPath || f.path))].join(', ');
-        lines.push(
-          `- Stale verification: file(s) (${edited || 'modified files'}) lack a passing check started after the last edit. Verify the current state if requested or explain the gap.`,
-        );
-        break;
-      }
-      case 'unverified_changes': {
-        const edited = [...new Set(evidence.filesEdited.map(f => f.displayPath || f.path))].join(', ');
-        lines.push(
-          `- Unverified changes: file(s) (${edited || 'modified files'}) were edited without a passing verification command afterward. ` +
-            'Run the requested verification or clearly state what remains unverified.',
-        );
-        break;
-      }
       case 'required_edit_or_verification_missing': {
         lines.push(
           '- Required edit or verification missing: no file edit was confirmed. ' +
