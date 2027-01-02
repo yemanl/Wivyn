@@ -528,6 +528,13 @@ test('per-model thinkingLevels are exposed in composer, clamped, and forwarded o
 test('model settings persist large contextWindow and maxTokens across restarts and load manually written configs', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-model-large-caps-'));
   const manualRoot = await mkdtemp(join(tmpdir(), 'wivyn-model-manual-large-caps-'));
+  // Use an isolated local server returning 404 so startup background sync never hits a live host Magpie on :3425.
+  const quietGateway = createServer((_request, response) => {
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => quietGateway.listen(0, '127.0.0.1', resolve));
+  const { port } = quietGateway.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}/v1`;
   let core = await openCore(root);
   let manualCore: Awaited<ReturnType<typeof openCore>> | undefined;
   try {
@@ -535,7 +542,7 @@ test('model settings persist large contextWindow and maxTokens across restarts a
       gateway: {
         name: 'Magpie',
         api: 'openai-completions',
-        baseUrl: 'http://127.0.0.1:3425/v1',
+        baseUrl,
         models: [
           { id: 'large-model', contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, images: false },
         ],
@@ -564,7 +571,7 @@ test('model settings persist large contextWindow and maxTokens across restarts a
         gateway: {
           name: 'Magpie',
           api: 'openai-completions',
-          baseUrl: 'http://127.0.0.1:3425/v1',
+          baseUrl,
           models: [
             { id: 'manual-large', contextWindow: 1_000_000, maxTokens: 384_000, reasoning: true, images: false },
             { id: 'manual-ultra', contextWindow: 4_500_000, maxTokens: 512_000, reasoning: false, images: false },
@@ -591,6 +598,7 @@ test('model settings persist large contextWindow and maxTokens across restarts a
   } finally {
     await manualCore?.close();
     await core.close();
+    await new Promise<void>(resolve => quietGateway.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
     await rm(manualRoot, { recursive: true, force: true });
   }
