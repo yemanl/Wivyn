@@ -330,8 +330,10 @@ test('parallel same-project worktree subagents isolate writes, retain dirty/comm
         return void response.end(
           toolCalls({
             id: 'write_dirty',
-            name: 'write',
-            arguments: { path: 'shared.txt', content: 'from_worker_dirty\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: shared.txt\n@@\n-base\n+from_worker_dirty\n*** End Patch',
+            },
           }),
         );
       }
@@ -343,8 +345,10 @@ test('parallel same-project worktree subagents isolate writes, retain dirty/comm
         return void response.end(
           toolCalls({
             id: 'write_commit',
-            name: 'write',
-            arguments: { path: 'shared.txt', content: 'from_worker_commit\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: shared.txt\n@@\n-base\n+from_worker_commit\n*** End Patch',
+            },
           }),
         );
       }
@@ -368,8 +372,10 @@ test('parallel same-project worktree subagents isolate writes, retain dirty/comm
           return void response.end(
             toolCalls({
               id: 'clean_followup_write',
-              name: 'write',
-              arguments: { path: 'followup.txt', content: 'recreated_ok\n' },
+              name: 'apply_patch',
+              arguments: {
+                patch: '*** Begin Patch\n*** Add File: followup.txt\n+recreated_ok\n*** End Patch',
+              },
             }),
           );
         }
@@ -631,8 +637,10 @@ test('interrupt_agent and promoted conversation archive auto-clean clean worktre
         return void response.end(
           toolCalls({
             id: 'hd_write',
-            name: 'write',
-            arguments: { path: 'shared.txt', content: 'in_flight_edit\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: shared.txt\n@@\n-base\n+in_flight_edit\n*** End Patch',
+            },
           }),
         );
       }
