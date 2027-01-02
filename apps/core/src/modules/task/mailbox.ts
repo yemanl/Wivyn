@@ -144,20 +144,26 @@ export function createMailboxController(deps: {
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const retryCounts = new Map<string, number>();
   const recipientLocks = new Map<string, Promise<unknown>>();
+  const parentWakeLocks = new Map<string, Promise<unknown>>();
+  const inFlightParentWakeBatches = new Set<string>();
 
   function withKeyLock<T>(
     map: Map<string, Promise<unknown>>,
     key: string,
     fn: () => Promise<T>,
   ): Promise<T> {
-    const prev = map.get(key) ?? Promise.resolve();
+    const prev = map.get(key);
     let release!: () => void;
     const gate = new Promise<void>(resolve => {
       release = resolve;
     });
-    const current = prev.then(() => gate);
+    const current = prev ? prev.then(() => gate) : gate;
     map.set(key, current);
-    return prev.then(fn).finally(() => {
+    const run = async (): Promise<T> => {
+      if (prev) await prev;
+      return fn();
+    };
+    return run().finally(() => {
       release();
       if (map.get(key) === current) map.delete(key);
     });
@@ -165,6 +171,9 @@ export function createMailboxController(deps: {
 
   const withRecipientLock = <T>(treeId: string, recipientAgentId: string, fn: () => Promise<T>) =>
     withKeyLock(recipientLocks, `${treeId}\0${recipientAgentId}`, fn);
+
+  const withParentWakeLock = <T>(treeId: string, fn: () => Promise<T>) =>
+    withKeyLock(parentWakeLocks, treeId, fn);
 
   function clearTimers(): void {
     for (const t of coalesceTimers.values()) clearTimeout(t);
@@ -293,7 +302,7 @@ export function createMailboxController(deps: {
       recipientAgentId,
     });
     for (const batch of pending) {
-      if (batch.deliveryKind === 'child_turn') continue;
+      if (batch.deliveryKind === 'child_turn' || inFlightParentWakeBatches.has(batch.batchId)) continue;
       const existing = await handle.commit(
         tx => tx.submissionByRequest(handle.id, batch.submissionId),
         BACKGROUND_CONTEXT,
@@ -612,138 +621,173 @@ export function createMailboxController(deps: {
    * provenance (M3), and splits oversized batches cleanly (M4).
    */
   async function flushParentWake(treeId: string): Promise<boolean> {
-    return withRecipientLock(treeId, treeId, async () => {
-      const ledger = getLedger();
-      if (!ledger || isStopped() || !modelsReady()) return false;
+    // Serialize parent wakes per tree outside `withRecipientLock` so `conversations().admitInternalReport`
+    // (which acquires `conversations`'s mutation queue) never inverts lock order with `conversations.submit`
+    // -> `drainRootMailboxBeforeTurn` (which acquires `withRecipientLock` inside `conversations`'s queue).
+    return withParentWakeLock(treeId, async () => {
+      type WakePlan =
+        | { readonly kind: 'done'; readonly result: boolean }
+        | { readonly kind: 'deliver'; readonly batch: MailboxBatchRecord; readonly fromExisting: boolean };
 
-      // Reconcile any persisted pending `parent_wake` batch first (H2).
-      const pendingBatches = ledger.listPendingMailboxBatches({
-        treeId,
-        recipientAgentId: treeId,
-        deliveryKind: 'parent_wake',
-      });
-      for (const existingBatch of pendingBatches) {
-        if (isStopped()) return false;
-        let alreadyInPi = false;
+      const deliverPrepared = async (batch: MailboxBatchRecord): Promise<'delivered' | 'retired' | 'retry'> => {
         try {
-          alreadyInPi = Boolean(await conversations().submission(treeId, existingBatch.submissionId));
-        } catch (error) {
-          if (!(error instanceof ModuleError && error.code === 'unknown_conversation')) {
-            scheduleRetry(treeId);
-            return false;
-          }
+          const ledger = getLedger();
+          if (!ledger || isStopped()) return 'retry';
+          return await deliverParentWakeBatch(ledger, treeId, batch);
+        } finally {
+          inFlightParentWakeBatches.delete(batch.batchId);
         }
-        if (alreadyInPi) {
-          ledger.acknowledgeMailboxBatch(existingBatch.batchId, { markReported: true });
-          retryCounts.delete(treeId);
+      };
+
+      while (true) {
+        const plan: WakePlan = await withRecipientLock(treeId, treeId, async () => {
+          const ledger = getLedger();
+          if (!ledger || isStopped() || !modelsReady()) return { kind: 'done', result: false };
+
+          // Reconcile any persisted pending `parent_wake` batch first (H2).
+          const pendingBatches = ledger.listPendingMailboxBatches({
+            treeId,
+            recipientAgentId: treeId,
+            deliveryKind: 'parent_wake',
+          });
+          for (const existingBatch of pendingBatches) {
+            if (isStopped()) return { kind: 'done', result: false };
+            let alreadyInPi = false;
+            try {
+              alreadyInPi = Boolean(await conversations().submission(treeId, existingBatch.submissionId));
+            } catch (error) {
+              if (!(error instanceof ModuleError && error.code === 'unknown_conversation')) {
+                scheduleRetry(treeId);
+                return { kind: 'done', result: false };
+              }
+            }
+            if (alreadyInPi) {
+              ledger.acknowledgeMailboxBatch(existingBatch.batchId, { markReported: true });
+              retryCounts.delete(treeId);
+              continue;
+            }
+            if (waiters.hasWaiters(treeId, treeId)) {
+              waiters.notify(treeId, treeId);
+              return { kind: 'done', result: false };
+            }
+            const parentHandle = await conversations().resolve(treeId).catch(() => undefined);
+            if (parentHandle) {
+              const live = await ctx.harness().snapshot(LiveDoc, parentHandle.id, BACKGROUND_CONTEXT);
+              if (live?.run) return { kind: 'done', result: false };
+            }
+            inFlightParentWakeBatches.add(existingBatch.batchId);
+            return { kind: 'deliver', batch: existingBatch, fromExisting: true };
+          }
+
+          const wakeRows = ledger.listPendingParentWakeMessages(treeId);
+          if (wakeRows.length === 0) return { kind: 'done', result: false };
+
+          // If parent is actively waiting in `wait_agent`, let `wait_agent` drain the mailbox in-turn.
+          if (waiters.hasWaiters(treeId, treeId)) {
+            waiters.notify(treeId, treeId);
+            return { kind: 'done', result: false };
+          }
+
+          let parentHandle: Conversation;
+          try {
+            parentHandle = await conversations().resolve(treeId);
+          } catch (error) {
+            if (error instanceof ModuleError && error.code === 'unknown_conversation') {
+              ledger.retireMailboxMessages(
+                wakeRows.map(r => r.messageId),
+                'suppressed:unknown_conversation',
+              );
+              for (const row of wakeRows) {
+                ledger.markReported(row.senderAgentId, {
+                  note: 'report_skipped:unknown_conversation',
+                  turnNumber: row.subagentTurnNumber,
+                });
+              }
+              return { kind: 'done', result: true };
+            }
+            scheduleRetry(treeId);
+            return { kind: 'done', result: false };
+          }
+
+          // Check whether parent conversation is currently busy; if so, defer wake until `onRunEnd`.
+          const live = await ctx.harness().snapshot(LiveDoc, parentHandle.id, BACKGROUND_CONTEXT);
+          if (isStopped()) return { kind: 'done', result: false };
+          if (live?.run) {
+            return { kind: 'done', result: false };
+          }
+
+          await reconcileRecipientBatches(ledger, treeId, treeId, parentHandle);
+          // Collect ALL undelivered mailbox messages for `/root`, filter out ineligible rows durably (H3).
+          const allUndelivered = ledger.listUndeliveredMailbox(treeId, treeId);
+          let eligible: MailboxMessageRecord[];
+          try {
+            eligible = await filterAndRetireIneligibleParentMessages(ledger, treeId, allUndelivered);
+          } catch {
+            scheduleRetry(treeId);
+            return { kind: 'done', result: false };
+          }
+          if (eligible.length === 0 || !eligible.some(m => m.wakeParent)) {
+            return { kind: 'done', result: false };
+          }
+
+          // Split into bounded chunks so nothing is truncated or dropped (M4); deliver first chunk now.
+          const chunks = partitionMailboxMessagesForDelivery(eligible, MAX_MAILBOX_BATCH_CHARS);
+          const wakeIndex = chunks.findIndex(chunk => chunk.messages.some(message => message.wakeParent));
+          const prefix = chunks.slice(0, wakeIndex).flatMap(chunk => chunk.messages);
+          if (prefix.length) {
+            try {
+              await writePassiveChunks(ledger, treeId, treeId, parentHandle, prefix);
+            } catch {
+              scheduleRetry(treeId);
+              return { kind: 'done', result: false };
+            }
+          }
+          if (isStopped()) return { kind: 'done', result: false };
+          const firstChunk = chunks[wakeIndex]!;
+          const chunkMessages = firstChunk.messages;
+          const messageIds = chunkMessages.map(m => m.messageId);
+          const singleFinal =
+            chunkMessages.length === 1 &&
+            chunkMessages[0]!.kind === 'FINAL_ANSWER' &&
+            chunkMessages[0]!.subagentTurnNumber !== null
+              ? chunkMessages[0]!
+              : undefined;
+          const batchRequestId = singleFinal
+            ? reportRequestIdFor(singleFinal.senderAgentId, singleFinal.subagentTurnNumber!)
+            : deterministicUuidV5(`mailbox-wake:${treeId}:${messageIds.join(',')}`);
+          const batchId = deterministicUuidV5(`batch:wake:${batchRequestId}`);
+          const reportMeta = buildBatchReportMeta([...prefix, ...chunkMessages]);
+
+          // Persist immutable delivery batch BEFORE calling Pi admission (H2).
+          const { record: persistedBatch } = ledger.createMailboxBatch({
+            batchId,
+            treeId,
+            recipientAgentId: treeId,
+            deliveryKind: 'parent_wake',
+            submissionId: batchRequestId,
+            messageIds,
+            renderedPayload: firstChunk.rendered,
+            reportMeta,
+          });
+          inFlightParentWakeBatches.add(persistedBatch.batchId);
+          return { kind: 'deliver', batch: persistedBatch, fromExisting: false };
+        });
+
+        if (plan.kind === 'done') return plan.result;
+
+        const outcome = await deliverPrepared(plan.batch);
+        if (plan.fromExisting) {
+          if (outcome === 'delivered') return true;
+          if (outcome === 'retry') return false;
+          // Retired an existing pending batch; loop to inspect any remaining pending batches or messages.
           continue;
         }
-        if (waiters.hasWaiters(treeId, treeId)) {
-          waiters.notify(treeId, treeId);
-          return false;
+        const ledger = getLedger();
+        if (outcome !== 'retry' && ledger && ledger.listPendingParentWakeMessages(treeId).length) {
+          scheduleParentWake(treeId);
         }
-        const parentHandle = await conversations().resolve(treeId).catch(() => undefined);
-        if (parentHandle) {
-          const live = await ctx.harness().snapshot(LiveDoc, parentHandle.id, BACKGROUND_CONTEXT);
-          if (live?.run) return false;
-        }
-        const res = await deliverParentWakeBatch(ledger, treeId, existingBatch);
-        if (res === 'delivered') return true;
-        if (res === 'retry') return false;
+        return outcome === 'delivered' || outcome === 'retired';
       }
-
-      const wakeRows = ledger.listPendingParentWakeMessages(treeId);
-      if (wakeRows.length === 0) return false;
-
-      // If parent is actively waiting in `wait_agent`, let `wait_agent` drain the mailbox in-turn.
-      if (waiters.hasWaiters(treeId, treeId)) {
-        waiters.notify(treeId, treeId);
-        return false;
-      }
-
-      let parentHandle: Conversation;
-      try {
-        parentHandle = await conversations().resolve(treeId);
-      } catch (error) {
-        if (error instanceof ModuleError && error.code === 'unknown_conversation') {
-          ledger.retireMailboxMessages(
-            wakeRows.map(r => r.messageId),
-            'suppressed:unknown_conversation',
-          );
-          for (const row of wakeRows) {
-            ledger.markReported(row.senderAgentId, {
-              note: 'report_skipped:unknown_conversation',
-              turnNumber: row.subagentTurnNumber,
-            });
-          }
-          return true;
-        }
-        scheduleRetry(treeId);
-        return false;
-      }
-
-      // Check whether parent conversation is currently busy; if so, defer wake until `onRunEnd`.
-      const live = await ctx.harness().snapshot(LiveDoc, parentHandle.id, BACKGROUND_CONTEXT);
-      if (isStopped()) return false;
-      if (live?.run) {
-        return false;
-      }
-
-      await reconcileRecipientBatches(ledger, treeId, treeId, parentHandle);
-      // Collect ALL undelivered mailbox messages for `/root`, filter out ineligible rows durably (H3).
-      const allUndelivered = ledger.listUndeliveredMailbox(treeId, treeId);
-      let eligible: MailboxMessageRecord[];
-      try {
-        eligible = await filterAndRetireIneligibleParentMessages(ledger, treeId, allUndelivered);
-      } catch {
-        scheduleRetry(treeId);
-        return false;
-      }
-      if (eligible.length === 0 || !eligible.some(m => m.wakeParent)) return false;
-
-      // Split into bounded chunks so nothing is truncated or dropped (M4); deliver first chunk now.
-      const chunks = partitionMailboxMessagesForDelivery(eligible, MAX_MAILBOX_BATCH_CHARS);
-      const wakeIndex = chunks.findIndex(chunk => chunk.messages.some(message => message.wakeParent));
-      const prefix = chunks.slice(0, wakeIndex).flatMap(chunk => chunk.messages);
-      if (prefix.length) {
-        try {
-          await writePassiveChunks(ledger, treeId, treeId, parentHandle, prefix);
-        } catch {
-          scheduleRetry(treeId);
-          return false;
-        }
-      }
-      if (isStopped()) return false;
-      const firstChunk = chunks[wakeIndex]!;
-      const chunkMessages = firstChunk.messages;
-      const messageIds = chunkMessages.map(m => m.messageId);
-      const singleFinal =
-        chunkMessages.length === 1 &&
-        chunkMessages[0]!.kind === 'FINAL_ANSWER' &&
-        chunkMessages[0]!.subagentTurnNumber !== null
-          ? chunkMessages[0]!
-          : undefined;
-      const batchRequestId = singleFinal
-        ? reportRequestIdFor(singleFinal.senderAgentId, singleFinal.subagentTurnNumber!)
-        : deterministicUuidV5(`mailbox-wake:${treeId}:${messageIds.join(',')}`);
-      const batchId = deterministicUuidV5(`batch:wake:${batchRequestId}`);
-      const reportMeta = buildBatchReportMeta([...prefix, ...chunkMessages]);
-
-      // Persist immutable delivery batch BEFORE calling Pi admission (H2).
-      const { record: persistedBatch } = ledger.createMailboxBatch({
-        batchId,
-        treeId,
-        recipientAgentId: treeId,
-        deliveryKind: 'parent_wake',
-        submissionId: batchRequestId,
-        messageIds,
-        renderedPayload: firstChunk.rendered,
-        reportMeta,
-      });
-
-      const outcome = await deliverParentWakeBatch(ledger, treeId, persistedBatch);
-      if (outcome !== 'retry' && ledger.listPendingParentWakeMessages(treeId).length) scheduleParentWake(treeId);
-      return outcome === 'delivered' || outcome === 'retired';
     });
   }
 

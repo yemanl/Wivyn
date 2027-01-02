@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema, type ModelInput } from '@wivyn/protocol';
 import { openCore, until } from '../../testing/core.js';
+import { buildModelCompat } from './configuration.js';
 import { compactionPolicyFor } from './context.js';
 
 test('compactionPolicyFor scales thresholds with contextWindow and respects user preference', () => {
@@ -20,7 +21,52 @@ test('compactionPolicyFor scales thresholds with contextWindow and respects user
   assert.equal(large.backgroundTokens, 25_000);
   const disabled = compactionPolicyFor(200_000, { enabled: false, thresholdPercent: 75 });
   assert.equal(disabled.enabled, false);
-  assert.equal(disabled.reserveTokens, 32_768);
+  assert.equal(disabled.reserveTokens, 50_000);
+  // Large (1M) context windows must honor distinct thresholdPercent preferences instead of clamping to 32,768.
+  const million75 = compactionPolicyFor(1_000_000, { enabled: true, thresholdPercent: 75 });
+  const million85 = compactionPolicyFor(1_000_000, { enabled: true, thresholdPercent: 85 });
+  const million90 = compactionPolicyFor(1_000_000, { enabled: true, thresholdPercent: 90 });
+  assert.equal(million75.reserveTokens, 250_000);
+  assert.equal(million85.reserveTokens, 125_000);
+  assert.equal(million90.reserveTokens, 100_000);
+  assert.equal(million85.backgroundTokens, 125_000);
+  assert.equal(million85.keepRecentTokens, 65_536);
+});
+
+test('buildModelCompat enables protocol-safe mid-convo system messages and OpenRouter cache hints', () => {
+  assert.deepEqual(
+    buildModelCompat('openai-responses', 'http://127.0.0.1:4000/v1', 'gpt-5'),
+    { supportsMidConvoSystemMessages: true },
+  );
+  assert.deepEqual(
+    buildModelCompat('openai-completions', 'https://api.openai.com/v1', 'gpt-4o'),
+    { supportsMidConvoSystemMessages: true },
+  );
+  assert.deepEqual(
+    buildModelCompat('openai-completions', 'https://openrouter.ai/api/v1', 'anthropic/claude-sonnet-4'),
+    {
+      sendSessionAffinityHeaders: true,
+      sessionAffinityFormat: 'openrouter',
+      cacheControlFormat: 'anthropic',
+    },
+  );
+  assert.equal(
+    buildModelCompat('openai-completions', 'http://127.0.0.1:4000/v1', 'custom-model'),
+    undefined,
+  );
+  // Anthropic /v1/messages rejects mid-conversation `role: "system"` in messages[].
+  assert.equal(
+    buildModelCompat('anthropic-messages', 'https://api.anthropic.com', 'claude-sonnet-4-5'),
+    undefined,
+  );
+  assert.deepEqual(
+    buildModelCompat('anthropic-messages', 'https://openrouter.ai/api/v1', 'anthropic/claude-sonnet-4-5'),
+    { sendSessionAffinityHeaders: true, sessionAffinityFormat: 'openrouter' },
+  );
+  assert.equal(
+    buildModelCompat('google-generative-ai', 'https://generativelanguage.googleapis.com/v1beta', 'gemini-2.5-pro'),
+    undefined,
+  );
 });
 
 test('conversation models reach actual requests, stay isolated and survive settings refresh and reopen with per-model dynamic context windows', async () => {

@@ -374,7 +374,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       rootOnly: true,
       description: 'Telegram off-desk channel: long polling, pairing, slash commands, and forwarding.',
       api,
-      sections: [section('channels', () => renderChannelsSection(config, connected))],
+      sections: [section('channels', () => renderChannelsSection(config))],
       tools: [telegramSendTool],
       methods: serve(channelsContract, {
         status: async () => currentStatus(),

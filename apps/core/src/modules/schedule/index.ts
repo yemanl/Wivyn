@@ -11,7 +11,6 @@ import {
   DAY_MS,
   formatLocalDate,
   formatLocalTime,
-  HOUR_MS,
   itemIntervalMs,
   parseLocalDateStart,
   type ReminderSuggestion,
@@ -67,7 +66,9 @@ export function formatPromptSummary(store: ScheduleStore, nowMs: number): string
     .listItemsInRange(dayStart, dayEnd, false)
     .filter(item => item.kind === 'event' && item.startAt !== null);
   const todayBlocks = store.listBlocksInRange(dayStart, dayEnd, false);
-  const upcomingDeadlines = store.listDeadlinesInRange(nowMs, nowMs + 48 * HOUR_MS);
+  // Anchor upcoming deadlines to local calendar day boundaries (today + next 2 days) rather than a
+  // sliding `nowMs` clock so the system prompt prefix stays cache-stable throughout the day.
+  const upcomingDeadlines = store.listDeadlinesInRange(dayStart, dayStart + 3 * DAY_MS);
 
   if (todayEvents.length === 0 && todayBlocks.length === 0 && upcomingDeadlines.length === 0) {
     return undefined;

@@ -28,6 +28,7 @@ import {
   dataDirectoryFromModuleDir,
   extractTrustedBashSpillPaths,
   resolveAllowedSpillDirs,
+  scheduleSpillCleanup,
 } from '../../runtime/tool-output.js';
 import {
   computeContextThresholds,
@@ -36,6 +37,7 @@ import {
   type ClearingProjectionHint,
   type ContextPolicyOverride,
   type ContextThresholds,
+  type PinnedWorkingState,
 } from './policy.js';
 import { promptConstants } from './prompts.js';
 import type { WorkingStateInput, WorkingStateProcess, WorkingStateTask } from './working-state.js';
@@ -78,6 +80,11 @@ type ClearingDocState = {
     assistantIndex: number;
     clearedKeys: string[];
   }>;
+  /** Pinned rendered `<working-state>` reminder for `compactionHeadId` (keeps post-compaction prefix byte-stable). */
+  workingState: {
+    compactionHeadId: number;
+    text: string | null;
+  } | null;
 };
 
 /**
@@ -91,7 +98,7 @@ const ContextClearingDoc = defineDoc<ClearingDocState>({
   scope: 'conversation',
   history: 'rewindable',
   fork: 'asOf',
-  initial: () => ({ compactionHeadId: 0, clearedKeys: [], projections: [] }),
+  initial: () => ({ compactionHeadId: 0, clearedKeys: [], projections: [], workingState: null }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
@@ -474,8 +481,18 @@ export default defineModule(ctx => {
       reportContextDiagnostic('beforeRequest.resolveSpillProvenance', err);
     }
 
+    const compactionHeadId = view.head?.kind === 'pi.compaction' ? Number(view.head.id) : 0;
+    const existingPinnedWorkingState: PinnedWorkingState | undefined =
+      view.head?.kind === 'pi.compaction' &&
+      clearingDoc?.workingState?.compactionHeadId === compactionHeadId
+        ? {
+            compactionEntryId: compactionHeadId,
+            text: clearingDoc.workingState.text,
+          }
+        : undefined;
+
     let workingState: WorkingStateInput | undefined;
-    if (view.head?.kind === 'pi.compaction') {
+    if (view.head?.kind === 'pi.compaction' && !existingPinnedWorkingState) {
       try {
         const readEntries: EntriesReader = (opts, limit, cursor) =>
           api.entries(opts, limit, cursor, callCtx);
@@ -492,12 +509,12 @@ export default defineModule(ctx => {
       }
     }
 
-    const compactionHeadId = view.head?.kind === 'pi.compaction' ? Number(view.head.id) : 0;
     try {
       const shaped = shapeRequestMessages({
         messages: request.messages,
         thresholds,
         workingState,
+        pinnedWorkingState: existingPinnedWorkingState,
         nowMs: now(),
         preCompactionAssistantCount: countPreCompactionAssistants(view),
         clearingState: clearingHintFromDoc(clearingDoc, compactionHeadId),
@@ -506,27 +523,44 @@ export default defineModule(ctx => {
         trustedBashSpillPaths,
       });
 
-      if (shaped.clearedKeys.length > 0 && conv) {
+      const shouldPersistClearing = (() => {
+        if (shaped.clearedKeys.length === 0) return false;
         const sameBoundary = clearingDoc?.compactionHeadId === compactionHeadId;
         const existingProj =
           clearingDoc && sameBoundary
             ? clearingDoc.projections.find(p => p.assistantIndex === shaped.nextAssistantIndex)
             : undefined;
-        const alreadyRecorded =
+        return !(
           Boolean(clearingDoc) &&
           sameBoundary &&
           existingProj !== undefined &&
           sameStringArray(existingProj.clearedKeys, shaped.clearedKeys) &&
-          shaped.clearedKeys.every(k => clearingDoc!.clearedKeys.includes(k));
-        if (!alreadyRecorded) {
-          await conv
-            .commit(async tx => {
-              const doc = await tx.doc(ContextClearingDoc, api.conversationId);
-              if (doc.compactionHeadId !== compactionHeadId) {
-                doc.compactionHeadId = compactionHeadId;
-                doc.clearedKeys = [];
-                doc.projections = [];
-              }
+          shaped.clearedKeys.every(k => clearingDoc!.clearedKeys.includes(k))
+        );
+      })();
+
+      const shouldPersistWorkingState =
+        view.head?.kind === 'pi.compaction' &&
+        !existingPinnedWorkingState &&
+        workingState !== undefined;
+
+      if ((shouldPersistClearing || shouldPersistWorkingState) && conv) {
+        await conv
+          .commit(async tx => {
+            const doc = await tx.doc(ContextClearingDoc, api.conversationId);
+            if (doc.compactionHeadId !== compactionHeadId) {
+              doc.compactionHeadId = compactionHeadId;
+              doc.clearedKeys = [];
+              doc.projections = [];
+              doc.workingState = null;
+            }
+            if (shouldPersistWorkingState && doc.workingState?.compactionHeadId !== compactionHeadId) {
+              doc.workingState = {
+                compactionHeadId,
+                text: shaped.workingStateText,
+              };
+            }
+            if (shouldPersistClearing) {
               const pinned = new Set(doc.clearedKeys);
               for (const key of shaped.clearedKeys) pinned.add(key);
               doc.clearedKeys = [...pinned];
@@ -543,9 +577,9 @@ export default defineModule(ctx => {
               doc.projections = nextProj.filter((p, i) =>
                 i >= oldest || p.assistantIndex === shaped.usageAssistantIndex,
               );
-            }, callCtx)
-            .catch(err => reportContextDiagnostic('beforeRequest.persistClearingProjection', err));
-        }
+            }
+          }, callCtx)
+          .catch(err => reportContextDiagnostic('beforeRequest.persistClearingProjection', err));
       }
 
       return shaped.changed ? { messages: shaped.messages } : undefined;
@@ -581,8 +615,18 @@ export default defineModule(ctx => {
     ]);
     const trustedBashSpillPaths = extractTrustedBashSpillPaths(view.entries, view.contributions);
 
+    const compactionHeadId = view.head?.kind === 'pi.compaction' ? Number(view.head.id) : 0;
+    const pinnedWorkingState: PinnedWorkingState | undefined =
+      view.head?.kind === 'pi.compaction' &&
+      clearingDoc?.workingState?.compactionHeadId === compactionHeadId
+        ? {
+            compactionEntryId: compactionHeadId,
+            text: clearingDoc.workingState.text,
+          }
+        : undefined;
+
     let workingState: WorkingStateInput | undefined;
-    if (view.head?.kind === 'pi.compaction') {
+    if (view.head?.kind === 'pi.compaction' && !pinnedWorkingState) {
       const readEntries: EntriesReader = (opts, limit, cursor) =>
         conversation.entries(opts, limit, cursor, BACKGROUND_CONTEXT);
       workingState = await buildWorkingState({
@@ -595,11 +639,11 @@ export default defineModule(ctx => {
       });
     }
 
-    const compactionHeadId = view.head?.kind === 'pi.compaction' ? Number(view.head.id) : 0;
     const shaped = shapeRequestMessages({
       messages: view.messages,
       thresholds,
       workingState,
+      pinnedWorkingState,
       nowMs: now(),
       preCompactionAssistantCount: countPreCompactionAssistants(view),
       clearingState: clearingHintFromDoc(clearingDoc, compactionHeadId),
@@ -622,6 +666,9 @@ export default defineModule(ctx => {
   return {
     name: 'context',
     description: 'Identity, project instructions, environment, and Core-owned context engineering policy.',
+    start() {
+      scheduleSpillCleanup(dataDir(), now(), undefined, { force: true });
+    },
     api: {
       inspectConversation,
       setPolicyOverride(override) {

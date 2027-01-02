@@ -447,12 +447,15 @@ test('schedule module integrates via protocol contract, ModuleApis, prompt secti
     assert.equal(planned.applied, true);
     assert.equal(planned.blocks.length, 1);
 
-    // Prompt section is populated and <= 1200 chars.
+    // Prompt section is populated, <= 1200 chars, and stays byte-identical across intra-day clock ticks
+    // (anchored to local day boundaries instead of a sliding 48h clock).
     const prompt = api.promptSummary(now());
     assert.ok(prompt);
     assert.ok(prompt.length <= 1_200);
     assert.match(prompt, /OS Seminar/);
     assert.match(prompt, /Submit OS Homework 5/);
+    const laterSameDay = api.promptSummary(now() + 6 * 60 * 60 * 1000);
+    assert.equal(laterSameDay, prompt, 'schedule promptSummary must stay cache-stable within the same local day');
 
     // Overview + EventKit writes + prefs over protocol client.
     const overview = await client.overview({ date: '2026-11-25', days: 2 });

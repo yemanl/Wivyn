@@ -8,7 +8,15 @@ import { test } from 'node:test';
 import type { Conversation, Harness, HookApi } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { chunk, gateway, openCore, streamed, settled } from '../../testing/core.js';
-import { cleanTranscript, COMPACTION_TIMEOUT_MS, mindCompaction } from './compaction.js';
+import { estimateOccupancyTextTokens } from '../../runtime/tokens.js';
+import {
+  cleanTranscript,
+  COMPACTION_TIMEOUT_MS,
+  computeCompactionBudgetTokens,
+  mindCompaction,
+  splitCompactionTranscript,
+} from './compaction.js';
+import { promptConstants } from './prompts.js';
 
 for (const mode of ['success', 'failure', 'timeout', 'length'] as const)
   test(`compaction ${mode} returns a sanitized summary and never delegates to the built-in summarizer`, async () => {
@@ -225,7 +233,7 @@ test('large checkpoints split, retry once, sanitize every stage and merge the pr
             role: 'user',
             content:
               'Previous checkpoint: /synthetic/app.ts E_SYNTH next run checks. ' +
-              'Work '.repeat(10000) +
+              'Work '.repeat(15000) +
               '<inner>PRIVATE_OWNER</inner>',
             timestamp: 1000,
           },
@@ -252,10 +260,46 @@ test('large checkpoints split, retry once, sanitize every stage and merge the pr
     assert.ok(inputs.length > 2);
     assert.equal(attempts, inputs.length + 1);
     assert.match(inputs[0]!, /Previous checkpoint/);
-    assert.ok(inputs.every(input => Buffer.byteLength(input) < 8192));
+    const maxInputTokens = computeCompactionBudgetTokens(
+      { contextWindow: 8192, maxTokens: 1024 },
+      promptConstants.compaction!,
+    );
+    assert.ok(inputs.every(input => estimateOccupancyTextTokens(input) <= maxInputTokens));
     assert.ok(inputs.some(input => input.includes('Tool output truncated')));
     assert.equal(db.prepare('SELECT degraded FROM summaries').get()!.degraded, 0);
   } finally {
     db.close();
+  }
+});
+
+test('compaction budget uses token estimates (not raw UTF-8 bytes) and preserves surrogate pairs when splitting', () => {
+  const budget = computeCompactionBudgetTokens(
+    { contextWindow: 32_768, maxTokens: 4_096 },
+    promptConstants.compaction!,
+  );
+  // Output reserve = 4,096; system prompt < 1,000 tokens; safety margin = 1,024 -> > 26,000 token budget.
+  assert.ok(budget > 25_000, `expected >25k token budget, got ${budget}`);
+
+  // 40 KB ASCII (~11.4k tokens) fits in 1 chunk under a 32k token window (previously split into multiple chunks).
+  const asciiTranscript = 'The quick brown fox jumps over the lazy dog.\n'.repeat(900);
+  assert.ok(Buffer.byteLength(asciiTranscript, 'utf8') > 38_000);
+  const asciiChunks = splitCompactionTranscript(asciiTranscript, '', budget);
+  assert.equal(asciiChunks.length, 1);
+
+  // 15 KB CJK (~5k Chinese chars / ~3.4k tokens) fits in 1 chunk under a 32k token window.
+  const cjkTranscript = '今天完成了核心模块的性能分析与缓存优化。'.repeat(250);
+  assert.ok(Buffer.byteLength(cjkTranscript, 'utf8') > 13_000);
+  const cjkChunks = splitCompactionTranscript(cjkTranscript, '', budget);
+  assert.equal(cjkChunks.length, 1);
+
+  // Splitting text with supplementary-plane emoji never produces lone UTF-16 surrogates.
+  const emojiText = '🚀✨'.repeat(500);
+  const emojiChunks = splitCompactionTranscript(emojiText, '', 256);
+  assert.ok(emojiChunks.length > 1);
+  assert.equal(emojiChunks.join(''), emojiText);
+  const hasLoneSurrogate = (s: string) =>
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+  for (const part of emojiChunks) {
+    assert.equal(hasLoneSurrogate(part), false, 'chunk must not split surrogate pairs');
   }
 });
