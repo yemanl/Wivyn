@@ -1,3 +1,4 @@
+import { deliveryTargets } from './policy.js';
 import { ModuleError } from '@wivyn/protocol';
 import { defineTool, type ModuleContext, type ModuleTool, Type } from '../../runtime/module.js';
 import { digestRoute, routeAllows } from './policy.js';
@@ -266,7 +267,7 @@ export function proactivityTools(
           return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
         }
         const chat = store().telegramChat(prov.rootRequestId);
-        if (chat && (!ctx.has('channels') || !ctx.use('channels').status().allowedChatIds.includes(chat))) {
+        if (chat && !deliveryTargets(ctx, true).includes(chat)) {
           return { isError: true, output: [{ type: 'text', text: 'unpaired_chat' }] };
         }
         const recipient = chat ? `telegram:${chat}` as const : 'desktop';
@@ -314,7 +315,7 @@ export function proactivityTools(
           return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
         }
         const chat = s.telegramChat(origin.rootRequestId);
-        if (chat && (!ctx.has('channels') || !ctx.use('channels').status().allowedChatIds.includes(chat))) {
+        if (chat && !deliveryTargets(ctx, true).includes(chat)) {
           return { isError: true, output: [{ type: 'text', text: 'unpaired_chat' }] };
         }
         if (input.view === 'digest') {

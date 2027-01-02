@@ -14,6 +14,7 @@
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-codemode": "1.12.0",
     "@earendil-works/pi-durable": "1.12.0",
+    "@larksuiteoapi/node-sdk": "1.79.0",
     "@modelcontextprotocol/client": "2.3.1",
     "@wivyn/protocol": "workspace:*",
     "node-pty": "1.1.0",

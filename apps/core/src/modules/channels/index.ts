@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { join } from 'node:path';
-import { ModuleError, serve } from '@wivyn/protocol';
+import { FEISHU_PREFIX, feishuChannel } from './feishu.js';
+import type { FeishuFactory } from './feishu-client.js';
+import { channels as channelsContract, ModuleError, serve } from '@wivyn/protocol';
 import {
   defineModule,
   type ModuleContext,
@@ -11,7 +13,6 @@ import { createTelegramSendTool, handleOwnerSlash, renderChannelsSection } from 
 import {
   applyConfigurePatch,
   ChannelIncomingEventSchema,
-  channelsContract,
   defaultTelegramConfig,
   loadChannelsConfig,
   normalizeApiBaseUrl,
@@ -49,6 +50,7 @@ export type ChannelsSendResult = {
 
 export type ChannelsApi = {
   status(): TelegramStatus;
+  deliveryTargets?(reply?: boolean): string[];
   sendToOwner(text: string, options?: { chatId?: string | null; progress?: ChunkProgress }): Promise<ChannelsSendResult>;
 };
 
@@ -59,6 +61,7 @@ declare module '../../runtime/module.js' {
 }
 
 export type ChannelsModuleOptions = {
+  feishuFactory?: FeishuFactory;
   pollTimeoutSeconds?: number;
   initialBackoffMs?: number;
   maxBackoffMs?: number;
@@ -118,7 +121,10 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       });
     };
 
-    const persistConfig = () => persistQueue(() => saveChannelsConfig(configPath, config));
+    const persistConfig = (): Promise<void> => persistQueue(() => saveChannelsConfig(configPath, config, feishu.stored()));
+    const feishu = feishuChannel(ctx, {
+      factory: options.feishuFactory, persist: persistConfig, replyTimeoutMs, initialBackoffMs, maxBackoffMs,
+    });
 
     const makeClient = (botToken: string, apiBaseUrl: string | null): TelegramClient =>
       createTelegramClient({
@@ -354,29 +360,42 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
 
     const api: ChannelsApi = {
       status: () => currentStatus(),
+      deliveryTargets: reply => [
+        ...(config.enabled && config.botToken ? config.allowedChatIds : []),
+        ...feishu.targets(reply),
+      ],
       sendToOwner: async (text, sendOptions) => {
-        if (!config.enabled || !config.botToken || config.allowedChatIds.length === 0) {
-          return { sentCount: 0, chatIds: [], deferred: true };
-        }
-        const targetChatId = sendOptions?.chatId?.trim() || null;
-        if (targetChatId) {
-          if (!config.allowedChatIds.includes(targetChatId)) {
-            return { sentCount: 0, chatIds: [], deferred: true };
-          }
-          return sendToChats(text, [targetChatId], sendOptions?.progress);
-        }
-        return sendToChats(text, config.allowedChatIds);
+        const address = sendOptions?.chatId?.trim();
+        if (address?.startsWith(FEISHU_PREFIX)) return feishu.sendOwner(text, address, sendOptions?.progress);
+        const telegram = config.enabled && config.botToken ? config.allowedChatIds : [];
+        if (address) return telegram.includes(address)
+          ? sendToChats(text, [address], sendOptions?.progress)
+          : { sentCount: 0, chatIds: [], deferred: true };
+        if (!telegram.length) return feishu.sendOwner(text);
+        const result = await sendToChats(text, telegram);
+        if (!feishu.targets().length) return result;
+        const other = await feishu.sendOwner(text);
+        return {
+          ...result, sentCount: result.sentCount + other.sentCount,
+          chatIds: [...result.chatIds, ...other.chatIds],
+          ...(other.deferred ? { deferred: true } : {}),
+          ...(other.failedChatIds ? { failedChatIds: [...result.failedChatIds ?? [], ...other.failedChatIds] } : {}),
+        };
       },
     };
 
     return {
       name: 'channels',
       rootOnly: true,
-      description: 'Telegram off-desk channel: long polling, pairing, slash commands, and forwarding.',
+      description: 'Telegram long polling and Feishu WebSocket channels with pairing and owner delivery.',
       api,
-      sections: [section('channels', () => renderChannelsSection(config))],
-      tools: [telegramSendTool],
+      sections: [section('channels', () => renderChannelsSection(config) +
+        (feishu.targets(true).length ? '\nUse tool_search to find feishu_send when the owner requests delivery to Feishu.' : ''))],
+      tools: [telegramSendTool, feishu.tool],
       methods: serve(channelsContract, {
+        feishuStatus: async () => feishu.status(),
+        configureFeishu: input => configQueue(() => feishu.configure(input)),
+        startFeishuPairing: async () => feishu.pair(),
         status: async () => currentStatus(),
         configure: input =>
           configQueue(async () => {
@@ -453,16 +472,19 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       async start() {
         stopped = false;
         shutdownController = new AbortController();
+        await feishu.load(configPath);
         const loaded = await loadChannelsConfig(configPath);
         config = loaded.config;
         lastError = loaded.error;
       },
       ready() {
+        if (!stopped) feishu.connect();
         if (!stopped && config.enabled && config.botToken) startPolling();
       },
       async stop() {
         stopped = true;
         shutdownController.abort();
+        feishu.disconnect();
         await stopPolling();
       },
     };

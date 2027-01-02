@@ -3,7 +3,7 @@ import activity from './activity/index.js';
 import ask from './ask/index.js';
 import automations from './automations/index.js';
 import changes from './changes/index.js';
-import channels from './channels/index.js';
+import channels, { channelsModule, type ChannelsModuleOptions } from './channels/index.js';
 import codemode from './codemode/index.js';
 import conversations from './conversations/index.js';
 import skills from './skills/index.js';
@@ -45,6 +45,7 @@ export const REQUIRED_EVAL_MODULES = ['conversations', 'models', 'tools'] as con
 export function builtInModules({
   env = process.env,
   mcpTransportFactory,
+  channelOptions,
   taskOptions,
 }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist, and where MCP resolves `${VAR}` secrets. */
@@ -52,6 +53,7 @@ export function builtInModules({
   /** Optional in-process MCP transport factory for deterministic offline tests and evaluations. */
   mcpTransportFactory?: ConnectorTransportFactory;
   /** Optional test-only configuration overrides for the subagent module. */
+  channelOptions?: ChannelsModuleOptions;
   taskOptions?: TaskModuleOptions;
 } = {}): ModuleFactory[] {
   const configuredMcp =
@@ -65,6 +67,6 @@ export function builtInModules({
   return [
     context, memory, tools, codemode, hooks, todo, ask, configuredTask, changes, rewind,
     configuredMcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
-    activity, observability, emotion, self, pulse, proactivity, schedule, automations, channels, conversations,
+    activity, observability, emotion, self, pulse, proactivity, schedule, automations, channelOptions ? channelsModule(channelOptions) : channels, conversations,
   ];
 }

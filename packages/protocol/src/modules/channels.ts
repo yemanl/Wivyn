@@ -90,3 +90,39 @@ export const channels = defineContract({
     incoming: ChannelIncomingEventSchema,
   },
 });
+
+// The native client still uses the Telegram contract above. Core clients opt into
+// these additive methods through the package entry point.
+const feishuIds = z.array(z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)).max(50);
+const feishuSettings = z.strictObject({
+  enabled: z.boolean(),
+  domain: z.enum(['feishu', 'lark']),
+  ownerOpenIds: feishuIds,
+  ownerChatIds: feishuIds,
+  allowedGroupChatIds: feishuIds,
+  activeConversationId: z.uuid().nullable(),
+  proactive: z.boolean(),
+});
+const feishuStatus = feishuSettings.extend({
+  configured: z.boolean(),
+  connected: z.boolean(),
+  lastError: z.string().nullable(),
+});
+export const feishuConfig = feishuSettings.extend({
+  appId: z.string().trim().min(1).max(200).nullable(),
+  appSecret: z.string().trim().min(1).max(512).nullable(),
+}).partial();
+export type FeishuStatus = z.output<typeof feishuStatus>;
+
+export function messagingChannels() {
+  return defineContract({
+    name: channels.name,
+    events: channels.events,
+    methods: {
+      ...channels.methods,
+      feishuStatus: { input: z.strictObject({}), output: feishuStatus },
+      configureFeishu: { input: feishuConfig, output: feishuStatus },
+      startFeishuPairing: { input: z.strictObject({}), output: PairingSessionSchema },
+    },
+  });
+}

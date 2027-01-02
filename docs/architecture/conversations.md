@@ -57,6 +57,12 @@ exploration conversations:
 
 - [Telegram](../../apps/core/src/modules/channels/telegram.ts) relays owner messages through
   `conversations.create` / `conversations.submit` (owner provenance; `provenance` omitted on the wire).
+- [Feishu](../../apps/core/src/modules/channels/feishu.ts) uses the same owner admission path. DMs
+  pin the selected owner conversation. Each allowlisted group has a stable conversation ID derived
+  from the app and chat. Only an owner mentioning the bot can submit there. Replies target the
+  original message. Per-chat queues serialize events, and request IDs include the app, chat and
+  message ID. Core retains the latest 2,048 receipt hashes across restarts. The SDK acknowledges
+  events before model completion, so a crash before admission can lose a message.
 - [Automations](../../apps/core/src/modules/automations/runner.ts) create or reuse owner-visible
   conversations via `conversations.create` and admit routine prompts through internal
   `conversations.admitRoutineTrigger`, recording durable `origin: 'routine'` metadata and custom

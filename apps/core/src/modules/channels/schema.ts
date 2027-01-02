@@ -278,9 +278,9 @@ export async function loadChannelsConfig(
   }
 }
 
-export function saveChannelsConfig(configPath: string, config: StoredTelegramConfig): Promise<void> {
+export function saveChannelsConfig(configPath: string, config: StoredTelegramConfig, feishu?: unknown): Promise<void> {
   const snapshot: StoredTelegramConfig = { ...config, allowedChatIds: [...config.allowedChatIds] };
-  return atomicWriteFile(configPath, `${JSON.stringify({ telegram: snapshot }, null, 2)}\n`, {
+  return atomicWriteFile(configPath, `${JSON.stringify({ telegram: snapshot, feishu }, null, 2)}\n`, {
     mode: 0o600,
   });
 }
