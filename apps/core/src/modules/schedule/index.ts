@@ -32,9 +32,8 @@ import { scheduleTools } from './tools.js';
 const MAX_PROMPT_CHARS = 1_200;
 
 const SCHEDULE_GUIDE = [
-  'Schedule & two-way Apple Calendar tools are deferred: call `tool_search({ query: "schedule" })` then invoke them directly by name.',
-  '- `schedule_capture`: batch-extract events, deadlines & tasks (including pasted notices) with checklists, conflict checks & reminder suggestions (pair with `reminder_set`).',
-  '- `schedule_overview`: read timeline/deadlines/prefs; `schedule_plan_day`: energy-aware time-blocking; `schedule_update`: edit/complete/delete or cascade-reschedule.',
+  'Schedule & Apple Calendar tools are deferred (`tool_search({ query: "schedule" })`): `schedule_capture` (extract events/deadlines/tasks), `schedule_overview`, `schedule_plan_day`, `schedule_update`.',
+  'One-off reminders are deferred (`tool_search({ query: "reminder" })`): `reminder_set`, `reminder_list`, `reminder_cancel`.',
 ].join('\n');
 
 export interface ScheduleApi {

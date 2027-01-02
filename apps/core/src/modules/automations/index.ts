@@ -319,9 +319,8 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       sections: [
         section('automations', () =>
           [
-            'Resident automations are deferred: call `tool_search({ query: "automation" })` then call them directly.',
-            '- One-off ping -> `reminder_set`; durable facts or behavioral rules -> `memory_write`; scheduled (`cron`/`interval`/`once`) or event-triggered (`trigger: { kind: "event", source, eventTypes?, filter? }`) bounded routine (`expiresAt`/`maxRuns`/`until`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`/`automation_runs`/`automation_event_decisions`, gating: `respectQuietHours`/`idleOnly`/active hours).',
-            `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`. During a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
+            `Automations are deferred (\`tool_search({ query: "automation" })\`): \`automation_create\`/\`list\`/\`update\`/\`run_now\`/\`runs\`/\`event_decisions\` for recurring (\`cron\`/\`interval\`/\`once\`) or event-triggered bounded routines (\`script_only\` under \`${ctx.home}/scripts/\`, or \`agent\`).`,
+            `Use \`reminder_set\` for one-off pings and \`memory_write\` for durable facts/rules. Inside a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
           ].join('\n'),
         ),
       ],

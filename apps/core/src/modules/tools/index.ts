@@ -75,18 +75,19 @@ export default defineModule(ctx => {
     }
     return null;
   };
+  const INTERNAL_ONLY_DEFERRED_TOOLS = new Set(['routine_report_silent', 'exploration_defer']);
   const toolSearch: ModuleTool = {
     ...defineTool({
       name: 'tool_search',
       description:
-        'Find built-in deferred tools (schedule, automations, telegram, proactivity) by keywords and load them for use.',
+        'Find built-in deferred tools (schedule, reminders, automations, proactivity, briefings, telegram, feishu) by keywords and load them for use.',
       parameters: Type.Object({ query: Type.String() }),
       replay: 'safe',
       async execute(args) {
         const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
         const matches: Array<{ name: string; description: string; inputSchema: unknown }> = [];
         for (const tool of ctx.tools()) {
-          if (!tool.deferred) continue;
+          if (!tool.deferred || INTERNAL_ONLY_DEFERRED_TOOLS.has(tool.name)) continue;
           if (terms.every(term => `${tool.name} ${tool.description ?? ''}`.toLowerCase().includes(term))) {
             matches.push({ name: tool.name, description: tool.description ?? tool.name, inputSchema: tool.parameters });
           }

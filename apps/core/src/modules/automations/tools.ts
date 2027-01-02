@@ -386,6 +386,7 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
 
 
   const deferredTools: ModuleTool[] = [
+    reportSilentTool,
     createTool,
     listTool,
     updateTool,
@@ -397,5 +398,5 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
     deferred: true as const,
   }));
 
-  return [reportSilentTool, ...deferredTools];
+  return deferredTools;
 }

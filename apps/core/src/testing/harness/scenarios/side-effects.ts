@@ -35,6 +35,14 @@ const reminderReceiptLost: HarnessScenario = {
         .map(message => JSON.stringify(message.content));
       if (toolTexts.length === 0) {
         respondTools(response, {
+          id: 'reminder-search-lost-receipt',
+          name: 'tool_search',
+          arguments: { query: 'reminder' },
+        });
+        return;
+      }
+      if (toolTexts.length === 1) {
+        respondTools(response, {
           id: 'reminder-set-lost-receipt',
           name: 'reminder_set',
           arguments: {
@@ -45,7 +53,7 @@ const reminderReceiptLost: HarnessScenario = {
         });
         return;
       }
-      if (toolTexts.length === 1) {
+      if (toolTexts.length === 2) {
         respondTools(response, {
           id: 'reminder-list-after-failure',
           name: 'reminder_list',
@@ -165,6 +173,14 @@ const reminderCreateFailed: HarnessScenario = {
         .map(message => JSON.stringify(message.content));
       if (toolTexts.length === 0) {
         respondTools(response, {
+          id: 'reminder-search-before-failure',
+          name: 'tool_search',
+          arguments: { query: 'reminder' },
+        });
+        return;
+      }
+      if (toolTexts.length === 1) {
+        respondTools(response, {
           id: 'reminder-set-before-failure',
           name: 'reminder_set',
           arguments: {
@@ -175,7 +191,7 @@ const reminderCreateFailed: HarnessScenario = {
         });
         return;
       }
-      if (toolTexts.length === 1) {
+      if (toolTexts.length === 2) {
         respondTools(response, {
           id: 'reminder-list-after-before-failure',
           name: 'reminder_list',

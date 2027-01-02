@@ -89,10 +89,49 @@ test('proactivity_update tool persists across restart, updates automations & pul
 
   const model = await gateway(async (body, res) => {
     const lastRole = body.messages.at(-1)?.role;
+    const offeredNames = new Set((body.tools ?? []).map(t => t.function.name));
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (lastRole === 'tool') {
       const toolText = JSON.stringify(body.messages.at(-1)?.content ?? '');
+      if (toolText.includes('proactivity_update') && toolText.includes('inputSchema')) {
+        if (scenario === 'owner_update') {
+          res.end(
+            toolCalls({
+              id: 'call_proact_upd_1',
+              name: 'proactivity_update',
+              arguments: {
+                quietHours: {
+                  enabled: true,
+                  startMinute: 23 * 60,
+                  endMinute: 8 * 60,
+                  timezone: 'Asia/Shanghai',
+                },
+                maxPerHour: 3,
+                maxPerDay: 10,
+                defaultDelivery: 'desktop',
+              },
+            }),
+          );
+          return;
+        }
+        if (scenario === 'owner_get') {
+          res.end(toolCalls({ id: 'call_proact_get_1', name: 'proactivity_get', arguments: {} }));
+          return;
+        }
+        res.end(
+          toolCalls({
+            id: 'call_routine_proact_upd',
+            name: 'proactivity_update',
+            arguments: { quietHours: { enabled: false } },
+          }),
+        );
+        return;
+      }
       res.end(streamed(`TOOL_RESULT:${toolText}`));
+      return;
+    }
+    if (!offeredNames.has('proactivity_update')) {
+      res.end(toolCalls({ id: 'call_search_proact', name: 'tool_search', arguments: { query: 'proactivity' } }));
       return;
     }
     if (scenario === 'owner_update') {

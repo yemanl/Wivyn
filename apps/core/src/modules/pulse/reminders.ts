@@ -329,5 +329,8 @@ export function reminderTools(
     effect: 'none',
   };
 
-  return [setTool, listTool, cancelTool];
+  return [setTool, listTool, cancelTool].map(tool => ({
+    ...tool,
+    deferred: true as const,
+  }));
 }
