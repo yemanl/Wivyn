@@ -498,7 +498,7 @@ test('H3: cancelled originating request suppresses parent wake durably across re
 
   // Now release the child spawned during the cancelled turn -> its FINAL_ANSWER MUST be suppressed!
   releaseChildCancelled();
-  await until(() => ctx.use('task').listTasks(convId).find(r => r.taskName === 'from_cancelled')?.status === 'completed');
+  await until(() => ctx.use('task').listTasks(convId).find(r => r.taskName === 'from_cancelled')?.status === 'interrupted');
   await new Promise(r => setTimeout(r, 200));
   assert.equal(
     wakeBodies.some(b => b.includes('FROM_CANCELLED_ORIGIN')),

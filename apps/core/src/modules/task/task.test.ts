@@ -737,7 +737,7 @@ test('conditional full fork: same-model native fork preserves paired tools, cros
   assert.equal(delegation?.agentPath, '/root/native_child');
 });
 
-test('wait_agent handles immediate arrival, timeout, and parent abort without killing child', async t => {
+test('wait_agent handles immediate arrival, timeout, and parent abort interrupting the active child', async t => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m12-wait-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -800,7 +800,7 @@ test('wait_agent handles immediate arrival, timeout, and parent abort without ki
       return;
     }
 
-    if (prompt.includes('TEST_PARENT_CANCEL_PRESERVES_CHILD')) {
+    if (prompt.includes('TEST_PARENT_CANCEL')) {
       if (tools.length === 0) {
         waitEntered = true;
         response.end(toolCalls({ id: 'w-cancel', name: 'wait_agent', arguments: { timeout_ms: 60_000 } }));
@@ -835,14 +835,14 @@ test('wait_agent handles immediate arrival, timeout, and parent abort without ki
   const parsedTimeout = JSON.parse(timeoutOut) as { message: string; timed_out: boolean };
   assert.equal(parsedTimeout.timed_out, true);
 
-  // Cancel parent turn while waiting -> wait_agent aborts WITHOUT killing slow_child!
+  // Cancellation covers a child started on an earlier turn of this parent.
   const cancelReqId = randomUUID();
   await core.conversations.submit(
     SubmissionSchema.parse({
       schemaVersion: 1,
       conversationId: convId,
       requestId: cancelReqId,
-      message: 'TEST_PARENT_CANCEL_PRESERVES_CHILD',
+      message: 'TEST_PARENT_CANCEL',
     }),
   );
   await until(() => waitEntered && slowEntered);
@@ -851,12 +851,67 @@ test('wait_agent handles immediate arrival, timeout, and parent abort without ki
   await settled(core, convId);
 
   const slowRow = ctx.use('task').listTasks(convId).find(r => r.taskName === 'slow_child')!;
-  assert.equal(slowRow.status, 'running', 'parent cancel must not kill running child');
-
   releaseSlow();
-  await until(() => {
-    const rec = ctx.use('task').getTask(convId, slowRow.id);
-    return Boolean(rec && rec.status === 'completed' && rec.lastAgentMessage === 'SLOW_SURVIVED_PARENT_CANCEL');
-  }, 'slow child did not survive parent cancel and finish');
-  await settled(core, convId);
+  assert.equal(slowRow.status, 'interrupted');
+  assert.equal(slowRow.interruptPending, false);
+  assert.equal(ctx.use('task').listTasks(convId).find(r => r.taskName === 'fast_child')?.status, 'completed');
 });
+
+for (const end of ['archive', 'cancel', 'complete'] as const) {
+  test(`child process is drained on ${end} while parent process stays running`, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'wivyn-child-jobs-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let waiting = false;
+    const server = await gateway(async (body: Body, response) => {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      const prompt = lastUserText(body);
+      const count = toolMsgsSinceLastUser(body).length;
+      if (prompt.includes('CHILD_JOB')) {
+        if (!count) return void response.end(toolCalls({
+          id: 'child-job', name: 'process_start', arguments: { command: 'sleep 121' },
+        }));
+        waiting = true;
+        await gate;
+      } else if (prompt.includes('PARENT_JOB')) {
+        if (!count) return void response.end(toolCalls({
+          id: 'parent-job', name: 'process_start', arguments: { command: 'sleep 120' },
+        }));
+        if (count === 1) return void response.end(toolCalls({
+          id: 'spawn', name: 'spawn_agent', arguments: { task_name: 'worker', message: 'CHILD_JOB', fork_turns: 'none' },
+        }));
+        if (end === 'cancel') await gate;
+      }
+      response.end(streamed('Done.'));
+    });
+    t.after(() => server.close());
+    let ctx!: ModuleContext;
+    const core = await openCore(root, {
+      env: server.env(),
+      extra: [defineModule(c => { ctx = c; return { name: 'capture-jobs' }; })],
+    });
+    t.after(() => core.close());
+    const conversationId = await core.root();
+    const requestId = randomUUID();
+    const jobs = () => ctx.use('processes').listRunning(conversationId).map(job => job.command).sort();
+    const child = () => ctx.use('task').listTasks(conversationId)[0];
+    try {
+      await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'PARENT_JOB' }));
+      await until(() => waiting);
+      assert.deepEqual(jobs(), ['sleep 120', 'sleep 121']);
+      if (end === 'cancel') await core.conversations.cancel({ conversationId, requestId });
+      else if (end === 'archive') {
+        await settled(core, conversationId);
+        await core.conversations.update({ action: 'archive', conversationId, archived: true });
+      } else {
+        release();
+        await until(() => child()?.status === 'completed');
+      }
+      assert.equal(child()?.status, end === 'complete' ? 'completed' : 'interrupted');
+      assert.deepEqual(jobs(), ['sleep 120']);
+    } finally {
+      release();
+    }
+  });
+}

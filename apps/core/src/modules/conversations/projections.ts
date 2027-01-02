@@ -49,7 +49,6 @@ import {
 } from './transcript.js';
 import {
   collectFeedbackSettlements,
-  settlementCache,
   taskSettlements,
   readSettlementOverrides,
 } from './settlement.js';
@@ -139,21 +138,17 @@ export async function readConversationRequests(
     context,
   );
 
-  const cache = settlementCache(harness);
-  const answers = rawRows.flatMap(item => item.kind === 'live' && item.answer && !item.truncation &&
-    !cache.has(item.answer.id) ? [item.answer] : []);
+  // Feedback and post-answer task outcomes can arrive after the input first reads as done.
+  const settlements = new Map<EntryId, 'failed' | 'cancelled'>();
+  const answers = rawRows.flatMap(item => item.kind === 'live' && item.answer && !item.truncation ? [item.answer] : []);
   if (answers.length) {
     // A concurrent settlement may have landed after the caller read its entries.
     const latest = Math.max(...answers.map(item => item.id));
     const entries = options?.entries && (options.entries.at(-1)?.id ?? 0) > latest
       ? options.entries
       : await entriesRange(conversation, Math.min(...answers.map(item => item.id)) as EntryId);
-    const feedback = collectFeedbackSettlements(entries);
-    const tasks = await taskSettlements(conversation, answers);
-    for (const answer of answers) {
-      const id = answer.id;
-      if (tasks.has(id) || feedback.has(id)) cache.set(id, tasks.get(id) ?? feedback.get(id));
-    }
+    for (const [id, status] of collectFeedbackSettlements(entries)) settlements.set(id, status);
+    for (const [id, status] of await taskSettlements(conversation, answers)) settlements.set(id, status);
   }
 
   return Promise.all(
@@ -161,7 +156,7 @@ export async function readConversationRequests(
       if (item.kind === 'inherited') return item.request;
       let override: 'failed' | 'cancelled' | undefined;
       if (item.answerEntryId !== undefined && !item.truncation) {
-        override = settlementByAnswerId.get(item.answerEntryId)?.status ?? cache.get(item.answerEntryId);
+        override = settlementByAnswerId.get(item.answerEntryId)?.status ?? settlements.get(item.answerEntryId);
       }
       return {
         requestId: item.requestId,

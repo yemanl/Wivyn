@@ -28,6 +28,26 @@ export type LifecycleDependencies = {
   isStopped: () => boolean;
 };
 
+export async function abortConversationWork(
+  { ctx, registry }: LifecycleDependencies,
+  conversationId: string,
+  conversation: Conversation,
+): Promise<void> {
+  // Foreground children are Pi conversations. Background children need the task ledger's
+  // interruption protocol so pending submissions, processes and capacity settle together.
+  const foreground = (await registry()).conversations.filter(
+    entry => entry.parent === conversationId && !entry.backgroundTaskId,
+  );
+  await Promise.all([
+    conversation.abort(context),
+    ...foreground.map(async entry => {
+      const child = await ctx.harness().conversation(entry.nativeId as Conversation['id'], context).catch(() => undefined);
+      await child?.abort(context).catch(() => {});
+    }),
+  ]);
+  if (ctx.has('task')) await ctx.use('task').interruptActive(conversationId);
+}
+
 /**
  * One-time storage migration (H1) converting pre-M11 `Admissions` report kind values
  * (`explore` -> `explorer`, `general` -> `worker`) before any `LedgerSchema.parse()` runs.

@@ -53,6 +53,7 @@ export type ChildDelegationIdentity = {
 export type TaskContributor = { agentId: string; turnNumber: number };
 
 export type TaskApi = {
+  interruptActive(ownerConversationId: string): Promise<void>;
   taskContributorsForReport(conversationId: string, requestId: string): TaskContributor[];
   taskRouteKeys(turn: TaskContributor): string[] | undefined;
   onDispatch(listener: (task: SubagentRecord) => void): () => void;
@@ -254,6 +255,16 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         'Codex Multi-Agent V2 subagent system (spawn_agent, send_message, followup_task, wait_agent, interrupt_agent, list_agents) running in the shared project workspace with a durable tree mailbox.',
       api: {
         onDispatch: manager.onDispatch,
+        async interruptActive(ownerConversationId) {
+          // listByTree orders active agents first. Idle agents remain reusable.
+          const active = ledger?.listByTree(ownerConversationId).filter(row =>
+            row.status === 'pending_init' || row.status === 'running' || row.interruptPending,
+          ) ?? [];
+          const results = await Promise.all(active.map(row => manager.interruptAgent({
+            treeId: row.treeId, ownerConversationId, callerPath: '/root', target: row.agentPath,
+          })));
+          for (const result of results) if (!result.ok) throw new Error(result.error);
+        },
         listTasks: (ownerConversationId, opts) => manager.listTasks(ownerConversationId, opts),
         listActiveOrUnreportedTasks: (ownerConversationId, opts) =>
           ledger

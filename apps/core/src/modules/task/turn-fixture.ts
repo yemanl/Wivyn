@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
-import { defineModule, type ModuleContext, type ModuleFactory } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleContext, type ModuleFactory } from '../../runtime/module.js';
 import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 
 export async function blockedChild(t: TestContext, cancelInitial = false) {
@@ -90,7 +90,9 @@ export async function blockedChild(t: TestContext, cancelInitial = false) {
     );
     if (cancelInitial && message === 'start-worker') {
       await until(() => started && results.length > 0);
-      await core.conversations.cancel({ conversationId: owner, requestId });
+      // Reproduce a legacy cancelled parent with a still-running child for lost-ACK recovery.
+      // The current owner cancellation API interrupts the child too.
+      await (await ctx.use('conversations').resolve(owner)).abort(BACKGROUND_CONTEXT);
     }
     await settled(core, owner);
     return requestId;

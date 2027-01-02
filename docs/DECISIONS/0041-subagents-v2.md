@@ -69,6 +69,11 @@ Delete `send_input`, `close_agent`, `resume_agent`, `agent_branch`, `AgentRoleSc
 
 ### 6. Shared-workspace completion evidence
 
+Because child work immediately affects the shared project, cancelling a pending parent turn or
+archiving its conversation interrupts all active agents in that tree through the durable interrupt
+path. Interrupted children remain reusable. Core ends each child's background processes before
+reporting completion or starting its next turn. Parent processes retain their own lifetime.
+
 - Core records actual file modifications and shell/process observations performed by shared-workspace subagents in `subagent_file_changes` (attributed to `agent_id`, `agent_path`, `turn_number`, `origin_request_id`, `file_path`, and parent entry order, including joined-submission attribution for busy follow-ups) and feeds them directly into turn completion evidence, invalidating earlier parent verifications whenever later subagent edits or shell effects occur.
 
 ## Consequences
