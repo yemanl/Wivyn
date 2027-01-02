@@ -1,4 +1,5 @@
 export const DEFAULT_LOG_LINES = 50;
+export const FEISHU_CHAT_ID_RE = /^[a-zA-Z0-9_-]{1,100}$/;
 
 export const COMMAND_USAGE = {
   root: 'wivyn --help',
@@ -7,6 +8,11 @@ export const COMMAND_USAGE = {
   restart: 'wivyn restart [--timeout ms]',
   status: 'wivyn status [--json]',
   logs: 'wivyn logs [-f] [-n N]',
+  feishu: 'wivyn feishu <pair | status | allow-group | remove-group>',
+  'feishu pair': 'wivyn feishu pair [--json]',
+  'feishu status': 'wivyn feishu status [--json]',
+  'feishu allow-group': 'wivyn feishu allow-group <chat_id> [--json]',
+  'feishu remove-group': 'wivyn feishu remove-group <chat_id> [--json]',
   service: 'wivyn service <install | uninstall | status>',
   'service install': 'wivyn service install',
   'service uninstall': 'wivyn service uninstall',
@@ -21,6 +27,10 @@ export type ParsedCommand =
   | { readonly kind: 'restart'; readonly timeoutMs?: number | undefined }
   | { readonly kind: 'status'; readonly json: boolean }
   | { readonly kind: 'logs'; readonly follow: boolean; readonly lines: number }
+  | { readonly kind: 'feishu'; readonly action: 'pair'; readonly json: boolean }
+  | { readonly kind: 'feishu'; readonly action: 'status'; readonly json: boolean }
+  | { readonly kind: 'feishu'; readonly action: 'allow-group'; readonly chatId: string; readonly json: boolean }
+  | { readonly kind: 'feishu'; readonly action: 'remove-group'; readonly chatId: string; readonly json: boolean }
   | { readonly kind: 'service'; readonly action: 'install' | 'uninstall' | 'status'; readonly json: boolean };
 
 export type ParseResult =
@@ -191,6 +201,82 @@ export function parseCliArgs(argv: readonly string[]): ParseResult {
       return { ok: true, command: { kind: 'logs', follow, lines } };
     }
 
+    case 'feishu': {
+      const action = rest[0];
+      if (!action || action === '-h' || action === '--help') {
+        return { ok: true, command: { kind: 'help' } };
+      }
+      if (action === 'pair' || action === 'status') {
+        const usage = COMMAND_USAGE[`feishu ${action}`];
+        let json = false;
+        for (const arg of rest.slice(1)) {
+          if (arg === '--json') json = true;
+          else if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
+          else {
+            return {
+              ok: false,
+              error: `Unknown flag for \`feishu ${action}\`: ${arg}`,
+              reason: 'supported flag is --json',
+              usage,
+            };
+          }
+        }
+        return { ok: true, command: { kind: 'feishu', action, json } };
+      }
+      if (action === 'allow-group' || action === 'remove-group') {
+        const usage = COMMAND_USAGE[`feishu ${action}`];
+        let json = false;
+        let chatId: string | undefined;
+        for (const arg of rest.slice(1)) {
+          if (arg === '-h' || arg === '--help') return { ok: true, command: { kind: 'help' } };
+          if (arg === '--json') {
+            json = true;
+            continue;
+          }
+          if (arg.startsWith('-')) {
+            return {
+              ok: false,
+              error: `Unknown flag for \`feishu ${action}\`: ${arg}`,
+              reason: 'supported flag is --json',
+              usage,
+            };
+          }
+          if (chatId !== undefined) {
+            return {
+              ok: false,
+              error: `Unexpected extra argument for \`feishu ${action}\`: ${arg}`,
+              reason: 'expected a single Feishu group <chat_id>',
+              usage,
+            };
+          }
+          chatId = arg;
+        }
+        if (!chatId) {
+          return {
+            ok: false,
+            error: `Missing required argument for \`feishu ${action}\`: <chat_id>`,
+            reason: 'provide a Feishu group chat ID (e.g. oc_...)',
+            usage,
+          };
+        }
+        if (!FEISHU_CHAT_ID_RE.test(chatId)) {
+          return {
+            ok: false,
+            error: `Invalid Feishu chat ID: "${chatId}"`,
+            reason: 'expected 1-100 ASCII letters, digits, "_" or "-" (e.g. oc_...)',
+            usage,
+          };
+        }
+        return { ok: true, command: { kind: 'feishu', action, chatId, json } };
+      }
+      return {
+        ok: false,
+        error: `Unknown \`feishu\` subcommand: "${action}"`,
+        reason: 'expected pair, status, allow-group, or remove-group',
+        usage: COMMAND_USAGE.feishu,
+      };
+    }
+
     case 'service': {
       const action = rest[0];
       if (!action || action === '-h' || action === '--help') {
@@ -225,7 +311,7 @@ export function parseCliArgs(argv: readonly string[]): ParseResult {
       return {
         ok: false,
         error: `Unknown command: "${first}"`,
-        reason: 'supported commands are start, stop, restart, status, logs, service',
+        reason: 'supported commands are start, stop, restart, status, logs, feishu, service',
         usage: COMMAND_USAGE.root,
       };
   }

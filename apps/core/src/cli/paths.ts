@@ -6,6 +6,7 @@ import {
   parseRuntimeChannel,
   type RuntimeChannel,
 } from '../runtime/channels.js';
+import { resolveControlSocketPath } from '../runtime/control-socket.js';
 
 export type CliPaths = {
   readonly channel: RuntimeChannel;
@@ -13,6 +14,7 @@ export type CliPaths = {
   readonly home: string;
   readonly dataDirectory: string;
   readonly pidFile: string;
+  readonly controlSocket: string;
   readonly logDir: string;
   readonly logFile: string;
   readonly launchAgentLabel: string;
@@ -100,6 +102,7 @@ export function resolveCliPaths(env: NodeJS.ProcessEnv = process.env): CliPaths 
     home,
     dataDirectory,
     pidFile: join(home, 'core.pid'),
+    controlSocket: resolveControlSocketPath(home, env),
     logDir: join(home, 'logs'),
     logFile: join(home, 'logs', 'core.log'),
     launchAgentLabel,

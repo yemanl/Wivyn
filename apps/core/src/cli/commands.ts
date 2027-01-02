@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { redactTierAText } from '../runtime/codemode-evidence.js';
 import { startCore } from '../runtime/serve.js';
+import { runFeishuCommand, type CoreIpcCaller } from './feishu.js';
 import {
   getLaunchAgentStatus,
   installLaunchAgent,
@@ -57,6 +58,7 @@ export type CliRuntimeDeps = {
   readonly io?: CliIo | undefined;
   readonly processControl?: Partial<ProcessControl> | undefined;
   readonly serviceDeps?: ServiceDeps | undefined;
+  readonly callCore?: CoreIpcCaller | undefined;
   readonly runForegroundCore?: ((paths: CliPaths) => Promise<number>) | undefined;
   readonly spawnDaemon?:
     | ((params: {
@@ -113,6 +115,10 @@ export function renderHelp(colorLevel: ColorLevel): string {
       ['restart [--timeout ms]', 'Restart Wivyn Core'],
       ['status [--json]', 'Show Core process, config summary, and service state'],
       ['logs [-f] [-n N]', 'Show recent Core logs (default 50 lines) or follow'],
+      ['feishu pair [--json]', 'Generate a 6-digit Feishu owner pairing code'],
+      ['feishu status [--json]', 'Show Feishu connection, pairing, and group allowlist'],
+      ['feishu allow-group <id>', 'Allow a Feishu group chat ID (oc_...)'],
+      ['feishu remove-group <id>', 'Remove a Feishu group chat ID from the allowlist'],
       ['service install', 'Install and load macOS LaunchAgent (auto-start on login)'],
       ['service uninstall', 'Unload and remove macOS LaunchAgent'],
       ['service status [--json]', 'Inspect macOS LaunchAgent registration and status'],
@@ -387,6 +393,7 @@ async function defaultRunForegroundCore(paths: CliPaths, log: (msg: string) => v
     home: paths.home,
     dataDirectory: paths.dataDirectory,
     userHome: paths.userHome,
+    controlSocketPath: paths.controlSocket,
     log,
     onReady: async info => {
       await writePidRecord(paths.pidFile, {
@@ -517,6 +524,17 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
   }
   if (command.kind === 'logs') {
     return await handleLogs(command.follow, command.lines);
+  }
+  if (command.kind === 'feishu') {
+    return await runFeishuCommand(command, {
+      paths,
+      ui,
+      short,
+      stdout: io.stdout,
+      stderr: io.stderr,
+      processControl: deps.processControl,
+      callCore: deps.callCore,
+    });
   }
   return await handleService(command.action, command.json);
 
