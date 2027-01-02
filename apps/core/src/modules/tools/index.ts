@@ -5,13 +5,13 @@ import { createCodingTools } from '@earendil-works/pi-durable/tools';
 import { serve, tools, ModuleError } from '@wivyn/protocol';
 import { defineModule, defineTool, Type, type Effect, type ToolContent, type ModuleTool } from '../../runtime/module.js';
 import { attachContext, fileLists, rankFiles } from './mentions.js';
+import { createApplyPatchTool } from './apply-patch.js';
 import { wrapReadTool } from './read-format.js';
 import { searchTools } from './search.js';
 import { LspManager } from './lsp-manager.js';
 import { createLspTool, wrapFileWriteWithDiagnostics } from './lsp-tool.js';
 import {
   FileConcurrencyTracker,
-  wrapFileWriteWithStaleCheck,
   wrapReadWithSnapshot,
 } from './file-concurrency.js';
 import { getGitStatus, NOT_A_GIT_REPO } from './git.js';
@@ -19,13 +19,11 @@ import { getGitStatus, NOT_A_GIT_REPO } from './git.js';
 /** What each coding tool does to files and how its output reads. `bash` can do anything. */
 const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
   read: { effect: 'none', content: 'file' },
-  write: { effect: 'files' },
-  edit: { effect: 'files' },
   bash: { effect: 'unknown', content: 'terminal' },
 };
 
 /**
- * Tools: the real computer every conversation gets, `read`, `write`, `edit` and `bash`, ungated (ADR-0014), and the
+ * Tools: the real computer every conversation gets, `read`, `apply_patch` and `bash`, ungated (ADR-0014), and the
  * read-only `find` and `grep`. Tools run at the conversation's `cwd`; a conversation without one starts in the owner's
  * home directory. The owner mentions a file as `@path` or attaches file/directory paths on the composer: `files` finds
  * the project's files to mention, and attached or mentioned small text files go to the model with the message.
@@ -51,14 +49,17 @@ export default defineModule(ctx => {
     now: ctx.now,
   });
   const fileConcurrency = new FileConcurrencyTracker();
-  const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
+  const codingTools: ModuleTool[] = [];
+  for (const raw of createCodingTools().tools ?? []) {
+    if (raw.name === 'write' || raw.name === 'edit') continue;
     const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
-    if (tool.name === 'read') return wrapReadWithSnapshot(wrapReadTool(tool), fileConcurrency);
-    if (tool.name === 'write' || tool.name === 'edit') {
-      return wrapFileWriteWithStaleCheck(wrapFileWriteWithDiagnostics(tool, lsp), fileConcurrency);
+    if (tool.name === 'read') {
+      codingTools.push(wrapReadWithSnapshot(wrapReadTool(tool), fileConcurrency));
+    } else {
+      codingTools.push(tool);
     }
-    return tool;
-  });
+  }
+  codingTools.push(wrapFileWriteWithDiagnostics(createApplyPatchTool(fileConcurrency), lsp));
   const resolveRoot = async (conversationId?: string, cwd?: string): Promise<string | null> => {
     if (conversationId) {
       const conversation = (await ctx.use('conversations').workspaces()).find(item => item.conversationId === conversationId);
@@ -100,7 +101,7 @@ export default defineModule(ctx => {
   };
   return {
     name: 'tools',
-    description: 'The computer: read, write, edit, bash, find, grep, lsp, tool_search, and the files a message mentions.',
+    description: 'The computer: read, apply_patch, bash, find, grep, lsp, tool_search, and the files a message mentions.',
     tools: [...codingTools, ...searchTools, createLspTool(lsp), toolSearch],
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },

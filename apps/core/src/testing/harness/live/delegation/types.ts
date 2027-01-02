@@ -2,6 +2,7 @@ import type { Turn } from '@wivyn/protocol';
 
 export type Grade = {
   checks: Record<string, boolean>;
+  diagnostics?: Readonly<Record<string, boolean>>;
   blocked?: string;
 };
 
@@ -65,6 +66,7 @@ export type DelegationStage = {
   readonly kind: 'initial' | 'nudge';
   readonly status: DelegationStageStatus;
   readonly checks: Readonly<Record<string, boolean>>;
+  readonly diagnostics?: Readonly<Record<string, boolean>>;
   readonly newlyPassed: readonly string[];
   readonly lost: readonly string[];
   readonly toolCalls: number;

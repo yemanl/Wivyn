@@ -45,8 +45,20 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
       if (!toolMsgs.length) {
         res.end(
           toolCalls(
-            { id: 'w1', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 1;\n' } },
-            { id: 'w2', name: 'write', arguments: { path: 'build.sh', content: '#!/bin/sh\necho v1\n' } },
+            {
+              id: 'w1',
+              name: 'apply_patch',
+              arguments: {
+                patch: '*** Begin Patch\n*** Update File: app.ts\n@@\n-export const v = 0;\n+export const v = 1;\n*** End Patch',
+              },
+            },
+            {
+              id: 'w2',
+              name: 'apply_patch',
+              arguments: {
+                patch: '*** Begin Patch\n*** Update File: build.sh\n@@\n-echo v0\n+echo v1\n*** End Patch',
+              },
+            },
             {
               id: 'td1',
               name: 'todo_write',
@@ -64,8 +76,20 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
       if (!toolMsgs.length) {
         res.end(
           toolCalls(
-            { id: 'w3', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 2;\n' } },
-            { id: 'w4', name: 'write', arguments: { path: 'added.txt', content: 'new file\n' } },
+            {
+              id: 'w3',
+              name: 'apply_patch',
+              arguments: {
+                patch: '*** Begin Patch\n*** Update File: app.ts\n@@\n-export const v = 1;\n+export const v = 2;\n*** End Patch',
+              },
+            },
+            {
+              id: 'w4',
+              name: 'apply_patch',
+              arguments: {
+                patch: '*** Begin Patch\n*** Add File: added.txt\n+new file\n*** End Patch',
+              },
+            },
             {
               id: 'td2',
               name: 'todo_write',
@@ -91,7 +115,13 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
         );
       } else if (toolMsgs.length === 1) {
         res.end(
-          toolCalls({ id: 'w5', name: 'write', arguments: { path: taintedFile, content: 'after-shell\n' } }),
+          toolCalls({
+            id: 'w5',
+            name: 'apply_patch',
+            arguments: {
+              patch: `*** Begin Patch\n*** Update File: ${taintedFile}\n@@\n-shell\n+after-shell\n*** End Patch`,
+            },
+          }),
         );
       } else {
         res.end(streamed('Turn 3 finished.'));
@@ -295,7 +325,11 @@ test('rewind deletes a file created in the same tool batch as a background proce
     // The shape that left the file behind in Nightly: one model message with a write and a process side by side.
     res.end(
       toolCalls(
-        { id: 'w1', name: 'write', arguments: { path: 'notes.txt', content: 'hello\n' } },
+        {
+          id: 'w1',
+          name: 'apply_patch',
+          arguments: { patch: '*** Begin Patch\n*** Add File: notes.txt\n+hello\n*** End Patch' },
+        },
         { id: 'p1', name: 'process_start', arguments: { command: 'echo started' } },
       ),
     );
@@ -347,8 +381,16 @@ test('apply journal self-heals on startup before harness.resume() across crashes
       if (!toolMsgs.length) {
         res.end(
           toolCalls(
-            { id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } },
-            { id: 'c2', name: 'write', arguments: { path: 'two.txt', content: 'two-created\n' } },
+            {
+              id: 'c1',
+              name: 'apply_patch',
+              arguments: { patch: '*** Begin Patch\n*** Update File: one.txt\n@@\n-one-v0\n+one-v1\n*** End Patch' },
+            },
+            {
+              id: 'c2',
+              name: 'apply_patch',
+              arguments: { patch: '*** Begin Patch\n*** Add File: two.txt\n+two-created\n*** End Patch' },
+            },
           ),
         );
       } else {
@@ -466,7 +508,13 @@ test('a failed file recovery does not block startup and never silently overwrite
   const server = await gateway((body: Body, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (!body.messages.some(m => m.role === 'tool')) {
-      res.end(toolCalls({ id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } }));
+      res.end(
+        toolCalls({
+          id: 'c1',
+          name: 'apply_patch',
+          arguments: { patch: '*** Begin Patch\n*** Update File: one.txt\n@@\n-one-v0\n+one-v1\n*** End Patch' },
+        }),
+      );
     } else {
       res.end(streamed('Edited.'));
     }

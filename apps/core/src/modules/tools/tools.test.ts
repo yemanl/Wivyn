@@ -103,7 +103,7 @@ test('saved project cwd survives keyless reopen and drives bash and project inst
     for (let i = 0; i < 200 && outcome?.status !== 'answered'; i++) { outcome = outcomes(await core.conversations.snapshot({ conversationId }))[0]?.outcome; await pause(25); }
     assert.deepEqual(outcome, { status: 'answered', answer: 'Wrote it.' });
     assert.equal(await readFile(target, 'utf8'), 'done');
-    assert.deepEqual(['read', 'write', 'edit', 'bash'].filter(name => bodies[0]!.tools?.some(t => t.function.name === name)), ['read', 'write', 'edit', 'bash']);
+    assert.deepEqual(['read', 'apply_patch', 'bash'].filter(name => bodies[0]!.tools?.some(t => t.function.name === name)), ['read', 'apply_patch', 'bash']);
     const system = JSON.stringify(bodies[0]!.messages.filter(m => m.role === 'system'));
     assert.match(system, /我是 Wivyn/);
     assert.match(system, /Project-specific durable instructions/);

@@ -32,8 +32,10 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
         res.end(
           toolCalls({
             id: 'w1',
-            name: 'write',
-            arguments: { path: 'app.ts', content: 'export const v = 1;\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: app.ts\n@@\n-export const v = 0;\n+export const v = 1;\n*** End Patch',
+            },
           }),
         );
       } else {
@@ -47,8 +49,10 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
         res.end(
           toolCalls({
             id: 'w2',
-            name: 'write',
-            arguments: { path: 'app.ts', content: 'export const v = 2;\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: app.ts\n@@\n-export const v = 1;\n+export const v = 2;\n*** End Patch',
+            },
           }),
         );
       } else {
@@ -127,7 +131,7 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
         outcome: { status: 'answered', answer: 'Turn 1 answer.' },
       },
     ]);
-    assert.ok(forkedSnap.items.some(item => item.type === 'tool' && item.name === 'write'));
+    assert.ok(forkedSnap.items.some(item => item.type === 'tool' && item.name === 'apply_patch'));
     assert.ok(
       forkedSnap.items.some(
         item => item.type === 'message' && item.role === 'wivyn' && item.text.includes('Turn 1 answer.'),

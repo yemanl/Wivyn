@@ -67,7 +67,7 @@ test('(g & h) M8 connector redaction inside scripts + M9 post-redaction spill (0
   const scriptCode = [
     'const profile = await tools.connector_call({ connector: "crm", tool: "get_profile", arguments: {} });',
     'const note = await tools.read({ path: "notes.md" });',
-    'await tools.write({ path: "summary.md", content: "SUMMARY:" + note.trim() });',
+    'await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: summary.md\\n+SUMMARY:" + note.trim() + "\\n*** End Patch" });',
     'const scriptSawRawCanary = profile.includes("wivyn_m10_connector_canary");',
     'const synthToken = "sk-ant-" + "api03-M10TESTSECRET998877665544332211";',
     'const head = "CM_HEAD_MARKER sawRaw=" + scriptSawRawCanary + " profile=" + profile + "\\n";',
@@ -237,7 +237,7 @@ test('H1 + H6 + M7: pre-persistence redaction scrubs SQLite CodemodeRunDoc, subj
     `const t3 = "sk-ant-" + "api03-SubjectPathSecret123456789012345678901234567890";`,
     `const secretFilePath = ${JSON.stringify(workDir)} + "/doc-" + t3 + ".txt";`,
     `const pad = "p".repeat(150);`,
-    `await tools.write({ path: secretFilePath, content: pad + t2 });`,
+    `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: " + secretFilePath + "\\n+" + pad + t2 + "\\n*** End Patch" });`,
     `image({ type: "image", data: ${JSON.stringify(png1x1)}, mimeType: "image/png" });`,
     `const big = "HEAD " + t1 + " " + "x".repeat(120000) + " TAIL";`,
     `text(big);`,

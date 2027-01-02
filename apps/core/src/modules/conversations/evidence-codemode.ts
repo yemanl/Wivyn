@@ -126,28 +126,44 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
     const endSeq = orderAmbiguous ? undefined : nested.endSeq;
     const nestedTs = nested.timestamp || ctx.fallbackTimestamp;
 
-    if ((nested.toolName === 'write' || nested.toolName === 'edit') && !nested.isError) {
+    if ((nested.toolName === 'apply_patch' || nested.toolName === 'write' || nested.toolName === 'edit') && !nested.isError) {
       observedEditInThisScript = true;
-      const rawPath =
-        nested.arguments.path ?? nested.arguments.file_path ?? nested.arguments.filePath ?? '(path unavailable)';
-      const matched = ctx.matchTrackedFile(rawPath);
-      ctx.filesEdited.push({
-        path: matched.path,
-        displayPath: matched.displayPath,
-        toolName: nested.toolName,
-        callId: nested.nestedCallId,
-        entryId: ctx.entryId,
-        timestamp: nestedTs,
-        viaSubagent: false,
-      });
+      let rawPaths: string[] = [];
+      if (nested.toolName === 'apply_patch' && typeof nested.arguments.paths === 'string') {
+        try {
+          const parsed = JSON.parse(nested.arguments.paths) as unknown;
+          if (Array.isArray(parsed)) {
+            rawPaths = parsed.filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
+          }
+        } catch {
+          rawPaths = [];
+        }
+      }
+      if (rawPaths.length === 0) {
+        const fallback =
+          nested.arguments.path ?? nested.arguments.file_path ?? nested.arguments.filePath ?? '(path unavailable)';
+        rawPaths = [fallback];
+      }
+      for (const rawPath of rawPaths) {
+        const matched = ctx.matchTrackedFile(rawPath);
+        ctx.filesEdited.push({
+          path: matched.path,
+          displayPath: matched.displayPath,
+          toolName: nested.toolName,
+          callId: nested.nestedCallId,
+          entryId: ctx.entryId,
+          timestamp: nestedTs,
+          viaSubagent: false,
+        });
+        ctx.shellStates.delete(matched.path);
+        ctx.resolutions.set(matched.path, ctx.metaEntryId ?? 0);
+      }
       ctx.editOrders.push({
         entryId: ctx.entryId,
         parentKey,
         ...(endSeq !== undefined ? { endSeq } : {}),
         ...(orderAmbiguous ? { orderAmbiguous: true } : {}),
       });
-      ctx.shellStates.delete(matched.path);
-      ctx.resolutions.set(matched.path, ctx.metaEntryId ?? 0);
       continue;
     }
 
@@ -352,7 +368,7 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
         ctx.filesEdited.push({
           path: '(omitted nested edits)',
           displayPath: '(omitted nested edits)',
-          toolName: 'edit',
+          toolName: 'apply_patch',
           callId: ctx.callId,
           entryId: ctx.entryId,
           timestamp: ctx.fallbackTimestamp,

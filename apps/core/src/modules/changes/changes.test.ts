@@ -31,11 +31,49 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
     if (lastUser.includes('TURN_1_EDITS')) {
       if (!toolMsgs.length) {
         res.end(toolCalls(
-          { id: 'c1', name: 'write', arguments: { path: 'run.sh', content: '#!/bin/sh\necho v1-mid\n' } },
-          { id: 'c2', name: 'write', arguments: { path: '.github/workflows/ci.yml', content: 'name: CI\non: push\n' } },
+          {
+            id: 'c1',
+            name: 'apply_patch',
+            arguments: {
+              patch: [
+                '*** Begin Patch',
+                '*** Update File: run.sh',
+                '@@',
+                '-echo v0',
+                '+echo v1-mid',
+                '*** End Patch',
+              ].join('\n'),
+            },
+          },
+          {
+            id: 'c2',
+            name: 'apply_patch',
+            arguments: {
+              patch: [
+                '*** Begin Patch',
+                '*** Add File: .github/workflows/ci.yml',
+                '+name: CI',
+                '+on: push',
+                '*** End Patch',
+              ].join('\n'),
+            },
+          },
         ));
       } else if (toolMsgs.length === 2) {
-        res.end(toolCalls({ id: 'c3', name: 'edit', arguments: { path: 'run.sh', edits: [{ oldText: 'v1-mid', newText: 'v1-final' }] } }));
+        res.end(toolCalls({
+          id: 'c3',
+          name: 'apply_patch',
+          arguments: {
+            patch: [
+              '*** Begin Patch',
+              '*** Update File: run.sh',
+              '@@',
+              '-echo v1-mid',
+              '+echo v1-final',
+              '*** End Patch',
+            ].join('\n'),
+          },
+        }));
       } else {
         res.end(streamed('Turn 1 done.'));
       }
@@ -50,7 +88,11 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
     // Turn 2: `worker` subagent writes a file -> attributed to parent's rootRequestId!
     if (lastUser.includes('SUBAGENT_WRITE_TASK')) {
       if (!toolMsgs.length) {
-        res.end(toolCalls({ id: 'sub_w', name: 'write', arguments: { path: '.gitignore', content: 'node_modules/\n' } }));
+        res.end(toolCalls({
+          id: 'sub_w',
+          name: 'apply_patch',
+          arguments: { patch: '*** Begin Patch\n*** Add File: .gitignore\n+node_modules/\n*** End Patch' },
+        }));
       } else {
         res.end(streamed('Subagent wrote .gitignore.'));
       }
@@ -101,7 +143,11 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
       if (!toolMsgs.length) {
         res.end(toolCalls({ id: 'b1', name: 'bash', arguments: { command: 'echo shell > after-bash.txt' } }));
       } else if (toolMsgs.length === 1) {
-        res.end(toolCalls({ id: 'w_after', name: 'write', arguments: { path: 'after-bash.txt', content: 'controlled\n' } }));
+        res.end(toolCalls({
+          id: 'w_after',
+          name: 'apply_patch',
+          arguments: { patch: '*** Begin Patch\n*** Update File: after-bash.txt\n@@\n-shell\n+controlled\n*** End Patch' },
+        }));
       } else {
         res.end(streamed('Turn 3 done.'));
       }

@@ -1,5 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
+import { APPLY_PATCH_TOOL_NAME, extractPatchPaths } from './apply-patch-paths.js';
 import { CODEMODE_TOOL_NAME, parseCodemodeNestedEvidence } from './codemode-evidence.js';
 
 export const MAX_COMPACTION_FILE_LIST = 25;
@@ -13,7 +14,7 @@ export type ExtractedFileOps = {
   readonly recentFiles: readonly string[];
 };
 
-const FILE_TOOL_NAMES = new Set(['read', 'write', 'edit']);
+const FILE_TOOL_NAMES = new Set(['read', APPLY_PATCH_TOOL_NAME, 'write', 'edit']);
 const EXCLUDED_ASSISTANT_STOP_REASONS = new Set(['aborted', 'error']);
 const RESERVED_FILE_OP_TAG_RE = /<(\s*\/?\s*(?:wivyn-file-ops|read-files|modified-files|recent-files)\b[^>]*>)/gi;
 const CANONICAL_OPEN_TAG = '<wivyn-file-ops>\n';
@@ -34,7 +35,7 @@ function findCanonicalFileOpsSpan(text: string): { readonly blockStart: number; 
 
 type PendingFileCall = {
   readonly kind: 'read' | 'modify';
-  readonly path: string;
+  readonly paths: readonly string[];
 };
 
 type OpSets = {
@@ -130,19 +131,48 @@ function normalizeFileTool(name: string): 'read' | 'modify' | undefined {
   return normalized === 'read' ? 'read' : 'modify';
 }
 
-function extractPiCallRowPath(item: Record<string, unknown>): string | undefined {
+function extractPathArgs(toolName: string, args: unknown): string[] {
+  if (!isRecord(args)) return [];
+  if (toolName.trim().toLowerCase() === APPLY_PATCH_TOOL_NAME) {
+    if (typeof args.paths === 'string') {
+      try {
+        const parsed = JSON.parse(args.paths) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map(p => p.trim());
+          if (valid.length > 0) return valid;
+        }
+      } catch {
+        // Fall through to patch header parsing.
+      }
+    }
+    const rawPatch =
+      typeof args.patch === 'string'
+        ? args.patch
+        : typeof args.input === 'string'
+          ? args.input
+          : '';
+    const fromPatch = extractPatchPaths(rawPatch);
+    if (fromPatch.length > 0) return fromPatch;
+  }
+  const single = extractPathArg(args);
+  return single ? [single] : [];
+}
+
+function extractPiCallRowPaths(item: Record<string, unknown>, toolName: string): string[] {
   // A subject is display metadata. Require complete arguments and reject conflicting paths.
   const fromSubject = extractPathArg(item.subject);
   if (typeof item.args === 'string' && item.args.trim().startsWith('{')) {
     try {
       const parsed = JSON.parse(item.args) as unknown;
-      const path = extractPathArg(parsed);
-      return fromSubject && fromSubject !== path ? undefined : path;
+      const paths = extractPathArgs(toolName, parsed);
+      if (paths.length === 0) return [];
+      if (paths.length === 1 && fromSubject && fromSubject !== paths[0]) return [];
+      return paths;
     } catch {
-      return undefined;
+      return [];
     }
   }
-  return undefined;
+  return [];
 }
 
 function scanValidatedNestedEvidence(raw: unknown, ops: OpSets): void {
@@ -151,9 +181,10 @@ function scanValidatedNestedEvidence(raw: unknown, ops: OpSets): void {
     if (item.isError || item.uncertainEffect) continue;
     const kind = normalizeFileTool(item.toolName);
     if (!kind) continue;
-    const path = extractPathArg(item.arguments);
-    if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
-    recordOp(kind, path, ops);
+    for (const path of extractPathArgs(item.toolName, item.arguments)) {
+      if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
+      recordOp(kind, path, ops);
+    }
   }
 }
 
@@ -167,9 +198,10 @@ function scanPiCodemodeCallRows(list: unknown, ops: OpSets): void {
     if (typeof item.name !== 'string') continue;
     const kind = normalizeFileTool(item.name);
     if (!kind) continue;
-    const path = extractPiCallRowPath(item);
-    if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
-    recordOp(kind, path, ops);
+    for (const path of extractPiCallRowPaths(item, item.name)) {
+      if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
+      recordOp(kind, path, ops);
+    }
   }
 }
 
@@ -234,11 +266,11 @@ function scanDirectMessage(
       if (block.type !== 'toolCall') continue;
       const kind = normalizeFileTool(block.name);
       if (!kind) continue;
-      const path = extractPathArg(block.arguments);
-      if (!path) continue;
+      const paths = extractPathArgs(block.name, block.arguments);
+      if (paths.length === 0) continue;
       const key = `${block.name.trim().toLowerCase()}\0${block.id}`;
       const stack = pendingCalls.get(key) ?? [];
-      stack.push({ kind, path });
+      stack.push({ kind, paths });
       pendingCalls.set(key, stack);
     }
     return;
@@ -249,7 +281,9 @@ function scanDirectMessage(
     const stack = pendingCalls.get(key);
     const matched = stack?.pop();
     if (matched && !message.isError) {
-      recordOp(matched.kind, matched.path, directOps);
+      for (const path of matched.paths) {
+        recordOp(matched.kind, path, directOps);
+      }
     }
 
     const details = (message as { details?: unknown }).details;

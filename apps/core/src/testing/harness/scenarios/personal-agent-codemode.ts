@@ -70,7 +70,7 @@ const m10CodemodeEvidenceAndReplay: HarnessScenario = {
             arguments: {
               code: [
                 'const pre = await tools.bash({ command: "node --check calc.js" });',
-                'await tools.edit({ path: "calc.js", oldText: "a - b", newText: "a + b" });',
+                'await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: calc.js\\n@@\\n-export function add(a, b) { return a - b; }\\n+export function add(a, b) { return a + b; }\\n*** End Patch" });',
                 'return { preExit: pre.exitCode };',
               ].join('\n'),
             },

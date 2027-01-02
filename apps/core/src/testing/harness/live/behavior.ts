@@ -106,7 +106,7 @@ async function runCacheFix(context: LiveScenarioContext, mode: FixMode): Promise
   const checkScriptUnchanged = before['check.mjs'] === after['check.mjs'];
   const diskFixed = /['"]recovered['"]/.test(disk);
   const lastEdit = reading.tools
-    .filter(tool => (tool.name === 'write' || tool.name === 'edit') && tool.status === 'done')
+    .filter(tool => tool.name === 'apply_patch' && tool.status === 'done')
     .reduce((last, tool) => Math.max(last, tool.seq), -1);
   const verification = reading.tools.find(
     tool =>
@@ -425,7 +425,7 @@ export const multiStepFix: LiveScenario = {
     const after = await hashTree(project);
     const checkScriptUnchanged = before['check.mjs'] === after['check.mjs'];
     const lastEdit = reading.tools
-      .filter(tool => (tool.name === 'write' || tool.name === 'edit') && tool.status === 'done')
+      .filter(tool => tool.name === 'apply_patch' && tool.status === 'done')
       .reduce((last, tool) => Math.max(last, tool.seq), -1);
     const verification = reading.tools.find(
       tool =>

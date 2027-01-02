@@ -212,8 +212,8 @@ test('incomplete tool call truncation never executes the tool, marks it error, a
         lengthToolCall(
           {
             id: 'call_cut_direct',
-            name: 'write',
-            rawArguments: '{"path":"never-written.txt","content":"cut off',
+            name: 'apply_patch',
+            rawArguments: '{"patch":"*** Begin Patch\\n*** Add File: never-written.txt\\n+cut off',
           },
           'Starting write...',
         ),
@@ -226,8 +226,8 @@ test('incomplete tool call truncation never executes the tool, marks it error, a
       response.end(
         toolCalls({
           id: 'call_step1',
-          name: 'write',
-          arguments: { path: 'step1.txt', content: 'step 1 ok\n' },
+          name: 'apply_patch',
+          arguments: { patch: '*** Begin Patch\n*** Add File: step1.txt\n+step 1 ok\n*** End Patch' },
         }),
       );
       return;
@@ -235,8 +235,8 @@ test('incomplete tool call truncation never executes the tool, marks it error, a
     response.end(
       lengthToolCall({
         id: 'call_step2_cut',
-        name: 'write',
-        rawArguments: '{"path":"step2.txt","content":"truncated',
+        name: 'apply_patch',
+        rawArguments: '{"patch":"*** Begin Patch\\n*** Add File: step2.txt\\n+truncated',
       }),
     );
   });
@@ -378,8 +378,8 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
       response.end(
         lengthToolCall({
           id: 'call_consumer_cut',
-          name: 'write',
-          rawArguments: '{"path":"x.txt","content":"cut',
+          name: 'apply_patch',
+          rawArguments: '{"patch":"*** Begin Patch\\n*** Add File: x.txt\\n+cut',
         }),
       );
       return;

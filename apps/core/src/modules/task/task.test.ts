@@ -132,8 +132,10 @@ test('child tool restrictions without roles, shared workspace default, rejects o
           toolCalls(
             {
               id: 'wrk-write',
-              name: 'write',
-              arguments: { path: outPath, content: 'written-by-shared-subagent\n' },
+              name: 'apply_patch',
+              arguments: {
+                patch: `*** Begin Patch\n*** Add File: ${outPath}\n+written-by-shared-subagent\n*** End Patch`,
+              },
             },
             { id: 'wrk-add', name: 'probe_add_forbidden', arguments: {} },
           ),
@@ -264,7 +266,7 @@ test('child tool restrictions without roles, shared workspace default, rejects o
   assert.match(obsoleteWorkspaceModeError, /workspace_mode|unexpected|additional|unrecognized|invalid/i);
 
   const sharedTools = childToolSets.sharedChild ?? [];
-  assert.ok(sharedTools.includes('write') && sharedTools.includes('bash') && sharedTools.includes('codemode'));
+  assert.ok(sharedTools.includes('apply_patch') && sharedTools.includes('bash') && sharedTools.includes('codemode'));
   assert.ok(sharedTools.includes('send_message') && sharedTools.includes('list_agents') && sharedTools.includes('wait_agent'));
   for (const forbidden of ['spawn_agent', 'followup_task', 'interrupt_agent', 'ask_owner', 'session_search', 'memory_write']) {
     assert.equal(sharedTools.includes(forbidden), false, `shared child must not receive ${forbidden}`);

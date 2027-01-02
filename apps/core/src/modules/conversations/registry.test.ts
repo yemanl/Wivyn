@@ -92,11 +92,11 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     for (const call of f.calls) {
       assert.equal(call.messages.filter(item => item.role === 'user').length, 1);
       assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), [
+        'apply_patch',
         'ask_owner',
         'bash',
         'briefing_generate',
         'codemode',
-        'edit',
         'find',
         'followup_task',
         'grep',
@@ -124,7 +124,6 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'wait_agent',
         'web_fetch',
         'web_search',
-        'write',
       ]);
     }
     await assert.rejects(core.conversations.submit({ ...bi, message: 'changed' }), /request_id_conflict/);

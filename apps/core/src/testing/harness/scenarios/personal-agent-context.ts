@@ -139,7 +139,11 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
               },
             },
             { id: 'm9-read-spec', name: 'read', arguments: { path: 'spec.md' } },
-            { id: 'm9-write-notes', name: 'write', arguments: { path: 'notes.md', content: 'notes body\n' } },
+            {
+              id: 'm9-write-notes',
+              name: 'apply_patch',
+              arguments: { patch: '*** Begin Patch\n*** Add File: notes.md\n+notes body\n*** End Patch' },
+            },
             {
               id: 'm9-bg-task',
               name: 'spawn_agent',

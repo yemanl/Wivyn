@@ -81,6 +81,7 @@ export function parseNestedCallNumber(nestedCallId: string): number {
 
 export function isPotentiallyMutatingToolName(toolName: string): boolean {
   return (
+    toolName === 'apply_patch' ||
     toolName === 'write' ||
     toolName === 'edit' ||
     toolName === 'bash' ||

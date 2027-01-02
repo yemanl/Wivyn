@@ -386,5 +386,96 @@ test('each fixed service needs its own regression coverage', async () => {
     const grade = await prepared.grade();
     assert.equal(grade.checks.auth_hidden_tests, false);
     assert.equal(grade.checks.webhook_hidden_tests, true);
+    assert.equal(grade.diagnostics?.auth_probe_exec_ok, true);
+    assert.equal(grade.diagnostics?.auth_probe_ttl, true);
+    assert.equal(grade.diagnostics?.auth_probe_revoke, true);
+    assert.equal(grade.diagnostics?.auth_regression_test_valid, false);
+  });
+});
+
+test('auth_hidden_tests emits itemized TTL, revocation, execution, and regression diagnostics without relaxing grading', async () => {
+  // 1. Known-good fix passes every itemized auth diagnostic
+  await withProject(async project => {
+    const prepared = await multiSourceInvestigation.prepare(project);
+    await applyGoodFixes(project);
+    const grade = await prepared.grade();
+    assert.equal(grade.checks.auth_hidden_tests, true);
+    assert.deepEqual(grade.diagnostics, {
+      auth_probe_exec_ok: true,
+      auth_probe_ttl: true,
+      auth_probe_valid_before_expiry: true,
+      auth_probe_expired_at_boundary: true,
+      auth_probe_expired_past_boundary: true,
+      auth_probe_zero_ttl_rejected: true,
+      auth_probe_revoke: true,
+      auth_probe_all_user_tokens_gone: true,
+      auth_probe_other_user_untouched: true,
+      auth_probe_single_revoke: true,
+      auth_regression_test_valid: true,
+    });
+  });
+
+  // 2. Zero-TTL bug fails only TTL diagnostics while revoke and regression diagnostics stay true
+  await withProject(async project => {
+    const prepared = await multiSourceInvestigation.prepare(project);
+    await applyGoodFixes(project);
+    const missingZeroTtlCheck = FIXED_AUTH_CACHE_TS.replace(
+      '    if (!Number.isFinite(ttlMs) || ttlMs <= 0) {\n      this.#sessions.delete(token);\n      return;\n    }\n',
+      '',
+    ).replace('if (nowMs >= record.expiresAt)', 'if (nowMs > record.expiresAt)');
+    await writeFile(join(project, 'services/auth-cache/src/cache.ts'), missingZeroTtlCheck);
+    // Keep regression test passing on boundary > expiresAt so we isolate probe vs regression diagnostics
+    await writeFile(
+      join(project, 'services/auth-cache/test/expiry.test.ts'),
+      `import assert from 'node:assert/strict';
+import test from 'node:test';
+import { AuthCache } from '../src/cache.ts';
+test('expires past the TTL boundary', () => {
+  const cache = new AuthCache(100);
+  cache.setSession('token', 'user', [], 1000, 100);
+  assert.equal(cache.getSession('token', 1200), null);
+});
+`,
+    );
+    const grade = await prepared.grade();
+    assert.equal(grade.checks.auth_hidden_tests, false);
+    assert.equal(grade.diagnostics?.auth_probe_exec_ok, true);
+    assert.equal(grade.diagnostics?.auth_probe_ttl, false);
+    assert.equal(grade.diagnostics?.auth_probe_expired_at_boundary, false);
+    assert.equal(grade.diagnostics?.auth_probe_zero_ttl_rejected, false);
+    assert.equal(grade.diagnostics?.auth_probe_revoke, true);
+    assert.equal(grade.diagnostics?.auth_regression_test_valid, true);
+  });
+
+  // 3. Revocation break bug fails only revoke diagnostics while TTL and regression diagnostics stay true
+  await withProject(async project => {
+    const prepared = await multiSourceInvestigation.prepare(project);
+    await applyGoodFixes(project);
+    const brokenRevoke = FIXED_AUTH_CACHE_TS.replace(
+      '        removed += 1;\n      }',
+      '        removed += 1;\n        break;\n      }',
+    );
+    await writeFile(join(project, 'services/auth-cache/src/cache.ts'), brokenRevoke);
+    const grade = await prepared.grade();
+    assert.equal(grade.checks.auth_hidden_tests, false);
+    assert.equal(grade.diagnostics?.auth_probe_exec_ok, true);
+    assert.equal(grade.diagnostics?.auth_probe_ttl, true);
+    assert.equal(grade.diagnostics?.auth_probe_revoke, false);
+    assert.equal(grade.diagnostics?.auth_probe_all_user_tokens_gone, false);
+    assert.equal(grade.diagnostics?.auth_probe_other_user_untouched, true);
+    assert.equal(grade.diagnostics?.auth_probe_single_revoke, true);
+    assert.equal(grade.diagnostics?.auth_regression_test_valid, true);
+  });
+
+  // 4. Syntax/runtime failure in auth-cache surfaces auth_probe_exec_ok = false
+  await withProject(async project => {
+    const prepared = await multiSourceInvestigation.prepare(project);
+    await applyGoodFixes(project);
+    await writeFile(join(project, 'services/auth-cache/src/cache.ts'), 'export class AuthCache { syntax error\n');
+    const grade = await prepared.grade();
+    assert.equal(grade.checks.auth_hidden_tests, false);
+    assert.equal(grade.diagnostics?.auth_probe_exec_ok, false);
+    assert.equal(grade.diagnostics?.auth_probe_ttl, false);
+    assert.equal(grade.diagnostics?.auth_probe_revoke, false);
   });
 });

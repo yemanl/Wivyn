@@ -237,8 +237,10 @@ test('shared-workspace sibling subagents hit stale-read conflict instead of sile
         toolTurn(response, [
           {
             id: 'a-edit',
-            name: 'edit',
-            arguments: { path: 'shared.ts', edits: [{ oldText: 'export const a = 0;', newText: 'export const a = 1;' }] },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: shared.ts\n@@\n-export const a = 0;\n+export const a = 1;\n*** End Patch',
+            },
           },
         ]);
         return;
@@ -258,12 +260,14 @@ test('shared-workspace sibling subagents hit stale-read conflict instead of sile
       if (workerBStep === 2) {
         releaseWorkerAEdit();
         await workerAEditDone;
-        // Attempt blind write with stale snapshot (would clobber worker_a's `a = 1` if unguarded!).
+        // Attempt blind patch with stale snapshot (would clobber worker_a's `a = 1` if unguarded!).
         toolTurn(response, [
           {
             id: 'b-write-stale',
-            name: 'write',
-            arguments: { path: 'shared.ts', content: 'export const a = 0;\nexport const b = 2;\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: shared.ts\n@@\n-export const b = 0;\n+export const b = 2;\n*** End Patch',
+            },
           },
         ]);
         return;
@@ -280,8 +284,10 @@ test('shared-workspace sibling subagents hit stale-read conflict instead of sile
         toolTurn(response, [
           {
             id: 'b-edit-fresh',
-            name: 'edit',
-            arguments: { path: 'shared.ts', edits: [{ oldText: 'export const b = 0;', newText: 'export const b = 2;' }] },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: shared.ts\n@@\n-export const b = 0;\n+export const b = 2;\n*** End Patch',
+            },
           },
         ]);
         return;

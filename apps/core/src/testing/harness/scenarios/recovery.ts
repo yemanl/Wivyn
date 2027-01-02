@@ -179,8 +179,8 @@ const branchIsolation: HarnessScenario = {
         if (toolTexts.length === 0) {
           respondTools(response, {
             id: 'branch-first-write',
-            name: 'write',
-            arguments: { path: 'app.txt', content: 'first-turn\n' },
+            name: 'apply_patch',
+            arguments: { patch: '*** Begin Patch\n*** Add File: app.txt\n+first-turn\n*** End Patch' },
           });
         } else {
           respondText(response, 'First turn complete.');

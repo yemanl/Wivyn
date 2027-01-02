@@ -357,8 +357,10 @@ test('shared-workspace subagent edits record completion evidence and invalidate 
         response.end(
           toolCalls({
             id: 'c-write',
-            name: 'write',
-            arguments: { path: 'app.ts', content: 'export const v = 2;\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: app.ts\n@@\n-export const v = 1;\n+export const v = 2;\n*** End Patch',
+            },
           }),
         );
         return;

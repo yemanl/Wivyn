@@ -29,7 +29,13 @@ test('changes.gcBlobs() preserves baseline blobs referenced by a pending RewindJ
   const server = await gateway((body: Body, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (!body.messages.some(m => m.role === 'tool')) {
-      res.end(toolCalls({ id: 'w1', name: 'write', arguments: { path: 'tracked.txt', content: 'modified-v1\n' } }));
+      res.end(
+        toolCalls({
+          id: 'w1',
+          name: 'apply_patch',
+          arguments: { patch: '*** Begin Patch\n*** Update File: tracked.txt\n@@\n-baseline-v0\n+modified-v1\n*** End Patch' },
+        }),
+      );
     } else {
       res.end(streamed('Updated.'));
     }
@@ -152,8 +158,16 @@ test('rewind crash recovery refuses blind overwrite/delete when disk changed dur
       if (!body.messages.some(m => m.role === 'tool')) {
         res.end(
           toolCalls(
-            { id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } },
-            { id: 'c2', name: 'write', arguments: { path: 'two.txt', content: 'two-created\n' } },
+            {
+              id: 'c1',
+              name: 'apply_patch',
+              arguments: { patch: '*** Begin Patch\n*** Update File: one.txt\n@@\n-one-v0\n+one-v1\n*** End Patch' },
+            },
+            {
+              id: 'c2',
+              name: 'apply_patch',
+              arguments: { patch: '*** Begin Patch\n*** Add File: two.txt\n+two-created\n*** End Patch' },
+            },
           ),
         );
       } else {
@@ -282,8 +296,16 @@ test('single-step failure during live rewind.apply converges journal to failed i
     if (!body.messages.some(m => m.role === 'tool')) {
       res.end(
         toolCalls(
-          { id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } },
-          { id: 'c2', name: 'write', arguments: { path: 'two.txt', content: 'two-v1\n' } },
+          {
+            id: 'c1',
+            name: 'apply_patch',
+            arguments: { patch: '*** Begin Patch\n*** Update File: one.txt\n@@\n-one-v0\n+one-v1\n*** End Patch' },
+          },
+          {
+            id: 'c2',
+            name: 'apply_patch',
+            arguments: { patch: '*** Begin Patch\n*** Update File: two.txt\n@@\n-two-v0\n+two-v1\n*** End Patch' },
+          },
         ),
       );
     } else {

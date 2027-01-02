@@ -2,6 +2,7 @@ import { ToolTask, type ConversationId, type Tx } from '@earendil-works/pi-durab
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { CHANGES_LIMITS, changes as contract, serve, SUBAGENT_TOOLS, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
+import { extractFileToolPaths } from '../../runtime/apply-patch-paths.js';
 import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
   BACKGROUND_CONTEXT as context,
@@ -258,9 +259,8 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       return {
         ...tool,
         async execute(args, call, callCtx) {
-          const argObj = (args ?? {}) as { path?: unknown };
-          const rawPath = typeof argObj.path === 'string' ? argObj.path : null;
-          if (!rawPath) {
+          const rawPaths = extractFileToolPaths(tool.name, args);
+          if (rawPaths.length === 0) {
             return tool.execute(args, call, callCtx);
           }
 
@@ -270,10 +270,17 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
           }
 
           const baseCwd = call.env?.cwd ?? homedir();
-          const resolvedTarget = await resolveObservedTargetPath(rawPath, baseCwd);
-          const targetPath = resolvedTarget.path;
+          const resolvedTargets = await Promise.all(
+            rawPaths.map(rawPath => resolveObservedTargetPath(rawPath, baseCwd)),
+          );
+          const uniqueTargets = new Map<string, (typeof resolvedTargets)[number]>();
+          for (const target of resolvedTargets) {
+            if (!uniqueTargets.has(target.path)) uniqueTargets.set(target.path, target);
+          }
+          const targets = [...uniqueTargets.values()];
+          const targetPaths = targets.map(t => t.path);
 
-          return withPathLocks([targetPath], async () => {
+          return withPathLocks(targetPaths, async () => {
             const rootHandle = await conversations().resolve(turn.rootConversationId);
             const rootList = await conversations().workspaces();
             const projectCwd = rootList.find(c => c.conversationId === turn.rootConversationId)?.project?.cwd ?? null;
@@ -282,29 +289,42 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
 
             const existingDoc = await ctx.harness().snapshot(TurnChangesDoc, rootHandle.id, context);
             const existingTurn = existingDoc?.turns.find(t => t.requestId === requestId);
-            const existingFile = existingTurn?.files.find(f => f.path === targetPath);
-            const turnUsedBytes = existingTurn?.turnBlobBytes ?? 0;
+            let turnUsedBytes = existingTurn?.turnBlobBytes ?? 0;
 
-            // Capture baseline ONLY before the first controlled touch of `targetPath` in this root turn!
-            let capturedBaseline: ObservedFileState | undefined;
-            let addedBlobBytes = 0;
-            let baselineBytes: Buffer | undefined;
+            const newBaselines: Array<{ path: string; baseline: ObservedFileState; addedBlobBytes: number }> = [];
+            const baselineBytesByPath = new Map<string, Buffer | undefined>();
 
-            if (!existingFile) {
-              if (resolvedTarget.forbiddenReason) {
-                capturedBaseline = { kind: 'untrackable', reason: resolvedTarget.forbiddenReason };
-              } else {
-                const inspected = await inspectFileState(targetPath, blobs, { storeBlob: true, turnUsedBytes });
-                capturedBaseline = inspected.state;
-                addedBlobBytes = inspected.addedBlobBytes;
-                baselineBytes = inspected.bytes;
+            for (const resolvedTarget of targets) {
+              const targetPath = resolvedTarget.path;
+              const existingFile = existingTurn?.files.find(f => f.path === targetPath);
+
+              if (!existingFile) {
+                if (resolvedTarget.forbiddenReason) {
+                  newBaselines.push({
+                    path: targetPath,
+                    baseline: { kind: 'untrackable', reason: resolvedTarget.forbiddenReason },
+                    addedBlobBytes: 0,
+                  });
+                } else {
+                  const inspected = await inspectFileState(targetPath, blobs, { storeBlob: true, turnUsedBytes });
+                  turnUsedBytes += inspected.addedBlobBytes;
+                  newBaselines.push({
+                    path: targetPath,
+                    baseline: inspected.state,
+                    addedBlobBytes: inspected.addedBlobBytes,
+                  });
+                  baselineBytesByPath.set(targetPath, inspected.bytes);
+                }
+              } else if (existingFile.baseline.kind === 'file' && existingFile.baseline.blobHash) {
+                baselineBytesByPath.set(
+                  targetPath,
+                  (await blobs.get(existingFile.baseline.blobHash)) ?? undefined,
+                );
               }
-            } else if (existingFile.baseline.kind === 'file' && existingFile.baseline.blobHash) {
-              baselineBytes = (await blobs.get(existingFile.baseline.blobHash)) ?? undefined;
             }
 
-            // Commit baseline BEFORE executing the tool so even an interrupted/crashed write has its baseline recorded!
-            if (capturedBaseline) {
+            // Commit baselines BEFORE executing the tool so even an interrupted/crashed write has its baselines recorded!
+            if (newBaselines.length > 0) {
               await serializeDocWrite(() =>
                 rootHandle.commit(async tx => {
                   const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
@@ -315,17 +335,19 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                   } else if (bgRunning) {
                     turnEntry.hasUnknownEffects = true;
                   }
-                  if (!turnEntry.files.some(f => f.path === targetPath)) {
-                    turnEntry.turnBlobBytes += addedBlobBytes;
-                    turnEntry.files.push({
-                      path: targetPath,
-                      displayPath: displayRelativePath(targetPath, projectCwd),
-                      baseline: structuredClone(capturedBaseline!),
-                      postState: structuredClone(capturedBaseline!),
-                      viaSubagent: Boolean(turn.childConversationId),
-                      addedLines: 0,
-                      removedLines: 0,
-                    });
+                  for (const item of newBaselines) {
+                    if (!turnEntry.files.some(f => f.path === item.path)) {
+                      turnEntry.turnBlobBytes += item.addedBlobBytes;
+                      turnEntry.files.push({
+                        path: item.path,
+                        displayPath: displayRelativePath(item.path, projectCwd),
+                        baseline: structuredClone(item.baseline),
+                        postState: structuredClone(item.baseline),
+                        viaSubagent: Boolean(turn.childConversationId),
+                        addedLines: 0,
+                        removedLines: 0,
+                      });
+                    }
                   }
                   if (doc.turns.length > MAX_KEPT_TURNS) {
                     doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
@@ -338,22 +360,35 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
               return await tool.execute(args, call, callCtx);
             } finally {
               // Always record actual post-state on disk after the tool settles (success or error).
-              const postInspected = resolvedTarget.forbiddenReason
-                ? { state: { kind: 'untrackable', reason: resolvedTarget.forbiddenReason } as ObservedFileState, bytes: undefined }
-                : await inspectFileState(targetPath, blobs, { storeBlob: false });
-              const lineDelta = countLineChanges(baselineBytes, postInspected.bytes);
+              const postResults = await Promise.all(
+                targets.map(async resolvedTarget => {
+                  const postInspected = resolvedTarget.forbiddenReason
+                    ? {
+                        state: { kind: 'untrackable', reason: resolvedTarget.forbiddenReason } as ObservedFileState,
+                        bytes: undefined,
+                      }
+                    : await inspectFileState(resolvedTarget.path, blobs, { storeBlob: false });
+                  const lineDelta = countLineChanges(
+                    baselineBytesByPath.get(resolvedTarget.path),
+                    postInspected.bytes,
+                  );
+                  return { path: resolvedTarget.path, state: postInspected.state, lineDelta };
+                }),
+              );
 
               let evicted = false;
               await serializeDocWrite(() =>
                 rootHandle.commit(async tx => {
                   const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
                   const turnEntry = doc.turns.find(t => t.requestId === requestId);
-                  const fileEntry = turnEntry?.files.find(f => f.path === targetPath);
-                  if (fileEntry) {
-                    fileEntry.postState = postInspected.state;
-                    fileEntry.addedLines = lineDelta.addedLines;
-                    fileEntry.removedLines = lineDelta.removedLines;
-                    if (turn.childConversationId) fileEntry.viaSubagent = true;
+                  for (const post of postResults) {
+                    const fileEntry = turnEntry?.files.find(f => f.path === post.path);
+                    if (fileEntry) {
+                      fileEntry.postState = post.state;
+                      fileEntry.addedLines = post.lineDelta.addedLines;
+                      fileEntry.removedLines = post.lineDelta.removedLines;
+                      if (turn.childConversationId) fileEntry.viaSubagent = true;
+                    }
                   }
                   if (doc.turns.length > MAX_KEPT_TURNS) {
                     doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);

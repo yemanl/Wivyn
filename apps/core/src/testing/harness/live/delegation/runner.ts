@@ -59,6 +59,7 @@ type MutableStage = {
   readonly kind: 'initial' | 'nudge';
   status: DelegationStageStatus;
   checks: Record<string, boolean>;
+  diagnostics: Record<string, boolean> | null;
   newlyPassed: string[];
   lost: string[];
   toolCalls: number;
@@ -131,12 +132,13 @@ function safeReason(value: string | undefined): string | null {
 
 type ParsedGrade = {
   readonly checks: Record<string, boolean>;
+  readonly diagnostics: Record<string, boolean> | null;
   readonly blocked: string | null;
 };
 
 function parseGrade(raw: unknown, expectedNames: readonly string[] | null): ParsedGrade | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const grade = raw as { checks?: unknown; blocked?: unknown };
+  const grade = raw as { checks?: unknown; diagnostics?: unknown; blocked?: unknown };
   if (!grade.checks || typeof grade.checks !== 'object' || Array.isArray(grade.checks)) return null;
   if (grade.blocked !== undefined && typeof grade.blocked !== 'string') return null;
   const entries = Object.entries(grade.checks as Record<string, unknown>);
@@ -155,8 +157,25 @@ function parseGrade(raw: unknown, expectedNames: readonly string[] | null): Pars
   }
   const checks: Record<string, boolean> = {};
   for (const name of names) checks[name] = unsorted[name] === true;
+
+  let diagnostics: Record<string, boolean> | null = null;
+  if (grade.diagnostics !== undefined) {
+    if (!grade.diagnostics || typeof grade.diagnostics !== 'object' || Array.isArray(grade.diagnostics)) return null;
+    const rawDiag = Object.entries(grade.diagnostics as Record<string, unknown>);
+    const unsortedDiag: Record<string, boolean> = {};
+    for (const [name, value] of rawDiag) {
+      if (!SAFE_NAME.test(name) || typeof value !== 'boolean') return null;
+      unsortedDiag[name] = value;
+    }
+    diagnostics = {};
+    for (const name of Object.keys(unsortedDiag).sort((left, right) => left.localeCompare(right))) {
+      diagnostics[name] = unsortedDiag[name] === true;
+    }
+  }
+
   return {
     checks,
+    diagnostics,
     blocked: safeReason(typeof grade.blocked === 'string' ? grade.blocked : undefined),
   };
 }
@@ -220,6 +239,7 @@ function createStage(index: number): MutableStage {
     kind: index === 0 ? 'initial' : 'nudge',
     status: 'pending',
     checks: {},
+    diagnostics: null,
     newlyPassed: [],
     lost: [],
     toolCalls: 0,
@@ -278,6 +298,7 @@ function snapshotStage(
     kind: stage.kind,
     status,
     checks: { ...stage.checks },
+    ...(stage.diagnostics ? { diagnostics: { ...stage.diagnostics } } : {}),
     newlyPassed: [...stage.newlyPassed],
     lost: [...stage.lost],
     toolCalls: stage.toolCalls,
@@ -518,6 +539,7 @@ async function runDelegationAttempt(
       const checks = parsed.checks;
       const diff = diffChecks(state.previousChecks, checks);
       stage.checks = checks;
+      stage.diagnostics = parsed.diagnostics;
       stage.newlyPassed = diff.newlyPassed;
       stage.lost = diff.lost;
       stage.blocked = parsed.blocked;

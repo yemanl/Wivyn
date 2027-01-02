@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { NestedToolExecutionResult, ToolExecutionResult } from '@earendil-works/pi-durable';
 import type { CodemodeNestedCall } from '@earendil-works/pi-durable/codemode';
 import { parseCodemodeSource } from '@earendil-works/pi-codemode/source';
+import { APPLY_PATCH_TOOL_NAME, extractPatchPaths } from './apply-patch-paths.js';
 import { detectSecrets, isSecretKey } from './mind-secrets.js';
 import { boundMetadataString } from './tool-output.js';
 
@@ -388,6 +389,22 @@ function captureArguments(
     if (['path', 'file_path', 'filePath'].includes(key) && safe.length > maxLen) continue;
     captured[key] = redact(boundMetadataString(safe, maxLen));
   }
+  const rawPatch =
+    typeof rawArgs.patch === 'string'
+      ? rawArgs.patch
+      : typeof rawArgs.input === 'string'
+        ? rawArgs.input
+        : undefined;
+  if (rawPatch) {
+    const patchPaths = extractPatchPaths(rawPatch)
+      .slice(0, MAX_OBSERVED_CHANGES)
+      .map(p => redact(p))
+      .filter(p => p.length > 0 && p.length <= MAX_PATH_OR_CMD_CHARS);
+    if (patchPaths.length > 0) {
+      if (!captured.path) captured.path = patchPaths[0]!;
+      captured.paths = JSON.stringify(patchPaths);
+    }
+  }
   return captured;
 }
 
@@ -624,7 +641,7 @@ export function buildNestedEvidenceFromStoredResult(params: {
 }
 
 function isEditEvidenceEntry(entry: CodemodeNestedEvidence): boolean {
-  if ((entry.toolName === 'write' || entry.toolName === 'edit') && !entry.isError) return true;
+  if ((entry.toolName === APPLY_PATCH_TOOL_NAME || entry.toolName === 'write' || entry.toolName === 'edit') && !entry.isError) return true;
   if (
     entry.toolName === 'bash' &&
     ((entry.observedChanges && entry.observedChanges.length > 0) ||

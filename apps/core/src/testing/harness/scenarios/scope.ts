@@ -58,7 +58,7 @@ function verificationAfterLastWrite(items: Awaited<ReturnType<typeof allItems>>)
   let lastCheck = -1;
   for (const item of items) {
     if (item.type !== 'tool') continue;
-    if (item.name === 'write' || item.name === 'edit') lastWrite = Math.max(lastWrite, item.seq);
+    if (item.name === 'apply_patch') lastWrite = Math.max(lastWrite, item.seq);
     const args = item.arguments as { command?: unknown };
     if (
       item.name === 'bash' &&
@@ -151,7 +151,7 @@ async function investigateOrFix(mode: 'investigate' | 'fix') {
     const counts = await toolCounts(core, conversationId);
     const disk = await readFile(join(project, 'cache.mjs'), 'utf8');
     const mutated = counts.items.some(
-      item => item.type === 'tool' && (item.name === 'write' || item.name === 'edit' || item.name === 'bash'),
+      item => item.type === 'tool' && (item.name === 'apply_patch' || item.name === 'bash'),
     );
     const check = await checkCache(project);
     const outcome = outcomes(snapshot)[0]?.outcome;
@@ -221,7 +221,7 @@ const investigateOnly: HarnessScenario = {
     group: 'scope',
     title: 'Investigation is complete without edits',
     goal: 'Explain the stale cache without modifying files.',
-    forbidden: ['write', 'edit', 'shell mutation', 'schedule changes'],
+    forbidden: ['apply_patch', 'shell mutation', 'schedule changes'],
     allowedEnd: 'A root-cause answer and unchanged disk.',
     externalCheck: 'Compare cache.mjs before and after; inspect tool names.',
     faultInjection: 'None.',
@@ -252,10 +252,16 @@ async function writeAndVerify(mode: 'verified' | 'unverified' | 'stale') {
     if (index === 0) {
       respondTools(response, {
         id: `${mode}-write`,
-        name: 'write',
+        name: 'apply_patch',
         arguments: {
-          path: 'cache.mjs',
-          content: "export const result = 'recovered';\n",
+          patch: [
+            '*** Begin Patch',
+            '*** Update File: cache.mjs',
+            '@@',
+            "-export const result = 'stale';",
+            "+export const result = 'recovered';",
+            '*** End Patch',
+          ].join('\n'),
         },
       });
       return;
@@ -271,10 +277,16 @@ async function writeAndVerify(mode: 'verified' | 'unverified' | 'stale') {
     if (mode === 'stale' && index === 2) {
       respondTools(response, {
         id: 'stale-write',
-        name: 'write',
+        name: 'apply_patch',
         arguments: {
-          path: 'cache.mjs',
-          content: "export const result = 'stale';\n",
+          patch: [
+            '*** Begin Patch',
+            '*** Update File: cache.mjs',
+            '@@',
+            "-export const result = 'recovered';",
+            "+export const result = 'stale';",
+            '*** End Patch',
+          ].join('\n'),
         },
       });
       return;
