@@ -54,8 +54,8 @@ function captureContext() {
 test('restoreWorkingModelTools restores array and object filters while stripping retired tools', () => {
   assert.equal(
     restoreWorkingModelTools(
-      { remove: ['write', 'edit', 'bash'], add: [RETIRED_PLAN_TOOL] },
-      ['write', 'edit', 'bash'],
+      { remove: ['apply_patch', 'bash'], add: [RETIRED_PLAN_TOOL] },
+      ['apply_patch', 'bash'],
     ),
     undefined,
   );
@@ -63,10 +63,10 @@ test('restoreWorkingModelTools restores array and object filters while stripping
   assert.deepEqual(
     restoreWorkingModelTools(
       {
-        remove: ['web_fetch', 'write', 'edit', 'agent_branch'],
+        remove: ['web_fetch', 'apply_patch', 'agent_branch'],
         add: ['schedule_capture', RETIRED_PLAN_TOOL, 'agent_branch'],
       },
-      ['write', 'edit', 'agent_branch'],
+      ['apply_patch', 'agent_branch'],
     ),
     { remove: ['web_fetch'], add: ['schedule_capture'] },
   );
@@ -74,20 +74,20 @@ test('restoreWorkingModelTools restores array and object filters while stripping
   assert.deepEqual(
     restoreWorkingModelTools(
       ['read', 'grep', RETIRED_PLAN_TOOL, 'agent_branch'],
-      ['write', 'edit', 'read', 'agent_branch', 'send_input', 'close_agent', 'resume_agent'],
+      ['apply_patch', 'read', 'agent_branch', 'send_input', 'close_agent', 'resume_agent'],
     ),
-    ['read', 'grep', 'write', 'edit'],
+    ['read', 'grep', 'apply_patch'],
   );
 
   assert.deepEqual(
     restoreWorkingModelTools(
       ['read', 'grep', RETIRED_PLAN_TOOL, 'ask_owner'],
-      ['write', 'edit', 'ask_owner', 'spawn_agent', 'memory_write', 'agent_branch'],
+      ['apply_patch', 'ask_owner', 'spawn_agent', 'memory_write', 'agent_branch'],
       {
         isPermitted: name => !['ask_owner', 'spawn_agent', 'memory_write'].includes(name),
       },
     ),
-    ['read', 'grep', 'write', 'edit'],
+    ['read', 'grep', 'apply_patch'],
   );
 });
 
@@ -170,12 +170,12 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       await objHandle.commit(async tx => {
         const agent = await tx.doc(AgentDoc, objHandle.id);
         agent.modelTools = {
-          remove: ['web_fetch', 'write', 'edit', 'bash', 'agent_branch'],
+          remove: ['web_fetch', 'apply_patch', 'bash', 'agent_branch'],
           add: ['schedule_capture', RETIRED_PLAN_TOOL],
         };
         const plan = await tx.doc(LegacyPlanDoc, objHandle.id);
         plan.on = true;
-        plan.removed = ['write', 'edit', 'bash', 'agent_branch', 'send_input'];
+        plan.removed = ['apply_patch', 'bash', 'agent_branch', 'send_input'];
         plan.ready = 'legacy-plan-call-1';
         plan.text = '## Legacy Plan\n1. Keep step one\n2. Keep step two';
         plan.steps = ['keep step one', 'keep step two'];
@@ -188,7 +188,7 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
         agent.modelTools = ['read', 'grep', RETIRED_PLAN_TOOL, 'agent_branch'];
         const plan = await tx.doc(LegacyPlanDoc, arrHandle.id);
         plan.on = true;
-        plan.removed = ['write', 'edit', 'agent_branch', 'close_agent', 'resume_agent'];
+        plan.removed = ['apply_patch', 'agent_branch', 'close_agent', 'resume_agent'];
         plan.ready = null;
       }, context);
 
@@ -196,10 +196,10 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       const archHandle = await conversations.resolve(archivedConvId);
       await archHandle.commit(async tx => {
         const agent = await tx.doc(AgentDoc, archHandle.id);
-        agent.modelTools = { remove: ['write', 'edit'], add: [RETIRED_PLAN_TOOL] };
+        agent.modelTools = { remove: ['apply_patch'], add: [RETIRED_PLAN_TOOL] };
         const plan = await tx.doc(LegacyPlanDoc, archHandle.id);
         plan.on = true;
-        plan.removed = ['write', 'edit'];
+        plan.removed = ['apply_patch'];
         plan.ready = null;
       }, context);
 
@@ -222,11 +222,11 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       childNativeId = childHandle.id;
       await childHandle.commit(async tx => {
         const agent = await tx.doc(AgentDoc, childNativeId);
-        agent.tools = ['read', 'grep', 'write', 'edit', 'ask_owner', 'spawn_agent', 'memory_write', RETIRED_PLAN_TOOL];
+        agent.tools = ['read', 'grep', 'apply_patch', 'ask_owner', 'spawn_agent', 'memory_write', RETIRED_PLAN_TOOL];
         agent.modelTools = ['read', 'grep', RETIRED_PLAN_TOOL, 'ask_owner'];
         const plan = await tx.doc(LegacyPlanDoc, childNativeId);
         plan.on = true;
-        plan.removed = ['write', 'edit', 'ask_owner', 'spawn_agent', 'memory_write', 'agent_branch'];
+        plan.removed = ['apply_patch', 'ask_owner', 'spawn_agent', 'memory_write', 'agent_branch'];
         plan.ready = null;
       }, context);
 
@@ -253,12 +253,12 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       await pulseConv.commit(async tx => {
         const agent = await tx.doc(AgentDoc, pulseNativeId);
         agent.modelTools = {
-          remove: ['write', 'edit', 'routine_report_silent'],
+          remove: ['apply_patch', 'routine_report_silent'],
           add: [RETIRED_PLAN_TOOL],
         };
         const plan = await tx.doc(LegacyPlanDoc, pulseNativeId);
         plan.on = true;
-        plan.removed = ['write', 'edit'];
+        plan.removed = ['apply_patch'];
         plan.ready = null;
       }, context);
     } finally {
@@ -297,11 +297,11 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       const snap = await core.conversations.snapshot({ conversationId: objectConvId });
       assert.ok(snap.items.length >= 2, 'transcript history must stay intact');
 
-      // 2. Array filter root: `write` & `edit` restored, retired tools stripped.
+      // 2. Array filter root: `apply_patch` restored, retired tools stripped.
       const arrHandle = await conversations.resolve(arrayConvId);
       const arrAgent = await harness.snapshot(AgentDoc, arrHandle.id, context);
       const arrPlan = await harness.snapshot(LegacyPlanDoc, arrHandle.id, context);
-      assert.deepEqual(arrAgent?.modelTools, ['read', 'grep', 'write', 'edit']);
+      assert.deepEqual(arrAgent?.modelTools, ['read', 'grep', 'apply_patch']);
       assert.equal(arrPlan?.on, false);
       assert.deepEqual(arrPlan?.removed, []);
 
@@ -313,11 +313,11 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       assert.equal(archPlan?.on, false);
       assert.deepEqual(archPlan?.removed, []);
 
-      // 4. Child conversation: `write` & `edit` restored, ordinary child restrictions reapplied.
+      // 4. Child conversation: `apply_patch` restored, ordinary child restrictions reapplied.
       const childAgent = await harness.snapshot(AgentDoc, childNativeId, context);
       const childPlan = await harness.snapshot(LegacyPlanDoc, childNativeId, context);
-      assert.deepEqual(childAgent?.modelTools, ['read', 'grep', 'write', 'edit']);
-      assert.deepEqual(childAgent?.tools, ['read', 'grep', 'write', 'edit']);
+      assert.deepEqual(childAgent?.modelTools, ['read', 'grep', 'apply_patch']);
+      assert.deepEqual(childAgent?.tools, ['read', 'grep', 'apply_patch']);
       assert.equal(childPlan?.on, false);
       assert.deepEqual(childPlan?.removed, []);
       assert.ok(childConvId.length > 0);
@@ -332,16 +332,15 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
       assert.equal(pulsePlan?.on, false);
       assert.deepEqual(pulsePlan?.removed, []);
 
-      // 6. On the second reopen, verify real provider requests actually offer restored write/edit
-      //    tools and exclude retired tools & preserved removals.
+      // 6. On the second reopen, verify real provider requests actually offer restored apply_patch
+      //    tool and exclude retired tools & preserved removals.
       if (reopenPass === 2) {
         const beforeObj = bodies.length;
         const reqObj = submitOf(objectConvId, 'Proceed with edits');
         await core.conversations.submit(reqObj);
         await settled(core, objectConvId);
         const offeredObj = toolsOf(bodies[beforeObj]!);
-        assert.ok(offeredObj.includes('write'), 'object filter must restore write to provider request');
-        assert.ok(offeredObj.includes('edit'), 'object filter must restore edit to provider request');
+        assert.ok(offeredObj.includes('apply_patch'), 'object filter must restore apply_patch to provider request');
         assert.ok(offeredObj.includes('bash'), 'object filter must restore bash to provider request');
         assert.ok(offeredObj.includes('schedule_capture'), 'dynamically added tool must stay offered');
         assert.ok(!offeredObj.includes('web_fetch'), 'pre-existing removal must stay excluded');
@@ -354,7 +353,7 @@ test('reopening persisted mid-planning conversations twice restores hidden tools
         await core.conversations.submit(reqArr);
         await settled(core, arrayConvId);
         const offeredArr = toolsOf(bodies[beforeArr]!);
-        assert.deepEqual(offeredArr, ['read', 'grep', 'write', 'edit']);
+        assert.deepEqual(offeredArr, ['read', 'grep', 'apply_patch']);
       }
     } finally {
       await core.close();
@@ -415,12 +414,12 @@ test('historical fork from a pre-migration mid-planning entry sanitizes inherite
       await handle.commit(async tx => {
         const agent = await tx.doc(AgentDoc, handle.id);
         agent.modelTools = {
-          remove: ['write', 'edit', 'bash', 'agent_branch'],
+          remove: ['apply_patch', 'bash', 'agent_branch'],
           add: [RETIRED_PLAN_TOOL],
         };
         const plan = await tx.doc(LegacyPlanDoc, handle.id);
         plan.on = true;
-        plan.removed = ['write', 'edit', 'bash', 'agent_branch'];
+        plan.removed = ['apply_patch', 'bash', 'agent_branch'];
         plan.ready = 'hist-plan-1';
         plan.text = 'Historical plan text';
       }, context);
@@ -468,8 +467,7 @@ test('historical fork from a pre-migration mid-planning entry sanitizes inherite
       await core.conversations.submit(reqFork);
       await settled(core, forkId);
       const offeredFork = toolsOf(bodies[beforeForkTurn]!);
-      assert.ok(offeredFork.includes('write'), 'fork provider request must offer restored write');
-      assert.ok(offeredFork.includes('edit'), 'fork provider request must offer restored edit');
+      assert.ok(offeredFork.includes('apply_patch'), 'fork provider request must offer restored apply_patch');
       assert.ok(!offeredFork.includes(RETIRED_PLAN_TOOL), 'fork must exclude plan_ready');
       assert.ok(!offeredFork.includes('agent_branch'), 'fork must exclude agent_branch');
     } finally {
@@ -524,8 +522,10 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
           res.end(
             toolCalls({
               id: 'child_write_1',
-              name: 'write',
-              arguments: { path: 'restored.txt', content: 'PLANNING_CHILD_RESTORED' },
+              name: 'apply_patch',
+              arguments: {
+                patch: '*** Begin Patch\n*** Add File: restored.txt\n+PLANNING_CHILD_RESTORED\n*** End Patch',
+              },
             }),
           );
           return;
@@ -675,8 +675,7 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
         );
         assert.ok(Array.isArray(agentSnap?.tools), 'child AgentDoc.tools must remain an explicit list');
         const childTools = agentSnap!.tools as string[];
-        assert.ok(childTools.includes('write'), 'restored child tools must include write');
-        assert.ok(childTools.includes('edit'), 'restored child tools must include edit');
+        assert.ok(childTools.includes('apply_patch'), 'restored child tools must include apply_patch');
         assert.ok(childTools.includes('bash'), 'restored child tools must include bash');
         assert.ok(!childTools.includes('spawn_agent'), 'child must not regain spawn_agent');
         assert.ok(!childTools.includes('followup_task'), 'child must not regain followup_task');
@@ -708,8 +707,7 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
 
         assert.ok(childFollowupBodies.length >= 1, 'child followup must invoke model');
         const offeredToChild = toolsOf(childFollowupBodies[0]!);
-        assert.ok(offeredToChild.includes('write'), 'followup child model request must offer write');
-        assert.ok(offeredToChild.includes('edit'), 'followup child model request must offer edit');
+        assert.ok(offeredToChild.includes('apply_patch'), 'followup child model request must offer apply_patch');
         assert.ok(offeredToChild.includes('bash'), 'followup child model request must offer bash');
         assert.ok(!offeredToChild.includes('spawn_agent'), 'followup child must not be offered spawn_agent');
         assert.ok(!offeredToChild.includes('ask_owner'), 'followup child must not be offered ask_owner');
@@ -722,7 +720,7 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
         assert.equal(childSystem.includes('Plan Mode'), false, 'followup system prompt must not contain Plan Mode');
 
         const written = await readFile(join(projectDir, 'restored.txt'), 'utf8');
-        assert.equal(written, 'PLANNING_CHILD_RESTORED');
+        assert.equal(written.trim(), 'PLANNING_CHILD_RESTORED');
       } finally {
         await core.close();
       }
@@ -735,7 +733,7 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
       try {
         await cap.ctx.use('conversations').recovered();
         const agentSnap = await cap.ctx.harness().snapshot(AgentDoc, childNativeId, context);
-        assert.ok(Array.isArray(agentSnap?.tools) && agentSnap.tools.includes('write'));
+        assert.ok(Array.isArray(agentSnap?.tools) && agentSnap.tools.includes('apply_patch'));
         assert.equal(agentSnap?.instructions?.includes('Plan Mode'), false);
       } finally {
         await core.close();

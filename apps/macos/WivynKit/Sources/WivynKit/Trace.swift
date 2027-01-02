@@ -8,7 +8,7 @@ public enum StepKind: Equatable, Sendable {
     switch name {
     case "read": self = .read
     case "write": self = .write
-    case "edit": self = .edit
+    case "edit", "apply_patch": self = .edit
     case "bash", "powershell": self = .command
     case "process_start", "process_output", "process_kill": self = .process
     case "grep": self = .grep

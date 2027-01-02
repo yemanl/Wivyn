@@ -40,7 +40,11 @@ test('parallel projects isolate tools, project instructions, rewind and verifica
         }));
         return void response.end(streamed('AFTER_PROMOTION'));
       }
-      if (!count) return void response.end(toolCalls({ id: 'write_' + tag, name: 'write', arguments: { path: 'same.txt', content: tag } }));
+      if (!count) return void response.end(toolCalls({
+        id: 'write_' + tag,
+        name: 'apply_patch',
+        arguments: { patch: `*** Begin Patch\n*** Add File: same.txt\n+${tag}\n*** End Patch` },
+      }));
       if (count === 1) return void response.end(toolCalls({ id: 'shell_' + tag, name: 'bash', arguments: { command: 'pwd > cwd.txt' } }));
       return void response.end(streamed('DONE_' + tag));
     }
@@ -67,7 +71,7 @@ test('parallel projects isolate tools, project instructions, rewind and verifica
   await until(() => tasks().filter(row => row.status === 'completed').length === 2, 'project agents did not finish');
   await settled(core, owner);
   for (const [tag, dir] of [['b', b], ['c', c]] as const) {
-    assert.equal(await readFile(join(dir, 'same.txt'), 'utf8'), tag);
+    assert.equal((await readFile(join(dir, 'same.txt'), 'utf8')).trim(), tag);
     assert.equal((await readFile(join(dir, 'cwd.txt'), 'utf8')).trim(), dir);
     assert.ok(systems.get(tag)?.includes('RULE_' + tag));
     assert.ok(!systems.get(tag)?.includes('RULE_a'));

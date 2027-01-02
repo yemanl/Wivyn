@@ -33,7 +33,7 @@ test('(f) M7 completion evidence counts nested edits/verifications once, detects
             name: 'codemode',
             arguments: {
               code: [
-                'await tools.edit({ path: "app.js", oldText: "val = 1", newText: "val = 2" });',
+                'await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: app.js\\n@@\\n-export const val = 1;\\n+export const val = 2;\\n*** End Patch" });',
                 'const check = await tools.bash({ command: "node --check app.js" });',
                 'return { exitCode: check.exitCode };',
               ].join('\n'),
@@ -278,7 +278,7 @@ test('M5: nested call replay after restart establishes interruption boundary and
   const bashStartedFile = join(root, 'bash-started.flag');
   const gateFile = join(root, 'release-bash.flag');
   const scriptCode = [
-    'await tools.edit({ path: "target.js", oldText: "n = 1", newText: "n = 2" });',
+    'await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: target.js\\n@@\\n-export const n = 1;\\n+export const n = 2;\\n*** End Patch" });',
     `try { const res = await tools.bash({ command: ${JSON.stringify(`printf started > "${bashStartedFile}"; while [ ! -f "${gateFile}" ]; do sleep 0.05; done; node --check target.js`)} }); return { exitCode: res.exitCode }; } catch (e) { return { interrupted: String(e) }; }`,
   ].join('\n');
 
@@ -352,7 +352,7 @@ test('M5: nested call replay after restart establishes interruption boundary and
       }>;
     };
     const ev = details.nestedEvidence ?? [];
-    const editEntries = ev.filter(item => item.toolName === 'edit');
+    const editEntries = ev.filter(item => item.toolName === 'apply_patch');
     const bashEntries = ev.filter(item => item.toolName === 'bash');
     assert.equal(
       editEntries.length,
@@ -425,7 +425,7 @@ test('H2: concurrent conversations sharing identical provider call IDs never cro
             name: 'codemode',
             arguments: {
               code: [
-                `await tools.edit({ path: ${JSON.stringify(conv1Path)}, oldText: "init1", newText: "one" });`,
+                `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: " + ${JSON.stringify(conv1Path)} + "\\n@@\\n-init1\\n+one\\n*** End Patch" });`,
                 `await tools.bash({ command: ${JSON.stringify(`while [ ! -f "${gateConv1}" ]; do sleep 0.02; done; echo done`)} });`,
                 'return "c1-done";',
               ].join('\n'),
@@ -446,8 +446,8 @@ test('H2: concurrent conversations sharing identical provider call IDs never cro
             name: 'codemode',
             arguments: {
               code: [
-                `await tools.edit({ path: ${JSON.stringify(conv2Path)}, oldText: "init2", newText: "two" });`,
-                `await tools.write({ path: ${JSON.stringify(gateConv1)}, content: "go" });`,
+                `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: " + ${JSON.stringify(conv2Path)} + "\\n@@\\n-init2\\n+two\\n*** End Patch" });`,
+                `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: " + ${JSON.stringify(gateConv1)} + "\\n+go\\n*** End Patch" });`,
                 'return "c2-done";',
               ].join('\n'),
             },
@@ -467,7 +467,7 @@ test('H2: concurrent conversations sharing identical provider call IDs never cro
             id: 'cm-reused-id',
             name: 'codemode',
             arguments: {
-              code: `await tools.write({ path: ${JSON.stringify(join(workDir, 'round1.txt'))}, content: "r1" }); return "r1";`,
+              code: `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: " + ${JSON.stringify(join(workDir, 'round1.txt'))} + "\\n+r1\\n*** End Patch" }); return "r1";`,
             },
           }),
         );
@@ -479,7 +479,7 @@ test('H2: concurrent conversations sharing identical provider call IDs never cro
             id: 'cm-reused-id',
             name: 'codemode',
             arguments: {
-              code: `await tools.write({ path: ${JSON.stringify(join(workDir, 'round2.txt'))}, content: "r2" }); return "r2";`,
+              code: `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: " + ${JSON.stringify(join(workDir, 'round2.txt'))} + "\\n+r2\\n*** End Patch" }); return "r2";`,
             },
           }),
         );
@@ -584,7 +584,7 @@ test('H3 + H5 live: concurrent overlapping verification is stale and thrown scri
             name: 'codemode',
             arguments: {
               code: [
-                'await tools.edit({ path: "live.js", oldText: "v = 1", newText: "v = 2" });',
+                'await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: live.js\\n@@\\n-export const v = 1;\\n+export const v = 2;\\n*** End Patch" });',
                 'throw new Error("script crashed after edit");',
               ].join('\n'),
             },
@@ -608,7 +608,7 @@ test('H3 + H5 live: concurrent overlapping verification is stale and thrown scri
               code: [
                 'const verifyP = tools.bash({ command: "node --check live.js" });',
                 'await tools.read({ path: "live.js" });',
-                'const editP = tools.edit({ path: "live.js", oldText: "v = 2", newText: "v = 3" });',
+                'const editP = tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: live.js\\n@@\\n-export const v = 2;\\n+export const v = 3;\\n*** End Patch" });',
                 'await Promise.all([verifyP, editP]);',
                 'return "done";',
               ].join('\n'),

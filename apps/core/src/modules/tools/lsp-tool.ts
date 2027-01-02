@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineTool, Type, type ModuleTool } from '../../runtime/module.js';
+import { APPLY_PATCH_TOOL_NAME, extractFileToolPaths, extractPatchWrittenPaths } from '../../runtime/apply-patch-paths.js';
 import type { LspDocumentSymbol, LspLocation, LspSymbolInformation } from './lsp-client.js';
 import { displayPathRelative, formatDiagnosticLine, type LspManager } from './lsp-manager.js';
 
@@ -178,25 +179,50 @@ export function createLspTool(manager: LspManager): ModuleTool {
 }
 
 /**
- * Wrap a file-writing tool (`write` or `edit`) so successful mutations on supported project files
- * automatically append compact LSP diagnostics (errors + newly introduced warnings) to the tool result.
- * Never throws or blocks on LSP failure, and preserves `effect: 'files'` and `details.diff`.
+ * Wrap a file-writing tool (`apply_patch`, or any `effect: 'files'` tool) so successful mutations on
+ * supported project files automatically append compact LSP diagnostics (errors + newly introduced
+ * warnings) to the tool result. Never throws or blocks on LSP failure, and preserves `effect: 'files'`
+ * and `details.diff`.
  */
 export function wrapFileWriteWithDiagnostics(tool: ModuleTool, manager: LspManager): ModuleTool {
   return {
     ...tool,
     async execute(args, api, context) {
       const cwd = api.env?.cwd;
-      const rawPath = args && typeof args === 'object' ? (args as { path?: unknown }).path : undefined;
-      const filePath = typeof rawPath === 'string' && rawPath.trim() ? rawPath : undefined;
-      const baseline = cwd && filePath ? await manager.snapshotBaseline(filePath, cwd).catch(() => null) : null;
+      const candidatePaths =
+        tool.name === APPLY_PATCH_TOOL_NAME
+          ? extractPatchWrittenPaths(
+              args && typeof args === 'object'
+                ? typeof (args as { patch?: unknown }).patch === 'string'
+                  ? (args as { patch: string }).patch
+                  : typeof (args as { input?: unknown }).input === 'string'
+                    ? (args as { input: string }).input
+                    : ''
+                : '',
+            )
+          : extractFileToolPaths(tool.name, args);
+
+      const baselines =
+        cwd && candidatePaths.length > 0
+          ? await Promise.all(
+              candidatePaths.map(async filePath => ({
+                filePath,
+                baseline: await manager.snapshotBaseline(filePath, cwd).catch(() => null),
+              })),
+            )
+          : [];
 
       const result = await tool.execute(args, api, context);
       if (result.kind === 'sleep' || result.kind === 'wait') return result;
-      if (result.isError || !cwd || !filePath) return result;
+      if (result.isError || !cwd || baselines.length === 0) return result;
 
-      const diagNote = await manager.diagnosticsAfterWrite(filePath, cwd, baseline);
-      if (!diagNote) return result;
+      const diagNotes: string[] = [];
+      for (const { filePath, baseline } of baselines) {
+        const note = await manager.diagnosticsAfterWrite(filePath, cwd, baseline);
+        if (note) diagNotes.push(note);
+      }
+      if (diagNotes.length === 0) return result;
+      const diagNote = diagNotes.join('\n\n');
 
       const output = Array.isArray(result.output) ? [...result.output] : [];
       const firstTextIdx = output.findIndex(part => part.type === 'text');

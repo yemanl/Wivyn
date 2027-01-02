@@ -298,8 +298,10 @@ test('a prelude that creates a file blocks the handoff before compaction or impl
       if (toolTextsAfterLastUser(body).length === 0) {
         respondTools(response, {
           id: 'mutating-audit',
-          name: 'write',
-          arguments: { path: 'mutated-during-audit.txt', content: 'not read-only\n' },
+          name: 'apply_patch',
+          arguments: {
+            patch: '*** Begin Patch\n*** Add File: mutated-during-audit.txt\n+not read-only\n*** End Patch',
+          },
         });
       } else {
         respondText(response, 'Audit changed a file.');

@@ -277,7 +277,7 @@ const invalidToolCall: HarnessScenario = {
       if (toolTextsAfterLastUser(body).length === 0) {
         respondTools(response, {
           id: 'invalid-write',
-          name: 'write',
+          name: 'apply_patch',
           arguments: { path: 'invalid.txt' },
         });
         return;

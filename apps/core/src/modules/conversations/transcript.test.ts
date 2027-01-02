@@ -39,9 +39,8 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
           role: 'assistant',
           tool_calls: [
             call(0, 'call_bash', 'bash', { command: 'printf hello' }),
-            call(1, 'call_edit', 'edit', {
-              path: file,
-              edits: [{ oldText: 'old line', newText: 'new line' }],
+            call(1, 'call_edit', 'apply_patch', {
+              patch: `*** Begin Patch\n*** Update File: ${file}\n@@\n-old line\n+new line\n*** End Patch`,
             }),
           ],
         }) +
@@ -95,7 +94,7 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
       ['bash', 'done', 'terminal', { command: 'printf hello' }],
     );
     assert.match(bash.output, /hello/);
-    assert.deepEqual([edit.name, edit.status, edit.contentType], ['edit', 'done', 'diff']);
+    assert.deepEqual([edit.name, edit.status, edit.contentType], ['apply_patch', 'done', 'diff']);
     assert.ok(edit.details && typeof edit.details === 'object' && !Array.isArray(edit.details));
     assert.match(String(edit.details.diff), /new line/);
     assert.deepEqual(items[3], {

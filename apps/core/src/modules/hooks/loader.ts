@@ -20,8 +20,7 @@ const HOOKS_STATE_FILENAME = 'hooks-state.json';
 /** Canonical Wivyn tool names mapped to Claude Code & common aliases (case-insensitive). */
 const TOOL_ALIAS_GROUPS: readonly (readonly string[])[] = [
   ['read', 'Read', 'ReadFile'],
-  ['write', 'Write', 'WriteFile'],
-  ['edit', 'Edit', 'MultiEdit', 'EditFile', 'NotebookEdit'],
+  ['apply_patch', 'ApplyPatch', 'write', 'Write', 'WriteFile', 'edit', 'Edit', 'MultiEdit', 'EditFile', 'NotebookEdit'],
   ['bash', 'Bash', 'Shell', 'Terminal'],
   ['find', 'Glob', 'Find', 'LS'],
   ['grep', 'Grep', 'Search'],

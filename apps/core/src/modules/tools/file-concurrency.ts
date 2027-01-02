@@ -144,23 +144,105 @@ export class FileConcurrencyTracker {
   }
 
   async withPathLock<T>(canonicalPath: string, operation: () => Promise<T>): Promise<T> {
-    const prev = this.pathQueues.get(canonicalPath);
-    let release!: () => void;
-    const gate = new Promise<void>(resolveLock => {
-      release = resolveLock;
-    });
-    const current = prev ? prev.then(() => gate) : gate;
-    this.pathQueues.set(canonicalPath, current);
-    if (prev) await prev;
+    return this.withPathLocks([canonicalPath], operation);
+  }
+
+  /** Acquires sorted per-path mutexes across all target files so multi-file operations never deadlock. */
+  async withPathLocks<T>(canonicalPaths: readonly string[], operation: () => Promise<T>): Promise<T> {
+    const ordered = [...new Set(canonicalPaths)].sort();
+    if (ordered.length === 0) return operation();
+
+    const releases: Array<() => void> = [];
+    for (const pathKey of ordered) {
+      const prev = this.pathQueues.get(pathKey);
+      let release!: () => void;
+      const gate = new Promise<void>(resolveLock => {
+        release = resolveLock;
+      });
+      const current = prev ? prev.then(() => gate) : gate;
+      this.pathQueues.set(pathKey, current);
+      if (prev) await prev;
+      releases.push(() => {
+        release();
+        if (this.pathQueues.get(pathKey) === current) {
+          this.pathQueues.delete(pathKey);
+        }
+      });
+    }
+
     try {
       return await operation();
     } finally {
-      release();
-      if (this.pathQueues.get(canonicalPath) === current) {
-        this.pathQueues.delete(canonicalPath);
-      }
+      for (const release of releases.reverse()) release();
     }
   }
+}
+
+export type StaleReadConflict = {
+  readonly isError: true;
+  readonly output: Array<{ readonly type: 'text'; readonly text: string }>;
+  readonly details: {
+    readonly code: 'stale_read';
+    readonly reason: 'deleted' | 'modified';
+    readonly path: string;
+  };
+};
+
+/**
+ * Checks whether `canonicalPath` on disk still matches `convId`'s last recorded snapshot.
+ * Returns a structured stale-read conflict error when the file was modified or deleted since
+ * it was last read/written by this conversation, or `null` when safe to proceed.
+ */
+export async function checkStaleRead(
+  tracker: FileConcurrencyTracker,
+  convId: string,
+  canonicalPath: string,
+  displayPath: string,
+  toolName: string,
+): Promise<StaleReadConflict | null> {
+  const recorded = tracker.get(convId, canonicalPath);
+  if (!recorded) return null;
+
+  const current = await captureFileSnapshot(canonicalPath).catch(() => null);
+  if (!current) {
+    return {
+      isError: true,
+      output: [
+        {
+          type: 'text',
+          text:
+            `Stale read conflict for "${displayPath}": the file was removed on disk since it was last read or written. ` +
+            `Inspect the current state with \`read\` before calling \`${toolName}\` again.`,
+        },
+      ],
+      details: {
+        code: 'stale_read',
+        reason: 'deleted',
+        path: displayPath,
+      },
+    };
+  }
+  if (current.size !== recorded.size || current.sha256 !== recorded.sha256) {
+    const detail = current.mtimeMs !== recorded.mtimeMs ? 'mtime and content changed' : 'content changed';
+    return {
+      isError: true,
+      output: [
+        {
+          type: 'text',
+          text:
+            `Stale read conflict for "${displayPath}": the file on disk has been modified since it was last read or written ` +
+            `(${detail}, likely by an external edit or another agent). ` +
+            `Call \`read\` to inspect the latest contents before calling \`${toolName}\` again.`,
+        },
+      ],
+      details: {
+        code: 'stale_read',
+        reason: 'modified',
+        path: displayPath,
+      },
+    };
+  }
+  return null;
 }
 
 function extractToolPath(args: unknown): string | undefined {
@@ -236,48 +318,8 @@ export function wrapFileWriteWithStaleCheck(tool: ModuleTool, tracker: FileConcu
       if (!canonicalPath) return tool.execute(args, api, context);
 
       return tracker.withPathLock(canonicalPath, async () => {
-        const recorded = tracker.get(convId, canonicalPath);
-        if (recorded) {
-          const current = await captureFileSnapshot(canonicalPath).catch(() => null);
-          if (!current) {
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text:
-                    `Stale read conflict for "${rawPath}": the file was removed on disk since it was last read or written. ` +
-                    `Inspect the current state with \`read\` before calling \`${tool.name}\` again.`,
-                },
-              ],
-              details: {
-                code: 'stale_read',
-                reason: 'deleted',
-                path: rawPath,
-              },
-            };
-          }
-          if (current.size !== recorded.size || current.sha256 !== recorded.sha256) {
-            const detail = current.mtimeMs !== recorded.mtimeMs ? 'mtime and content changed' : 'content changed';
-            return {
-              isError: true,
-              output: [
-                {
-                  type: 'text',
-                  text:
-                    `Stale read conflict for "${rawPath}": the file on disk has been modified since it was last read or written ` +
-                    `(${detail}, likely by an external edit or another agent). ` +
-                    `Call \`read\` to inspect the latest contents before calling \`${tool.name}\` again.`,
-                },
-              ],
-              details: {
-                code: 'stale_read',
-                reason: 'modified',
-                path: rawPath,
-              },
-            };
-          }
-        }
+        const conflict = await checkStaleRead(tracker, convId, canonicalPath, rawPath, tool.name);
+        if (conflict) return conflict;
 
         const result = await tool.execute(args, api, context);
         if (result.kind === 'sleep' || result.kind === 'wait' || result.isError) return result;

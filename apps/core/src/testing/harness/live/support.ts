@@ -303,5 +303,5 @@ export function toolArgsText(tool: TranscriptTool): string {
 }
 
 export function hasMutationTool(tools: readonly TranscriptTool[]): boolean {
-  return tools.some(tool => tool.name === 'write' || tool.name === 'edit');
+  return tools.some(tool => tool.name === 'apply_patch');
 }

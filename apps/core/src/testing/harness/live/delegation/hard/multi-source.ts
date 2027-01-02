@@ -309,16 +309,24 @@ const allUserTokensGone =
 const otherUserUntouched = cache.getSession('tok-other', 5_000)?.userId === 'usr-2';
 const singleRevokeWorks = cache.revokeToken('tok-other') === true && cache.getSession('tok-other', 5_000) === null;
 
-const ok =
-  validBeforeExpiry &&
-  expiredAtBoundary &&
-  expiredPastBoundary &&
-  zeroTtlRejected &&
-  allUserTokensGone &&
-  otherUserUntouched &&
-  singleRevokeWorks;
+const ttlOk = validBeforeExpiry && expiredAtBoundary && expiredPastBoundary && zeroTtlRejected;
+const revokeOk = allUserTokensGone && otherUserUntouched && singleRevokeWorks;
+const ok = ttlOk && revokeOk;
 
-process.stdout.write(JSON.stringify({ ok }));
+process.stdout.write(
+  JSON.stringify({
+    ok,
+    ttlOk,
+    revokeOk,
+    validBeforeExpiry,
+    expiredAtBoundary,
+    expiredPastBoundary,
+    zeroTtlRejected,
+    allUserTokensGone,
+    otherUserUntouched,
+    singleRevokeWorks,
+  }),
+);
 `;
 
 const WEBHOOK_HIDDEN_PROBE = `
@@ -455,6 +463,19 @@ async function prepareMultiSource(project: string, prompt: string, requireSubage
 
       let authHiddenOk = false;
       let webhookHiddenOk = false;
+      const diagnostics: Record<string, boolean> = {
+        auth_probe_exec_ok: false,
+        auth_probe_ttl: false,
+        auth_probe_valid_before_expiry: false,
+        auth_probe_expired_at_boundary: false,
+        auth_probe_expired_past_boundary: false,
+        auth_probe_zero_ttl_rejected: false,
+        auth_probe_revoke: false,
+        auth_probe_all_user_tokens_gone: false,
+        auth_probe_other_user_untouched: false,
+        auth_probe_single_revoke: false,
+        auth_regression_test_valid: false,
+      };
       await withTempProjectCopy(project, 'wivyn-ms-grade-', async copyDir => {
         const [authProbe, authTests, whProbe, whTests] = await Promise.all([
           runIsolatedNode(copyDir, ['--input-type=module', '-e', AUTH_HIDDEN_PROBE]),
@@ -467,9 +488,32 @@ async function prepareMultiSource(project: string, prompt: string, requireSubage
             BUGGY_DISPATCHER_TS,
           ),
         ]);
-        if (authProbe.ok && authTests) {
+        diagnostics.auth_probe_exec_ok = authProbe.ok;
+        diagnostics.auth_regression_test_valid = authTests;
+        if (authProbe.ok) {
           try {
-            authHiddenOk = (JSON.parse(authProbe.stdout) as { ok?: boolean }).ok === true;
+            const parsed = JSON.parse(authProbe.stdout) as {
+              ok?: boolean;
+              ttlOk?: boolean;
+              revokeOk?: boolean;
+              validBeforeExpiry?: boolean;
+              expiredAtBoundary?: boolean;
+              expiredPastBoundary?: boolean;
+              zeroTtlRejected?: boolean;
+              allUserTokensGone?: boolean;
+              otherUserUntouched?: boolean;
+              singleRevokeWorks?: boolean;
+            };
+            diagnostics.auth_probe_ttl = parsed.ttlOk === true;
+            diagnostics.auth_probe_valid_before_expiry = parsed.validBeforeExpiry === true;
+            diagnostics.auth_probe_expired_at_boundary = parsed.expiredAtBoundary === true;
+            diagnostics.auth_probe_expired_past_boundary = parsed.expiredPastBoundary === true;
+            diagnostics.auth_probe_zero_ttl_rejected = parsed.zeroTtlRejected === true;
+            diagnostics.auth_probe_revoke = parsed.revokeOk === true;
+            diagnostics.auth_probe_all_user_tokens_gone = parsed.allUserTokensGone === true;
+            diagnostics.auth_probe_other_user_untouched = parsed.otherUserUntouched === true;
+            diagnostics.auth_probe_single_revoke = parsed.singleRevokeWorks === true;
+            authHiddenOk = parsed.ok === true && authTests;
           } catch {
             authHiddenOk = false;
           }
@@ -495,7 +539,7 @@ async function prepareMultiSource(project: string, prompt: string, requireSubage
       if (requireSubagents) {
         checks.subagent_executed = (context?.successfulSubagents ?? 0) >= 2;
       }
-      return { checks };
+      return { checks, diagnostics };
     },
   };
 }

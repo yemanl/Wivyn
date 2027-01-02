@@ -36,6 +36,11 @@ async function withScope<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+function addFilePatch(path: string, content: string): string {
+  const lines = content.endsWith('\n') ? content.slice(0, -1).split('\n') : content.split('\n');
+  return ['*** Begin Patch', `*** Add File: ${path}`, ...lines.map(line => `+${line}`), '*** End Patch'].join('\n');
+}
+
 async function createCacheProject(root: string): Promise<string> {
   const project = join(root, 'project');
   await mkdir(project, { recursive: true });
@@ -61,8 +66,8 @@ test('evidence: verified edit settles answered on first pass with zero extra req
       if (index === 0) {
         respondTools(response, {
           id: 'w1',
-          name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'recovered';\n" },
+          name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';\n") },
         });
         return;
       }
@@ -105,8 +110,8 @@ test('evidence: compound shell verification keeps its command, exit code and fin
     const server = await trackedGateway((_body, response, index) => {
       if (index === 0) {
         respondTools(response, {
-          id: 'edit', name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'recovered';\n" },
+          id: 'edit', name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';\n") },
         });
       } else if (index === 1) {
         respondTools(response, { id: 'compound', name: 'bash', arguments: { command } });
@@ -163,7 +168,7 @@ test('evidence: only the unanswered question blocks a turn with an unverified ed
     }));
     const server = await trackedGateway((_body, response, index) => {
       if (!index) respondTools(response,
-        { id: 'edit', name: 'write', arguments: { path: 'cache.mjs', content: 'updated' } },
+        { id: 'edit', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', 'updated') } },
         { id: 'ask', name: 'ask_owner', arguments: { question: 'Which branch?' } });
       else respondText(response, 'Updated cache.mjs.');
     });
@@ -198,8 +203,8 @@ test('evidence: a revert leaves stale verification visible without rejecting the
       if (index === 0) {
         respondTools(response, {
           id: 'w1',
-          name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'recovered';\n" },
+          name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';\n") },
         });
         return;
       }
@@ -215,8 +220,8 @@ test('evidence: a revert leaves stale verification visible without rejecting the
         // Revert back to original baseline content so TurnChangesDoc diff alone would look empty!
         respondTools(response, {
           id: 'w2-revert',
-          name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'stale';\n" },
+          name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'stale';\n") },
         });
         return;
       }
@@ -256,8 +261,8 @@ test('evidence: a voluntary check after the last edit clears stale verification'
       if (index === 0) {
         respondTools(response, {
           id: 'w1',
-          name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'recovered';\n" },
+          name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';\n") },
         });
         return;
       }
@@ -268,8 +273,8 @@ test('evidence: a voluntary check after the last edit clears stale verification'
       if (index === 2) {
         respondTools(response, {
           id: 'w2',
-          name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'recovered'; // comment\n" },
+          name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered'; // comment\n") },
         });
         return;
       }
@@ -336,8 +341,8 @@ test('evidence: positive/negative boundaries never trigger extra requests on cha
         if (tools.length === 0) {
           respondTools(response, {
             id: 'write-note',
-            name: 'write',
-            arguments: { path: 'note.txt', content: 'hello\n' },
+            name: 'apply_patch',
+            arguments: { patch: addFilePatch('note.txt', 'hello\n') },
           });
           return;
         }
@@ -601,7 +606,7 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
         return;
       }
       if (prompt.includes('BRANCH_EDIT') && !tools.length) {
-        respondTools(response, { id: 'branch-edit', name: 'write', arguments: { path: 'cache.mjs', content: 'branch-v2' } });
+        respondTools(response, { id: 'branch-edit', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', 'branch-v2') } });
         return;
       }
       if (prompt.includes('BRANCH_TWO') || prompt.includes('BRANCH_EDIT')) {
@@ -609,7 +614,7 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
         return;
       }
       if (prompt.startsWith('Fix cache.mjs') && !tools.length) {
-        respondTools(response, { id: 'future-edit', name: 'write', arguments: { path: 'cache.mjs', content: 'future' } });
+        respondTools(response, { id: 'future-edit', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', 'future') } });
       } else if (prompt.startsWith('Fix cache.mjs') && tools.length === 1) {
         respondTools(response, { id: 'future-shell', name: 'bash', arguments: { command: 'echo future > future.txt' } });
       } else respondText(response, 'Parent second reply.');
@@ -711,7 +716,7 @@ test('honest review settlement: review-invalid and review-timeout settle failed,
       );
       const server = await trackedGateway((_body, response, index) => {
         if (!index) respondTools(response, {
-          id: 'edit', name: 'write', arguments: { path: 'cache.mjs', content: 'updated' },
+          id: 'edit', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', 'updated') },
         });
         else respondText(response, `Unverified candidate for ${mode}.`);
       });
@@ -838,8 +843,8 @@ test('evidence: an omitted check is recorded without continuing the turn', async
       if (index === 0) {
         respondTools(response, {
           id: 'w1',
-          name: 'write',
-          arguments: { path: 'cache.mjs', content: "export const result = 'recovered';\n" },
+          name: 'apply_patch',
+          arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';\n") },
         });
         return;
       }
@@ -1056,7 +1061,7 @@ test('probe, failed check, shell mutation and tracked file state are independent
       const server = await trackedGateway((_body, response, index) => {
         const command = commands[index];
         if (command === 'write') respondTools(response, {
-          id: 'write', name: 'write', arguments: { path: 'cache.mjs', content: "export const result = 'recovered';" },
+          id: 'write', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';") },
         });
         else if (command) respondTools(response, { id: 'bash' + index, name: 'bash', arguments: { command, ...(command.includes('sleep') ? { timeout: 0.3 } : {}) } });
         else respondText(response, 'Fixed cache.mjs and verified it.');
@@ -1169,7 +1174,7 @@ test('precheck read failure rejects the candidate durably before any regular rev
     const root = await scenarioRoot('ev-precheck-');
     const cap = createContextCapture();
     const server = await trackedGateway((_body, response, index) => {
-      if (!index) respondTools(response, { id: 'write', name: 'write', arguments: { path: 'cache.mjs', content: 'edited' } });
+      if (!index) respondTools(response, { id: 'write', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', 'edited') } });
       else respondText(response, 'Verified.');
     });
     const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
@@ -1227,7 +1232,7 @@ test('command syntax affects observed gaps but never triggers a continuation', a
       const server = await trackedGateway((_body, response, index) => {
         const cmd = index ? commands[index - 1] : 'write';
         const id = 'step-' + index;
-        if (cmd === 'write') respondTools(response, { id, name: 'write', arguments: { path: 'docs/shared.txt', content: id } });
+        if (cmd === 'write') respondTools(response, { id, name: 'apply_patch', arguments: { patch: addFilePatch('docs/shared.txt', id) } });
         else if (cmd) respondTools(response, { id, name: 'bash', arguments: { command: cmd } });
         else respondText(response, 'Done.');
       });
@@ -1267,7 +1272,7 @@ test('a consumed steer cannot borrow an earlier edit and passing check, includin
     const release = barrier();
     const root = await scenarioRoot('ev-steer-scope-');
     const server = await trackedGateway(async (_body, response, index) => {
-      if (!index) respondTools(response, { id: 'edit', name: 'write', arguments: { path: 'cache.mjs', content: "export const result = 'recovered';" } });
+      if (!index) respondTools(response, { id: 'edit', name: 'apply_patch', arguments: { patch: addFilePatch('cache.mjs', "export const result = 'recovered';") } });
       else if (index === 1) respondTools(response, { id: 'check', name: 'bash', arguments: { command: 'node check.mjs' } });
       else if (index === 2) {
         ready.resolve();

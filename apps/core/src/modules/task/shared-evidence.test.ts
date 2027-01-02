@@ -59,18 +59,20 @@ test('Chunk 1 (2.5): shared completion evidence captures direct edit, nested cod
     if (isChild) {
       childStep += 1;
       if (childStep === 1) {
-        // Direct write + nested codemode write in shared workspace
+        // Direct apply_patch + nested codemode apply_patch in shared workspace
         toolTurn(response, [
           {
             id: 'c-edit-1',
-            name: 'write',
-            arguments: { path: 'app.mjs', content: 'export const version = 2;\n' },
+            name: 'apply_patch',
+            arguments: {
+              patch: '*** Begin Patch\n*** Update File: app.mjs\n@@\n-export const version = 1;\n+export const version = 2;\n*** End Patch',
+            },
           },
           {
             id: 'c-cm-1',
             name: 'codemode',
             arguments: {
-              code: 'await tools.write({ path: "helper.mjs", content: "export const helper = 2;\\n" }); return "ok";',
+              code: 'await tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: helper.mjs\\n@@\\n-export const helper = 1;\\n+export const helper = 2;\\n*** End Patch" }); return "ok";',
             },
           },
         ]);

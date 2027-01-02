@@ -452,8 +452,8 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
             { id: 'm9-read', name: 'read', arguments: { path: 'alpha.txt' } },
             {
               id: 'm9-write',
-              name: 'write',
-              arguments: { path: 'gamma.txt', content: 'gamma written\n' },
+              name: 'apply_patch',
+              arguments: { patch: '*** Begin Patch\n*** Add File: gamma.txt\n+gamma written\n*** End Patch' },
             },
             {
               id: 'm9-proc',

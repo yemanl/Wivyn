@@ -18,6 +18,7 @@ import {
   SPAWN_AGENT_TOOL,
   WAIT_AGENT_TOOL,
 } from '@wivyn/protocol';
+import { APPLY_PATCH_TOOL_NAME, extractFileToolPaths } from '../../runtime/apply-patch-paths.js';
 import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
   BACKGROUND_CONTEXT,
@@ -216,11 +217,10 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       if (!agentId || !ownerId) return;
 
       const filePaths: string[] = [];
-      if ((toolName === 'write' || toolName === 'edit') && !result.isError) {
-        const rawPath = (args as { path?: unknown } | undefined)?.path;
-        if (typeof rawPath === 'string' && rawPath.trim()) {
-          const base = cwd ?? sub.projectCwd ?? undefined;
-          filePaths.push(base ? resolve(base, rawPath.trim()) : rawPath.trim());
+      if ((toolName === APPLY_PATCH_TOOL_NAME || toolName === 'write' || toolName === 'edit') && !result.isError) {
+        const base = cwd ?? sub.projectCwd ?? undefined;
+        for (const rawPath of extractFileToolPaths(toolName, args)) {
+          filePaths.push(base ? resolve(base, rawPath) : rawPath);
         }
       } else if (toolName === 'bash') {
         const details = result.details as { observedChanges?: unknown } | undefined;

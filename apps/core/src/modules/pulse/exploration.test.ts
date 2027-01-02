@@ -59,13 +59,21 @@ async function fixture() {
           withUsage(
             toolCalls({
               id: 'synthetic-write',
-              name: 'write',
+              name: 'apply_patch',
               arguments: {
-                path: mode === 'escape' ? escapePath : 'skills/example/SKILL.md',
-                content:
+                patch:
                   mode === 'escape'
-                    ? 'A synthetic outside change.'
-                    : '---\nname: example\ndescription: A synthetic reusable workflow.\n---\nRun the synthetic check.\n',
+                    ? `*** Begin Patch\n*** Add File: ${escapePath}\n+A synthetic outside change.\n*** End Patch`
+                    : [
+                        '*** Begin Patch',
+                        '*** Add File: skills/example/SKILL.md',
+                        '+---',
+                        '+name: example',
+                        '+description: A synthetic reusable workflow.',
+                        '+---',
+                        '+Run the synthetic check.',
+                        '*** End Patch',
+                      ].join('\n'),
               },
             }),
             10,
@@ -79,8 +87,10 @@ async function fixture() {
             withUsage(
               toolCalls({
                 id: `write-${requests}`,
-                name: 'write',
-                arguments: { path: 'note.txt', content: `Step ${loopSteps}` },
+                name: 'apply_patch',
+                arguments: {
+                  patch: `*** Begin Patch\n*** Add File: note.txt\n+Step ${loopSteps}\n*** End Patch`,
+                },
               }),
               25,
             ),
@@ -96,8 +106,10 @@ async function fixture() {
             withUsage(
               toolCalls({
                 id: `write-${requests}`,
-                name: 'write',
-                arguments: { path: 'note.txt', content: `Step ${requests}` },
+                name: 'apply_patch',
+                arguments: {
+                  patch: `*** Begin Patch\n*** Add File: note.txt\n+Step ${requests}\n*** End Patch`,
+                },
               }),
               15,
               10000,
@@ -313,7 +325,7 @@ test('owner admission preempts exploration, preserves its session and idle clock
         .messages.filter((row: { role: string }) => row.role === 'user')
         .every((row: { content: unknown }) => !JSON.stringify(row.content).includes('<inner>')),
     );
-    for (const tool of ['bash', 'write', 'edit', 'spawn_agent'])
+    for (const tool of ['bash', 'apply_patch', 'spawn_agent'])
       assert.match(provider, new RegExp(`"name":"${tool}"`));
     f.ctx.use('models').complete = async input => {
       const data = JSON.parse(input.input);
@@ -388,7 +400,7 @@ test('explorations run to completion without per-run or daily token caps even wh
     assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='next'").get()!.status, 'answered');
     assert.equal(
       await readFile(join(f.root, 'data/sandbox', 'loop', 'note.txt'), 'utf8'),
-      'Step 2',
+      'Step 2\n',
     );
     assert.ok(f.requests >= 4);
   } finally {
@@ -519,7 +531,7 @@ test('an actual exploration write outside the sandbox is visible with before/aft
     await f.selected('outside', 1);
     f.advance(1200000);
     await f.ctx.use('pulse').drainDue();
-    assert.equal(await readFile(join(repo, 'file.txt'), 'utf8'), 'A synthetic outside change.');
+    assert.equal(await readFile(join(repo, 'file.txt'), 'utf8'), 'A synthetic outside change.\n');
     const events = (await f.core.pulse.status({})).events.filter(event => event.kind === 'escape');
     assert.equal(events.length, 1);
     const detail = JSON.parse(events[0]!.detail);

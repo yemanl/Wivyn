@@ -1,6 +1,7 @@
 import { normalize } from 'node:path';
 import type { EntryId, EntryRecord, LiveState } from '@earendil-works/pi-durable';
 import { ASK_TOOL } from '@wivyn/protocol';
+import { APPLY_PATCH_TOOL_NAME, extractFileToolPaths } from '../../runtime/apply-patch-paths.js';
 import {
   CODEMODE_TOOL_NAME,
   commandDigestOf,
@@ -24,7 +25,7 @@ export const MAX_COMPLETION_CONTINUATIONS = 1;
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'bash' | 'subagent_edit';
+  readonly toolName: 'apply_patch' | 'write' | 'edit' | 'bash' | 'subagent_edit';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -504,21 +505,24 @@ export function extractTurnCompletionEvidence(params: {
         toolResultEntryByCallId.set(callId, { entryId: entry.id, isError, details, invalid });
       }
 
-      if ((toolName === 'write' || toolName === 'edit') && !isError) {
-        const rawPath = typeof meta?.arguments.path === 'string' ? meta.arguments.path : '';
-        const matched = matchTrackedFile(rawPath, turnChanges);
-        filesEdited.push({
-          path: matched.path,
-          displayPath: matched.displayPath,
-          toolName,
-          callId,
-          entryId: entry.id,
-          timestamp: ts,
-          viaSubagent: false,
-        });
+      if ((toolName === APPLY_PATCH_TOOL_NAME || toolName === 'write' || toolName === 'edit') && !isError) {
+        const rawPaths = extractFileToolPaths(toolName, meta?.arguments);
+        const targetPaths = rawPaths.length > 0 ? rawPaths : [''];
+        for (const rawPath of targetPaths) {
+          const matched = matchTrackedFile(rawPath, turnChanges);
+          filesEdited.push({
+            path: matched.path,
+            displayPath: matched.displayPath,
+            toolName,
+            callId,
+            entryId: entry.id,
+            timestamp: ts,
+            viaSubagent: false,
+          });
+          shellStates.delete(matched.path);
+          resolutions.set(matched.path, meta?.entryId ?? 0);
+        }
         editOrders.push({ entryId: entry.id });
-        shellStates.delete(matched.path);
-        resolutions.set(matched.path, meta?.entryId ?? 0);
         continue;
       }
 

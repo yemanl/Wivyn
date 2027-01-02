@@ -237,7 +237,7 @@ test('(c) subagent runs codemode in shared workspace while enforcing child tool 
             arguments: {
               code: [
                 `const data = await tools.read({ path: ${JSON.stringify(infoPath)} });`,
-                `await tools.write({ path: ${JSON.stringify(childWritePath)}, content: "WRITTEN_BY_GENERAL_CM\\n" });`,
+                `await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: " + ${JSON.stringify(childWritePath)} + "\\n+WRITTEN_BY_GENERAL_CM\\n*** End Patch" });`,
                 `const check = await tools.read({ path: ${JSON.stringify(childWritePath)} });`,
                 'const blocked = {};',
                 'for (const name of ["memory_write", "ask_owner", "spawn_agent", "followup_task", "interrupt_agent"]) {',
@@ -326,7 +326,7 @@ test('(e) PreToolUse and PostToolUse hooks fire on nested codemode calls and Pre
     [
       'import { readFileSync } from "node:fs";',
       'const payload = JSON.parse(readFileSync(0, "utf8"));',
-      'if (String(payload.args?.path ?? "").includes("blocked.txt")) {',
+      'if (String(payload.args?.patch ?? "").includes("blocked.txt")) {',
       '  process.stdout.write(JSON.stringify({ decision: "block", reason: "denied_by_hook" }));',
       '  process.exit(0);',
       '}',
@@ -338,7 +338,7 @@ test('(e) PreToolUse and PostToolUse hooks fire on nested codemode calls and Pre
     [
       'import { appendFileSync, readFileSync } from "node:fs";',
       'const payload = JSON.parse(readFileSync(0, "utf8"));',
-      `appendFileSync(${JSON.stringify(postLogPath)}, payload.toolName + ":" + String(payload.args?.path ?? "") + "\\n");`,
+      `appendFileSync(${JSON.stringify(postLogPath)}, payload.toolName + ":" + String(payload.args?.patch ?? "") + "\\n");`,
       'process.stdout.write(JSON.stringify({ additionalContext: "POST_HOOK_TAG" }));',
     ].join('\n'),
     'utf8',
@@ -374,10 +374,10 @@ test('(e) PreToolUse and PostToolUse hooks fire on nested codemode calls and Pre
           name: 'codemode',
           arguments: {
             code: [
-              'const okOut = await tools.write({ path: "allowed.txt", content: "OK" });',
+              'const okOut = await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: allowed.txt\\n+OK\\n*** End Patch" });',
               'let blockedMsg = "";',
               'try {',
-              '  await tools.write({ path: "blocked.txt", content: "NO" });',
+              '  await tools.apply_patch({ patch: "*** Begin Patch\\n*** Add File: blocked.txt\\n+NO\\n*** End Patch" });',
               '} catch (e) {',
               '  blockedMsg = String(e.message || e);',
               '}',
@@ -403,11 +403,11 @@ test('(e) PreToolUse and PostToolUse hooks fire on nested codemode calls and Pre
     assert.match(resText, /POST_HOOK_TAG/, 'PostToolUse additionalContext must reach nested tool result');
     assert.match(resText, /denied_by_hook/, 'PreToolUse block must stop nested write');
 
-    assert.equal(await readFile(join(project, 'allowed.txt'), 'utf8'), 'OK');
+    assert.equal(await readFile(join(project, 'allowed.txt'), 'utf8'), 'OK\n');
     await assert.rejects(stat(join(project, 'blocked.txt')), { code: 'ENOENT' });
 
     const postLog = await readFile(postLogPath, 'utf8');
-    assert.match(postLog, /write:allowed\.txt/);
+    assert.match(postLog, /apply_patch:[\s\S]*allowed\.txt/);
     assert.doesNotMatch(postLog, /blocked\.txt/);
   } finally {
     await core.close();

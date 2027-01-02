@@ -12,14 +12,15 @@ import { isRecord } from './helpers.js';
 
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
-for (const target of ['edit', 'codemode']) {
+for (const target of ['apply_patch', 'codemode']) {
   for (const boundary of ['before', 'after']) {
-    for (const overlap of target === 'edit' ? [false] : [false, true]) {
+    for (const overlap of target === 'apply_patch' ? [false] : [false, true]) {
       test('restart ' + boundary + ' ' + target + ' afterTool, overlap=' + overlap, async () => {
         const root = await mkdtemp(join(tmpdir(), 'cm-boundary-'));
         const file = join(root, 'sample.js');
         await writeFile(file, 'let x = 1;');
-        const edit = 'tools.edit({ path: "sample.js", oldText: "x = 1", newText: "x = 2" })';
+        const edit =
+          'tools.apply_patch({ patch: "*** Begin Patch\\n*** Update File: sample.js\\n@@\\n-let x = 1;\\n+let x = 2;\\n*** End Patch" })';
         const verify = 'tools.bash({command:"node --check sample.js"})';
         const code = [
           'await api("read");',
@@ -59,7 +60,7 @@ for (const target of ['edit', 'codemode']) {
               wrap: (tool: ModuleTool): ModuleTool => ({
                 ...tool,
                 async execute(args, api, context) {
-                  if (tool.name === 'edit') edits++;
+                  if (tool.name === 'apply_patch') edits++;
                   const result = await tool.execute(
                     args,
                     tool.name !== 'codemode'
@@ -153,10 +154,10 @@ for (const target of ['edit', 'codemode']) {
             artifactPaths: string[];
             spillPath: string;
           };
-          const rows = details.nestedEvidence.filter(e => e.toolName === 'edit');
+          const rows = details.nestedEvidence.filter(e => e.toolName === 'apply_patch');
           assert.equal(rows.length, 1);
           const row = rows[0]!;
-          if (target === 'edit' && boundary === 'before') {
+          if (target === 'apply_patch' && boundary === 'before') {
             assert.equal(row.uncertainEffect, true);
             assert.equal(details.nestedEvidenceMeta.hasIncompleteEvidence, true);
           } else {
