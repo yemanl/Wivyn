@@ -290,6 +290,10 @@ function trialResult(id: string, liveResult: LiveScenarioResult, state: TrialSta
     outputTokens: liveResult.metrics.outputTokens,
     knownInputTokens: liveResult.metrics.knownInputTokens,
     knownOutputTokens: liveResult.metrics.knownOutputTokens,
+    cacheReadTokens: liveResult.metrics.cacheReadTokens,
+    cacheWriteTokens: liveResult.metrics.cacheWriteTokens,
+    knownCacheReadTokens: liveResult.metrics.knownCacheReadTokens,
+    knownCacheWriteTokens: liveResult.metrics.knownCacheWriteTokens,
     unreportedRequests: liveResult.metrics.unreportedRequests,
     toolCalls: state.totalToolCalls,
     taskCalls: state.totalTaskCalls,
@@ -614,6 +618,13 @@ export function summarizeDelegationEval(results: readonly DelegationTrialResult[
   }
   const knownInputTokens = results.reduce((sum, result) => sum + result.metrics.knownInputTokens, 0);
   const knownOutputTokens = results.reduce((sum, result) => sum + result.metrics.knownOutputTokens, 0);
+  const knownCacheReadTokens = results.reduce((sum, result) => sum + result.metrics.knownCacheReadTokens, 0);
+  const knownCacheWriteTokens = results.reduce(
+    (sum, result) => sum + result.metrics.knownCacheWriteTokens,
+    0,
+  );
+  const allCacheReadComplete = results.every(result => result.metrics.cacheReadTokens !== null);
+  const allCacheWriteComplete = results.every(result => result.metrics.cacheWriteTokens !== null);
   const unreportedRequests = results.reduce((sum, result) => sum + result.metrics.unreportedRequests, 0);
   const allCompactionsObservable = results.every(result => result.metrics.compactions !== null);
   return {
@@ -629,6 +640,10 @@ export function summarizeDelegationEval(results: readonly DelegationTrialResult[
       outputTokens: unreportedRequests === 0 ? knownOutputTokens : null,
       knownInputTokens,
       knownOutputTokens,
+      cacheReadTokens: allCacheReadComplete ? knownCacheReadTokens : null,
+      cacheWriteTokens: allCacheWriteComplete ? knownCacheWriteTokens : null,
+      knownCacheReadTokens,
+      knownCacheWriteTokens,
       unreportedRequests,
       elapsedMs: results.reduce((sum, result) => sum + result.metrics.elapsedMs, 0),
       timeouts: counts.timeouts,

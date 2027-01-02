@@ -27,12 +27,20 @@ export type LiveScenarioResult = Omit<ScenarioResult, 'metrics'> & {
   readonly metrics: ScenarioResult['metrics'] & {
     readonly knownInputTokens: number;
     readonly knownOutputTokens: number;
+    readonly cacheReadTokens: number | null;
+    readonly cacheWriteTokens: number | null;
+    readonly knownCacheReadTokens: number;
+    readonly knownCacheWriteTokens: number;
   };
 };
 
 export type LiveMeterCall = {
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
+  readonly cacheRead?: number | null;
+  readonly cacheWrite?: number | null;
+  readonly httpStatus?: number;
+  readonly elapsedMs?: number;
 };
 
 export type LiveMeter = {

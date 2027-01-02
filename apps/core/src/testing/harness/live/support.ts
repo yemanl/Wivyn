@@ -36,6 +36,10 @@ export type LoadedLiveModel = {
 export type MeterCall = {
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
+  readonly cacheRead?: number | null;
+  readonly cacheWrite?: number | null;
+  readonly httpStatus?: number;
+  readonly elapsedMs?: number;
 };
 
 export type UsageSummary = {
@@ -44,6 +48,10 @@ export type UsageSummary = {
   readonly outputTokens: number | null;
   readonly knownInputTokens: number;
   readonly knownOutputTokens: number;
+  readonly cacheReadTokens: number | null;
+  readonly cacheWriteTokens: number | null;
+  readonly knownCacheReadTokens: number;
+  readonly knownCacheWriteTokens: number;
   readonly unreportedRequests: number;
 };
 
@@ -139,18 +147,35 @@ export async function writeLiveHome(
   });
 }
 
+const hasFiniteNumber = (value: number | null | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
 export function summarizeLiveUsage(calls: readonly MeterCall[]): UsageSummary {
   const knownInputTokens = calls.reduce((total, call) => total + (call.inputTokens ?? 0), 0);
   const knownOutputTokens = calls.reduce((total, call) => total + (call.outputTokens ?? 0), 0);
+  const knownCacheReadTokens = calls.reduce(
+    (total, call) => total + (hasFiniteNumber(call.cacheRead) ? call.cacheRead : 0),
+    0,
+  );
+  const knownCacheWriteTokens = calls.reduce(
+    (total, call) => total + (hasFiniteNumber(call.cacheWrite) ? call.cacheWrite : 0),
+    0,
+  );
   const unreportedRequests = calls.filter(
     call => call.inputTokens === null || call.outputTokens === null,
   ).length;
+  const allCacheReadReported = calls.every(call => hasFiniteNumber(call.cacheRead));
+  const allCacheWriteReported = calls.every(call => hasFiniteNumber(call.cacheWrite));
   return {
     requests: calls.length,
     inputTokens: unreportedRequests === 0 ? knownInputTokens : null,
     outputTokens: unreportedRequests === 0 ? knownOutputTokens : null,
     knownInputTokens,
     knownOutputTokens,
+    cacheReadTokens: allCacheReadReported ? knownCacheReadTokens : null,
+    cacheWriteTokens: allCacheWriteReported ? knownCacheWriteTokens : null,
+    knownCacheReadTokens,
+    knownCacheWriteTokens,
     unreportedRequests,
   };
 }

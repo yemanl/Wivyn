@@ -192,6 +192,10 @@ test('keeps missing usage visible instead of treating it as zero', () => {
       outputTokens: null,
       knownInputTokens: 10,
       knownOutputTokens: 13,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      knownCacheReadTokens: 0,
+      knownCacheWriteTokens: 0,
       unreportedRequests: 1,
     },
   );
@@ -201,8 +205,30 @@ test('keeps missing usage visible instead of treating it as zero', () => {
     outputTokens: 3,
     knownInputTokens: 7,
     knownOutputTokens: 3,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    knownCacheReadTokens: 0,
+    knownCacheWriteTokens: 0,
     unreportedRequests: 0,
   });
+  assert.deepEqual(
+    summarizeLiveUsage([
+      { inputTokens: 100, outputTokens: 20, cacheRead: 60, cacheWrite: 10 },
+      { inputTokens: 80, outputTokens: 15, cacheRead: 40, cacheWrite: null },
+    ]),
+    {
+      requests: 2,
+      inputTokens: 180,
+      outputTokens: 35,
+      knownInputTokens: 180,
+      knownOutputTokens: 35,
+      cacheReadTokens: 100,
+      cacheWriteTokens: null,
+      knownCacheReadTokens: 100,
+      knownCacheWriteTokens: 10,
+      unreportedRequests: 0,
+    },
+  );
 });
 
 test('counts option facts only when each option carries both requested values', () => {

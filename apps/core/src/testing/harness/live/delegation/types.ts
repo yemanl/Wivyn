@@ -72,6 +72,10 @@ export type DelegationMetrics = {
   readonly outputTokens: number | null;
   readonly knownInputTokens: number;
   readonly knownOutputTokens: number;
+  readonly cacheReadTokens: number | null;
+  readonly cacheWriteTokens: number | null;
+  readonly knownCacheReadTokens: number;
+  readonly knownCacheWriteTokens: number;
   readonly unreportedRequests: number;
   readonly toolCalls: number;
   readonly taskCalls: number;
@@ -132,6 +136,10 @@ export type DelegationSummary = DelegationCounts & {
     readonly outputTokens: number | null;
     readonly knownInputTokens: number;
     readonly knownOutputTokens: number;
+    readonly cacheReadTokens: number | null;
+    readonly cacheWriteTokens: number | null;
+    readonly knownCacheReadTokens: number;
+    readonly knownCacheWriteTokens: number;
     readonly unreportedRequests: number;
     readonly elapsedMs: number;
     readonly timeouts: number;
