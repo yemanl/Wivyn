@@ -157,7 +157,8 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
 
     const sysPrompt = systemTextOf(capturedBodies[0]!);
     assert.match(sysPrompt, /<codemode>/);
-    assert.match(sysPrompt, /looping over many files/i);
+    assert.match(sysPrompt, /multi-file loops/i);
+    assert.doesNotMatch(sysPrompt, /exploration_defer/);
     assert.doesNotMatch(
       sysPrompt,
       /context budget|remaining tokens|context occupancy|wrap up early/i,

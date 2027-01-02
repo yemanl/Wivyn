@@ -88,7 +88,7 @@ export function mcpModule(options: McpModuleOptions = {}) {
       contributes: {
         'automations.eventSource': eventSource,
       },
-      sections: [
+      tailSections: [
         section('mcp', () => renderConnectorCatalogSection(ctx.home, manager.staticCatalog()), {
           tag: false,
         }),

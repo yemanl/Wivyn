@@ -732,6 +732,8 @@ export default defineModule(ctx => {
         }
         return undefined;
       }),
+    ],
+    tailSections: [
       section('environment', input =>
         [
           `Working directory: ${input.env?.cwd ?? homedir()}`,

@@ -151,7 +151,7 @@ export default defineModule(ctx => {
   return {
     name: 'memory',
     description: 'Searches past conversations and owns the durable typed memory store.',
-    sections: [
+    tailSections: [
       section('typed_memory', async input => {
         if (!mind) return undefined;
         let isChild = false;

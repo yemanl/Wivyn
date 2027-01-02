@@ -7,6 +7,58 @@ import { parseMetadata } from './metadata.js';
 
 const SKILL_BYTES = 131_072;
 const MAX_SKILLS = 256;
+export const MAX_SKILL_DESCRIPTION_CHARS = 120;
+export const MAX_SKILLS_PROMPT_CHARS = 12_000;
+
+function truncateOneLine(text: string, maxChars: number): string {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+/** Compact, budget-bounded skills catalog for the `<skills>` prompt section. */
+export function formatSkillsPromptSection(
+  metadata: readonly Omit<FileSkill, 'instructions'>[],
+  maxChars: number = MAX_SKILLS_PROMPT_CHARS,
+): string {
+  const header =
+    "Skills are reusable workflows. Read a skill's SKILL.md with `read` when it matches the task (or first when a message starts with `/<name>`). " +
+    'Each skill folder holds SKILL.md plus optional references or scripts. Create or edit skills with `apply_patch` using YAML frontmatter (`name`, `description`).';
+
+  if (metadata.length === 0) {
+    return `${header}\nAvailable skills: none.`;
+  }
+
+  const lines: string[] = [header, 'Available skills:'];
+  let used = header.length + 1 + 'Available skills:'.length;
+  const footerReserve = 120;
+  let omitted = 0;
+
+  for (let i = 0; i < metadata.length; i++) {
+    const skill = metadata[i]!;
+    const scope = skill.scope ?? 'global';
+    const desc = truncateOneLine(skill.description, MAX_SKILL_DESCRIPTION_CHARS);
+    const metaTag = skill.origin ? `${scope}, origin: ${skill.origin}` : scope;
+    const cmdsTag =
+      skill.commands && skill.commands.length > 0
+        ? ` (cmds: ${skill.commands.slice(0, 4).join(', ')}${skill.commands.length > 4 ? ', …' : ''})`
+        : '';
+    const line = `- ${skill.name} (${metaTag}): ${desc}${cmdsTag} [${skill.path}]`;
+    const remaining = metadata.length - i;
+    const reserve = remaining > 1 ? footerReserve : 0;
+    if (used + 1 + line.length + reserve > maxChars) {
+      omitted = remaining;
+      break;
+    }
+    lines.push(line);
+    used += 1 + line.length;
+  }
+
+  if (omitted > 0) {
+    lines.push(`- ... (${omitted} more skills omitted due to prompt budget; inspect ~/.wivyn/skills or ~/.agents/skills)`);
+  }
+  return lines.join('\n');
+}
 
 export type SkillsApi = {
   /** Every valid Skill's metadata, without instructions. */
@@ -151,18 +203,12 @@ export default defineModule(async ctx => {
   return {
     name: 'skills',
     description: `File Skills: reusable workflows in ${root}, ~/.agents/skills, and project .agents/skills/.wivyn/skills.`,
-    sections: [section('skills', async ({ env }) => {
-      const metadata = await list({ cwd: env?.cwd });
-      return `Skills are reusable workflows. All valid skills are available. When a skill matches your task, use read on its path to load the instructions. A message that starts with /<name> of a skill asks for that skill: load it first. Each skill's directory (<skill-base-dir>) holds its SKILL.md along with any reference guides or executable scripts. Create and edit skills with apply_patch; start with YAML frontmatter containing name and description. Keep the name equal to its directory name. Full instructions belong below the frontmatter, not in the description. A skill with an origin was drafted by that part of Wivyn; fix it when it is wrong.\nAvailable skills (metadata only): ${JSON.stringify(metadata.map(({ name, description, origin, path, scope, commands }) => ({
-        name,
-        description,
-        path,
-        baseDir: dirname(path),
-        ...origin ? { origin } : {},
-        ...scope ? { scope } : {},
-        ...commands?.length ? { commands } : {},
-      })))}`;
-    }, { tag: false })],
+    tailSections: [
+      section('skills', async ({ env }) => {
+        const metadata = await list({ cwd: env?.cwd });
+        return formatSkillsPromptSection(metadata);
+      }),
+    ],
     methods: serve(skills, {
       list: async input => list(input),
       read: async ({ name, ...options }) => read(name, options),

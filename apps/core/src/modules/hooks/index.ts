@@ -36,11 +36,10 @@ export type {
 
 const MAX_RESULT_SUMMARY_CHARS = 1000;
 
-function buildHooksGuide(home: string): string {
-  return [
-    `Lifecycle hooks (\`PreToolUse\`, \`PostToolUse\`, \`TurnEnd\`/\`Stop\`, \`PreCompact\`) merge & hot-reload from \`${home}/hooks.json\` and \`<project>/.wivyn/hooks.json\`: \`{"hooks":{"<Event>":[{"matcher":"bash|edit|*","hooks":[{"type":"command","command":"..."}]}]}}\` (or \`type:"http",url\`).`,
-    'Matchers accept regex & Claude aliases (`Bash`/`Edit`/`Write`/`Read`). Stdin JSON: `{event,toolName,args,resultSummary,cwd,conversationId}` (env: `WIVYN_HOOK_EVENT`, `WIVYN_PROJECT_DIR`). `PreToolUse` exit 2 or `{"decision":"block","reason"}` blocks; `PostToolUse` `{"additionalContext"}` appends a `[Hook]` note.',
-  ].join('\n');
+function formatActiveHooksSummary(home: string, active: readonly ResolvedHookRule[]): string | undefined {
+  if (active.length === 0) return undefined;
+  const events = [...new Set(active.map(rule => rule.event))].join(', ');
+  return `Active lifecycle hooks: ${active.length} enabled (${events}) from ${home}/hooks.json and project .wivyn/hooks.json; PreToolUse hooks may block a call and PostToolUse hooks may append a [Hook] note.`;
 }
 
 async function mtimeKey(path: string | null): Promise<string> {
@@ -303,7 +302,12 @@ export default defineModule(ctx => {
     name: 'hooks',
     description:
       'Deterministic lifecycle hooks (PreToolUse, PostToolUse, TurnEnd, PreCompact) from global and project hooks.json.',
-    sections: [section('hooks', () => buildHooksGuide(home))],
+    sections: [
+      section('hooks', async input => {
+        const { rules } = await loadRulesResult(input?.env?.cwd);
+        return formatActiveHooksSummary(home, rules.filter(rule => rule.enabled));
+      }),
+    ],
     wraps: [{ all: true, wrap: wrapTool }],
     hooks: [
       hook(CompactionTask, {

@@ -237,6 +237,8 @@ export default defineModule(ctx => {
     api,
     sections: [
       section('schedule_guide', () => SCHEDULE_GUIDE),
+    ],
+    tailSections: [
       section('schedule', () => api.promptSummary(ctx.now())),
     ],
     tools: scheduleTools(

@@ -65,15 +65,27 @@ export { CODEMODE_TOOL_NAME };
  */
 const PI_INTERNAL_MAX_OUTPUT_TOKENS = 250_000;
 
-const CODEMODE_GUIDANCE = [
-  'Use `codemode` to run short JavaScript scripts that invoke your tools as `await tools.<name>(args)` when:',
-  '- looping over many files or paths to inspect, filter, or aggregate results,',
-  '- filtering, joining, or summarizing large tool or connector outputs before returning a concise result, or',
-  '- chaining 3+ dependent tool calls without intermediate model round-trips.',
-  'Prefer direct tool calls for 1-2 simple calls or when direct streaming or diff presentation is clearest.',
-  'Nested calls remain subject to the active subagent restrictions.',
-  'Tools `ask_owner`, `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`, `list_agents`, `routine_report_silent`, `exploration_defer`, and `codemode` are model-only and cannot be called from scripts.',
-].join('\n');
+const MODEL_ONLY_PROMPT_TOOLS = [
+  'ask_owner',
+  'spawn_agent',
+  'send_message',
+  'followup_task',
+  'wait_agent',
+  'interrupt_agent',
+  'list_agents',
+  'codemode',
+] as const;
+
+function renderCodemodeGuidance(offeredToolNames: ReadonlySet<string>): string {
+  const modelOnly = MODEL_ONLY_PROMPT_TOOLS.filter(name => offeredToolNames.has(name));
+  const lines = [
+    'Use `codemode` (`await tools.<name>(args)`) for multi-file loops, filtering/aggregating large tool or connector outputs, or 3+ dependent calls; prefer direct tool calls for 1-2 simple calls.',
+  ];
+  if (modelOnly.length > 0) {
+    lines.push(`Model-only (unavailable in scripts): ${modelOnly.map(name => `\`${name}\``).join(', ')}.`);
+  }
+  return lines.join('\n');
+}
 
 /**
  * Durable Code Mode (ADR-0039): exposes the `codemode` tool powered by Pi Durable's replayable
@@ -327,7 +339,9 @@ export default defineModule(ctx => {
       section('codemode', async (input, renderCtx) => {
         if (!input.agent.tools.some(t => t.name === CODEMODE_TOOL_NAME)) return undefined;
         const baseText = baseSection ? await baseSection.render(input, renderCtx) : undefined;
-        return baseText ? `${baseText}\n\n${CODEMODE_GUIDANCE}` : CODEMODE_GUIDANCE;
+        const offered = new Set(input.agent.tools.map(t => t.name));
+        const guidance = renderCodemodeGuidance(offered);
+        return baseText ? `${baseText}\n\n${guidance}` : guidance;
       }),
     ],
     hooks: [

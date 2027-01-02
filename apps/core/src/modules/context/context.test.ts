@@ -222,3 +222,47 @@ test('global home AGENTS.md loads before project AGENTS.md and deduplicates when
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('system prompt places dynamic tail sections after static guides, omits empty feature_map/hooks, tags skills, and avoids stale tool leaks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-prompt-layout-'));
+  const prompts: string[] = [];
+  const server = await gateway((body, response) => {
+    prompts.push(systemTextOf(body));
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Done.'));
+  });
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const conversationId = await core.root();
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Check layout.' }),
+    );
+    await settled(core, conversationId);
+    const prompt = prompts[0]!;
+
+    // No empty <feature_map> or inactive <hooks> sections.
+    assert.equal(prompt.includes('<feature_map>'), false, 'empty feature_map section must be omitted');
+    assert.equal(prompt.includes('<hooks>'), false, 'hooks section must be omitted when no hooks are active');
+    // No stale tool names or background-only tool leaks in normal owner turns.
+    assert.equal(prompt.includes('exploration_defer'), false, 'ordinary prompt must not leak exploration_defer');
+    assert.equal(prompt.includes('bash|edit'), false, 'prompt must not reference removed edit tool');
+    assert.equal(prompt.includes('{"provider":"searxng"'), false, 'web section must not dump web.json schema');
+    // <skills> is properly tagged and compact.
+    assert.match(prompt, /<skills>\n[\s\S]*<\/skills>/);
+    // Cache-first ordering: static sections precede dynamic tail, and <environment> is strictly last.
+    const idxTask = prompt.indexOf('<task>');
+    const idxWeb = prompt.indexOf('<web>');
+    const idxProcesses = prompt.indexOf('<processes>');
+    const idxAutomations = prompt.indexOf('<automations>');
+    const idxChannels = prompt.indexOf('<channels>');
+    const idxSkills = prompt.indexOf('<skills>');
+    const idxEnv = prompt.indexOf('<environment>');
+    assert.ok(idxTask > 0 && idxWeb > idxTask && idxProcesses > idxWeb && idxAutomations > idxProcesses);
+    assert.ok(idxChannels > idxAutomations && idxSkills > idxChannels && idxEnv > idxSkills);
+    assert.ok(prompt.trimEnd().endsWith('</environment>'), '<environment> must be the final section in system prompt');
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

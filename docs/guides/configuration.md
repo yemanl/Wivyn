@@ -79,7 +79,13 @@ Core trims each file and truncates above 20,000 characters:
   once supplied. See the [config parser](../../apps/core/src/modules/mcp/config.ts) and
   [secret resolver](../../apps/core/src/modules/mcp/secrets.ts). Changes through settings
   [reconcile live connections](../architecture/extensions.md). Commands run as the owner.
-- **Hooks** can come from `hooks.json`, a project's `.wivyn/hooks.json` or both.
+- **Hooks** merge and hot-reload from `<home>/hooks.json`, a project's `.wivyn/hooks.json`, or both.
+  Supported events are `PreToolUse`, `PostToolUse`, `TurnEnd` (`Stop`), and `PreCompact`. Matchers
+  accept regex patterns over Wivyn tool names (for example `bash|apply_patch|*`, plus Claude Code
+  aliases) and run `command` or `http` hooks with stdin JSON `{event, toolName, args, resultSummary,
+  cwd, conversationId}`. `PreToolUse` exit code 2 or `{"decision":"block","reason"}` blocks the call;
+  `PostToolUse` `{"additionalContext"}` appends a `[Hook]` note. Core only injects a one-line summary
+  into the system prompt when at least one hook is active.
 - **LSP** uses built-in language servers and custom entries in `lsp.json`.
   [Extension boundaries](../architecture/extensions.md) explain what each mechanism contributes.
 - **Web** settings select a search provider. For SearXNG supply the instance URL.
