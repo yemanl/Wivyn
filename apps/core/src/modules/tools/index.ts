@@ -9,6 +9,11 @@ import { wrapReadTool } from './read-format.js';
 import { searchTools } from './search.js';
 import { LspManager } from './lsp-manager.js';
 import { createLspTool, wrapFileWriteWithDiagnostics } from './lsp-tool.js';
+import {
+  FileConcurrencyTracker,
+  wrapFileWriteWithStaleCheck,
+  wrapReadWithSnapshot,
+} from './file-concurrency.js';
 import { getGitStatus, NOT_A_GIT_REPO } from './git.js';
 
 /** What each coding tool does to files and how its output reads. `bash` can do anything. */
@@ -45,10 +50,13 @@ export default defineModule(ctx => {
     onChange: emitLspChanged,
     now: ctx.now,
   });
+  const fileConcurrency = new FileConcurrencyTracker();
   const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
     const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
-    if (tool.name === 'read') return wrapReadTool(tool);
-    if (tool.name === 'write' || tool.name === 'edit') return wrapFileWriteWithDiagnostics(tool, lsp);
+    if (tool.name === 'read') return wrapReadWithSnapshot(wrapReadTool(tool), fileConcurrency);
+    if (tool.name === 'write' || tool.name === 'edit') {
+      return wrapFileWriteWithStaleCheck(wrapFileWriteWithDiagnostics(tool, lsp), fileConcurrency);
+    }
     return tool;
   });
   const resolveRoot = async (conversationId?: string, cwd?: string): Promise<string | null> => {

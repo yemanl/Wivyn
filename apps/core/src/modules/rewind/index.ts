@@ -204,20 +204,42 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         throw new ModuleError('untrackable_rewind_path');
       }
 
+      const current = await inspectFileState(step.path, changes().blobs(), { storeBlob: false });
+      if (current.state.kind === 'untrackable') {
+        throw new ModuleError('untrackable_rewind_path');
+      }
+
+      // Idempotent crash recovery: if the disk write/delete already landed before the journal step commit,
+      // treat the step as applied without failing or re-mutating disk.
       if (step.action === 'delete') {
-        if (existingStat) {
-          await unlink(step.path);
+        if (current.state.kind === 'absent') {
+          return;
         }
+        if (step.expectedCurrent && !statesEqual(current.state, step.expectedCurrent)) {
+          throw new ModuleError('rewind_disk_state_changed');
+        }
+        await unlink(step.path);
         return;
       }
 
       if (!step.blobHash) throw new ModuleError('missing_baseline_blob');
+      const mode = step.mode ?? 0o644;
+      if (
+        current.state.kind === 'file' &&
+        current.state.sha256 === step.blobHash &&
+        current.state.mode === mode
+      ) {
+        return;
+      }
+      if (step.expectedCurrent && !statesEqual(current.state, step.expectedCurrent)) {
+        throw new ModuleError('rewind_disk_state_changed');
+      }
+
       const bytes = await changes().readBlob(step.blobHash);
       if (!bytes) throw new ModuleError('missing_baseline_blob');
 
       const parentDir = dirname(step.path);
       await mkdir(parentDir, { recursive: true });
-      const mode = step.mode ?? 0o644;
       const tempPath = join(parentDir, `.wivyn-rewind-${randomUUID()}.tmp`);
 
       const handle = await open(tempPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, mode);
@@ -234,6 +256,23 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         await rm(tempPath, { force: true }).catch(() => {});
         throw err;
       }
+    }
+
+    async function convergeFailedJournal(operationId: string, error: unknown): Promise<void> {
+      const reason = recoveryErrorCode(error);
+      await ctx.harness().commit(async tx => {
+        const doc = await tx.doc(RewindJournalDoc);
+        const target = doc.entries.find(e => e.operationId === operationId);
+        if (target?.status !== 'pending') return;
+        // Never leave unapplied blind disk writes armed across an open session where the owner may keep editing,
+        // and never retry permanent errors forever. Only pure post-disk DB/mind steps with transient failures retry.
+        const hasUnappliedFileSteps = target.steps.some(step => !step.applied);
+        if (hasUnappliedFileSteps || PERMANENT_RECOVERY_ERRORS.has(reason)) {
+          target.status = 'failed';
+          target.failedReason = reason;
+          pruneFinishedJournalEntries(doc.entries, target.operationId);
+        }
+      }, context);
     }
 
     async function driveJournalToCompletion(
@@ -264,15 +303,20 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         if (!currentEntry) throw new Error(`missing_rewind_journal_entry:${operationId}`);
         const step = currentEntry.steps[i]!;
         if (!step.applied) {
-          await applySingleStep(step);
-          await ctx.harness().commit(async tx => {
-            const doc = await tx.doc(RewindJournalDoc);
-            const target = doc.entries.find(e => e.operationId === operationId);
-            if (!target || target.steps[i]?.applied) return;
-            target.steps[i]!.applied = true;
-            if (step.action === 'restore') target.restored.push(step.path);
-            else target.deleted.push(step.path);
-          }, context);
+          try {
+            await applySingleStep(step);
+            await ctx.harness().commit(async tx => {
+              const doc = await tx.doc(RewindJournalDoc);
+              const target = doc.entries.find(e => e.operationId === operationId);
+              if (!target || target.steps[i]?.applied) return;
+              target.steps[i]!.applied = true;
+              if (step.action === 'restore') target.restored.push(step.path);
+              else target.deleted.push(step.path);
+            }, context);
+          } catch (error) {
+            await convergeFailedJournal(operationId, error);
+            throw error;
+          }
         }
         if (injectFaults && i === 0) {
           await options.onFault?.('after_first_file');
@@ -281,23 +325,33 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
 
       if (injectFaults) await options.onFault?.('before_fork');
 
-      await conversations().forkUnlocked({
-        conversationId: initial.conversationId,
-        requestId: initial.requestId,
-        title: initial.forkTitle,
-        forkConversationId: initial.forkedConversationId,
-        select: true,
-      });
+      try {
+        await conversations().forkUnlocked({
+          conversationId: initial.conversationId,
+          requestId: initial.requestId,
+          title: initial.forkTitle,
+          forkConversationId: initial.forkedConversationId,
+          select: true,
+        });
+      } catch (error) {
+        await convergeFailedJournal(operationId, error);
+        throw error;
+      }
 
       const handlers = ctx.contributions('rewind.after');
       for (let index = initial.afterApplied; index < handlers.length; index++) {
-        await handlers[index]!({
-          operationId: initial.operationId,
-          conversationId: initial.conversationId,
-          forkedConversationId: initial.forkedConversationId,
-          turns: initial.undoneTurns,
-          mode: initial.eraseMind ? 'erase' : 'remember',
-        });
+        try {
+          await handlers[index]!({
+            operationId: initial.operationId,
+            conversationId: initial.conversationId,
+            forkedConversationId: initial.forkedConversationId,
+            turns: initial.undoneTurns,
+            mode: initial.eraseMind ? 'erase' : 'remember',
+          });
+        } catch (error) {
+          await convergeFailedJournal(operationId, error);
+          throw error;
+        }
         if (injectFaults) await options.onFault?.('after_mind');
         await ctx.harness().commit(async tx => {
           const doc = await tx.doc(RewindJournalDoc);
@@ -327,6 +381,19 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
       name: 'rewind',
       description:
         'Safe conversation and file rewind with post-state conflict detection and crash-recoverable apply journal.',
+      contributes: {
+        'changes.referencedBlobs': async () => {
+          const journal = await ctx.harness().snapshot(RewindJournalDoc, context);
+          const refs = new Set<string>();
+          for (const entry of journal?.entries ?? []) {
+            if (entry.status !== 'pending') continue;
+            for (const step of entry.steps) {
+              if (step.blobHash) refs.add(step.blobHash);
+            }
+          }
+          return refs;
+        },
+      },
       methods: serve(contract, {
         async preview({ conversationId, requestId }) {
           const { preview } = await evaluatePlan(conversationId, requestId);
@@ -396,13 +463,19 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
                     }
                   }
                   if (file.action === 'delete') {
-                    steps.push({ path: file.path, action: 'delete', applied: false });
+                    steps.push({
+                      path: file.path,
+                      action: 'delete',
+                      expectedCurrent: structuredClone(file.currentState),
+                      applied: false,
+                    });
                   } else if (file.targetBaseline.kind === 'file' && file.targetBaseline.blobHash) {
                     steps.push({
                       path: file.path,
                       action: 'restore',
                       blobHash: file.targetBaseline.blobHash,
                       mode: file.targetBaseline.mode,
+                      expectedCurrent: structuredClone(file.currentState),
                       applied: false,
                     });
                   } else {
@@ -460,19 +533,7 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
           } catch (error) {
             const reason = recoveryErrorCode(error);
             console.error('rewind recovery failed', entry.operationId, reason);
-            await ctx.harness().commit(async tx => {
-              const doc = await tx.doc(RewindJournalDoc);
-              const target = doc.entries.find(e => e.operationId === entry.operationId);
-              if (target?.status !== 'pending') return;
-              // Never leave unapplied blind disk writes armed across an open session where the owner may keep editing,
-              // and never retry permanent errors forever. Only pure post-disk DB/mind steps with transient failures retry.
-              const hasUnappliedFileSteps = target.steps.some(step => !step.applied);
-              if (hasUnappliedFileSteps || PERMANENT_RECOVERY_ERRORS.has(reason)) {
-                target.status = 'failed';
-                target.failedReason = reason;
-                pruneFinishedJournalEntries(doc.entries, target.operationId);
-              }
-            }, context);
+            await convergeFailedJournal(entry.operationId, error);
           }
         }
       },

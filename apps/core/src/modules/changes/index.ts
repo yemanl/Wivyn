@@ -70,8 +70,11 @@ export type ChangesApi = {
   gcBlobs(): Promise<number>;
 };
 
+export type ReferencedBlobsContributor = () => Iterable<string> | Promise<Iterable<string>>;
+
 declare module '../../runtime/module.js' {
   interface ModuleApis { changes: ChangesApi }
+  interface ContributionPoints { 'changes.referencedBlobs': ReferencedBlobsContributor }
 }
 
 function summarizeTurn(turn: TurnChangeRecord): TurnChangesSummary {
@@ -160,6 +163,11 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
               refs.add(file.baseline.blobHash);
             }
           }
+        }
+      }
+      for (const collect of ctx.contributions('changes.referencedBlobs')) {
+        for (const hash of await collect()) {
+          refs.add(hash);
         }
       }
       return refs;
