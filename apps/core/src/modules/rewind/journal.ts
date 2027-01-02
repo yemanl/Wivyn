@@ -1,4 +1,5 @@
 import { errorCode, ModuleError, type RewindMode } from '@wivyn/protocol';
+import type { ObservedFileState } from '../../runtime/file-observe.js';
 import type { TurnRef } from '../../runtime/mind.js';
 import { defineDoc } from '../../runtime/module.js';
 
@@ -7,6 +8,8 @@ export type JournalStep = {
   action: 'restore' | 'delete';
   blobHash?: string;
   mode?: number;
+  /** Disk state verified when the journal was created, used to prevent blind overwrites on crash replay. */
+  expectedCurrent?: ObservedFileState;
   applied: boolean;
 };
 
@@ -37,6 +40,7 @@ export const PERMANENT_RECOVERY_ERRORS = new Set([
   'untrackable_rewind_path',
   'unknown_rewind_operation',
   'conversation_archived',
+  'rewind_disk_state_changed',
 ]);
 
 export function failedJournalError(reason: string | undefined): ModuleError {
