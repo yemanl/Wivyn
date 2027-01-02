@@ -192,7 +192,7 @@ export const Admissions = defineDoc<{
 /**
  * Public conversation metadata by public ID, with the native Pi Durable ID behind each. The root comes first. A child
  * conversation, which a Module runs for one of its calls (a subagent), names its `parent`; it is read like any other but
- * never listed.
+ * only listed after explicit promotion.
  */
 export const RegistrySchema = z
   .strictObject({

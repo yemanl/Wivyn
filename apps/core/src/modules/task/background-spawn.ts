@@ -142,6 +142,7 @@ export async function spawnSubagent(
 
     const description = deriveShortDescription(input.message, input.taskName);
     pendingRow = ledger.insertPending({
+      workingDir: input.projectCwd,
       id: input.agentId,
       treeId: input.treeId,
       ownerConversationId: input.ownerConversationId,
@@ -237,7 +238,7 @@ export async function spawnSubagent(
           childConversationId = existing.conversationId;
         } else {
           const offeredTools = toolsFor(input.parentAgent.tools);
-          const childCwd = input.projectCwd ?? undefined;
+          const childCwd = current.workingDir ?? undefined;
           const childModel = input.resolvedModel ?? input.parentAgent.model;
           const instructions = childInstructions({
             taskName: input.taskName,
@@ -254,7 +255,7 @@ export async function spawnSubagent(
             subDoc.parentNativeId = input.parentNativeId as number;
             subDoc.delegatedTask = input.message;
             subDoc.delegatedRequestId = input.childRequestId;
-            subDoc.projectCwd = input.projectCwd ?? null;
+            subDoc.projectCwd = current.workingDir;
             if (ctx.has('todo')) {
               await ctx.use('todo').writeInTx(tx, native, []);
             }
@@ -264,6 +265,7 @@ export async function spawnSubagent(
               requestId: input.childRequestId,
               message: input.message,
               backgroundTaskId: input.agentId,
+              projectCwd: current.workingDir,
             });
           };
 

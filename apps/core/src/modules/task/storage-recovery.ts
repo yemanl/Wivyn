@@ -50,6 +50,12 @@ export async function migrateSubagentStorage(
       harness.snapshot(AgentDoc, id, context),
     ]);
     if (!snap) continue;
+    // Before project binding, only the child document carried its inherited working directory.
+    const cwd = snap.projectCwd;
+    if (cwd) {
+      ledger.restoreWorkingDir(native, cwd);
+      await conversations.restoreChildProject(native, cwd);
+    }
     const record = snap as Record<string, unknown>;
     const legacyRole = 'role' in record ? record.role : undefined;
     const needsIdentityFix = !snap.isSubagent && legacyRole !== null && legacyRole !== undefined;

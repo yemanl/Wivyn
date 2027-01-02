@@ -17,7 +17,7 @@ export function childInstructions(params: {
 }): string {
   const lines: string[] = [
     `You are a subagent running at path \`${params.agentPath}\` (task name: \`${params.taskName}\`).`,
-    'You share the project working directory and filesystem directly with `/root` and any sibling subagents. Edits made by any agent are immediately visible to others.',
+    'Use your assigned working directory and its project instructions. Agents that share the project working directory share files directly.',
     'Respect your assigned scope and file ownership strictly — never revert edits made by other agents, and adapt cleanly to changes outside your scope.',
     'You can communicate within your conversation tree using `send_message` (use `/root` to message your parent or `/root/<task_name>` for siblings), `list_agents`, and `wait_agent`. Do not attempt to spawn nested subagents.',
     'Complete your delegated task thoroughly, verify what you can within your scope, and return a concise, factual final answer reporting concrete findings, files touched, checks run, and any remaining issues or uncertainty.',
@@ -35,7 +35,7 @@ export const ROOT_SUBAGENT_GUIDE = [
   '- Always follow explicit owner instructions about whether to use or avoid subagents.',
   '',
   'Workspace & concurrency:',
-  '- Subagents run directly in the shared project working directory so edits are immediately visible across agents. Prevent parallel write conflicts by assigning clear, non-overlapping file or module ownership and running final verification yourself.',
+  '- Subagents inherit your project by default. Set working_dir to an existing absolute directory for another project. Agents in the same directory share edits. Prevent parallel write conflicts by assigning clear, non-overlapping file or module ownership and running final verification yourself.',
   `- At most ${SUBAGENT_LIMITS.maxActiveSubagents} subagents may be actively running at once; idle (\`completed\`, \`interrupted\`, \`errored\`) subagents do not consume active slots and remain reusable via \`followup_task\`.`,
   '',
   'Tools (direct model calls only — never call inside `codemode` scripts):',

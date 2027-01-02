@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS subagents (
   id TEXT PRIMARY KEY,
   tree_id TEXT NOT NULL,
   owner_conversation_id TEXT NOT NULL,
+  working_dir TEXT,
+  promoted INTEGER NOT NULL DEFAULT 0 CHECK(promoted IN (0,1)),
   agent_path TEXT NOT NULL,
   parent_agent_path TEXT NOT NULL DEFAULT '/root',
   task_name TEXT NOT NULL,
@@ -238,6 +240,8 @@ export type MailboxBatchRecord = {
 };
 
 export type SubagentRecord = {
+  workingDir: string | null;
+  promoted: boolean;
   id: string;
   treeId: string;
   ownerConversationId: string;
@@ -342,6 +346,7 @@ export type SubagentReportOutboxRecord = {
 };
 
 export type InsertPendingAgentInput = {
+  workingDir?: string | null;
   id: string;
   treeId?: string | undefined;
   ownerConversationId: string;
@@ -432,6 +437,8 @@ export function toAgentStatus(
 
 export function toRecord(row: DbRow): SubagentRecord {
   return {
+    workingDir: optStr(row.working_dir),
+    promoted: row.promoted === 1,
     id: String(row.id),
     treeId: String(row.tree_id ?? row.owner_conversation_id),
     ownerConversationId: String(row.owner_conversation_id),

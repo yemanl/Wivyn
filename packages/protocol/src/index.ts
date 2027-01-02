@@ -2,3 +2,5 @@
 export * from './wire/envelope.js';
 export * from './wire/contract.js';
 export * from './modules/index.js';
+// The native generator consumes modules/index directly. Core clients also get project delegation.
+export { task, SpawnAgentArgumentsSchema, type SpawnAgentArguments } from './agent-projects.js';

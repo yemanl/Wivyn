@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -650,6 +650,8 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
     // Reset user_version to pre-migration (4) so both startup migration paths run cleanly on upgrade.
     const tasksDbPath = join(root, 'data', 'modules', 'task', 'tasks.sqlite');
     const db = new DatabaseSync(tasksDbPath);
+    db.exec('ALTER TABLE subagents DROP COLUMN working_dir');
+    db.exec('ALTER TABLE subagents DROP COLUMN promoted');
     db.exec('PRAGMA user_version = 4');
     db.close();
 
@@ -687,9 +689,13 @@ test('Astra M1: legacy planning-created child with restricted AgentDoc.tools, cl
           !agentSnap?.instructions?.includes(LEGACY_PLANNING_CHILD_INSTRUCTION),
           'obsolete Plan Mode instruction must be replaced',
         );
-        assert.ok(
-          agentSnap?.instructions?.includes('You share the project working directory'),
-          'built-in shared-workspace child instruction must be regenerated',
+        const restored = cap.ctx.use('task').listTasks(convId).find(row => row.taskName === 'planner_child')!;
+        assert.equal(restored.workingDir, await realpath(projectDir));
+        assert.equal(restored.promoted, false);
+        assert.equal(
+          agentSnap?.instructions,
+          cap.ctx.use('task').buildChildInstructions(restored),
+          'the project-aware child instructions must be regenerated',
         );
         await core.conversations.submit(submitOf(convId, 'FOLLOWUP_PLANNER_CHILD'));
         await settled(core, convId);

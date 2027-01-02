@@ -132,9 +132,19 @@ function readSubagentFileChanges(
   ctx: ModuleContext,
   conversationId: string,
   requestId: string,
+  projectCwd: string | null | undefined,
 ): readonly SubagentFileChangeEvidence[] | undefined {
   if (!ctx.has('task')) return undefined;
-  return ctx.use('task').listSharedFileChangesByRequest(conversationId, requestId);
+  const tasks = ctx.use('task');
+  const changes = tasks.listSharedFileChangesByRequest(conversationId, requestId);
+  const shared = new Map<string, boolean>();
+  return changes.filter(change => {
+    if (!shared.has(change.agentId)) {
+      const cwd = tasks.getTask(conversationId, change.agentId)?.workingDir;
+      shared.set(change.agentId, !cwd || projectCwd === undefined || cwd === projectCwd);
+    }
+    return shared.get(change.agentId);
+  });
 }
 
 async function readRunAttribution(
@@ -181,7 +191,7 @@ export function createCompletionGate(deps: GateDeps) {
         ]);
         const askAnswers = await readAskAnswers(ctx, task.conversationId, entries);
         const subagentFileChanges = publicConvId
-          ? readSubagentFileChanges(ctx, publicConvId, task.input.requestId)
+          ? readSubagentFileChanges(ctx, publicConvId, task.input.requestId, admissionsSnap?.requests.find(row => row.requestId === task.input.requestId)?.snapshot?.projectCwd)
           : undefined;
 
         await runtime.commit(async tx => {
@@ -406,7 +416,7 @@ export function createCompletionGate(deps: GateDeps) {
       readTurnChanges(ctx, admissions.conversationId, requestId),
       readAskAnswers(ctx, api.conversationId, entries),
     ]);
-    const subagentFileChanges = readSubagentFileChanges(ctx, admissions.conversationId, requestId);
+    const subagentFileChanges = readSubagentFileChanges(ctx, admissions.conversationId, requestId, admittedRow.snapshot?.projectCwd);
     const candidateAnswerText = extractAssistantMessageText(answer.content);
     const previous = evidenceDoc?.turns.find(turn => turn.requestId === requestId);
     const { evidence } = extractTurnCompletionEvidence({
@@ -548,7 +558,7 @@ export function createCompletionGate(deps: GateDeps) {
         readAskAnswers(ctx, api.conversationId, entries),
       ]);
       const subagentFileChanges = matched
-        ? readSubagentFileChanges(ctx, admissions.conversationId, matched.requestId)
+        ? readSubagentFileChanges(ctx, admissions.conversationId, matched.requestId, matched.snapshot?.projectCwd)
         : undefined;
 
       const candidateAnswerText =
@@ -609,7 +619,7 @@ export function createCompletionGate(deps: GateDeps) {
     const target = admitted.find(item => item.requestId === requestId);
     if (!row || !target) return undefined;
 
-    const subagentFileChanges = readSubagentFileChanges(ctx, stored.conversationId, requestId);
+    const subagentFileChanges = readSubagentFileChanges(ctx, stored.conversationId, requestId, row.snapshot?.projectCwd);
     const persisted = evidenceDoc?.turns.find(turn => turn.requestId === requestId);
     if (
       persisted && !subagentFileChanges?.length &&

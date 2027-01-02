@@ -55,6 +55,12 @@ export async function openTasksLedger(directory: string, now: () => number) {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   migrateTasksLedgerIfNeeded(db, now);
   db.exec(SUBAGENTS_V2_SCHEMA);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagents') WHERE name='working_dir'").get()) {
+    db.exec('ALTER TABLE subagents ADD COLUMN working_dir TEXT');
+  }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagents') WHERE name='promoted'").get()) {
+    db.exec('ALTER TABLE subagents ADD COLUMN promoted INTEGER NOT NULL DEFAULT 0 CHECK(promoted IN (0,1))');
+  }
   if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_submissions') WHERE name='route_key'").get()) {
     db.exec('ALTER TABLE subagent_submissions ADD COLUMN route_key TEXT');
   }
@@ -163,8 +169,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
             description, prompt, model_id, reasoning_effort,
             status, last_idle_status, last_agent_message, result_summary, error,
             turn_count, report_request_id, reported_at, cleanup_pending,
-            initialized, retired, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
+            initialized, retired, created_at, started_at, ended_at, working_dir
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL, ?)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
@@ -187,6 +193,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
           input.reasoningEffort ?? null,
           reportRequestId,
           ts,
+          input.workingDir ?? null,
         );
       if (Number(inserted.changes) > 0) {
         db.prepare(
@@ -832,6 +839,25 @@ export async function openTasksLedger(directory: string, now: () => number) {
     get,
     getByPath,
     getByChildNativeId,
+    promote(id: string, child: string) {
+      return db.prepare(`UPDATE subagents SET promoted=1
+        WHERE id=? AND child_conversation_id=? AND initialized=1 AND status!='shutdown'`).run(id, child).changes > 0;
+    },
+    restoreWorkingDir(native: number, cwd: string) {
+      db.prepare('UPDATE subagents SET working_dir=? WHERE child_native_id=? AND working_dir IS NULL').run(cwd, native);
+    },
+    projects(owner: string) {
+      return db.prepare(`SELECT id, agent_path, child_conversation_id, working_dir, promoted FROM subagents
+        WHERE owner_conversation_id=? AND initialized=1 AND retired=0 AND child_conversation_id IS NOT NULL
+        ORDER BY created_at, rowid`).all(owner).map(row => ({
+          agentId: String(row.id), agentPath: String(row.agent_path),
+          conversationId: String(row.child_conversation_id), workingDir: typeof row.working_dir === 'string' ? row.working_dir : null, promoted: row.promoted === 1,
+        }));
+    },
+    promotedIds() {
+      return new Set(db.prepare('SELECT child_conversation_id FROM subagents WHERE promoted=1').all()
+        .map(row => String(row.child_conversation_id)));
+    },
     getByReportRequestId,
     taskContributorsForReport,
     getTaskIdsByReportRequestId,
@@ -861,8 +887,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
     clearCleanupPending,
     ...aux,
     ...mailbox,
-    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 5,
-    finishStorageMigration: () => db.exec('PRAGMA user_version = 5'),
+    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 6,
+    finishStorageMigration: () => db.exec('PRAGMA user_version = 6'),
     childIds: () =>
       db
         .prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL')

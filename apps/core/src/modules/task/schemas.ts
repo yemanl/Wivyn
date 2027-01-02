@@ -24,6 +24,7 @@ const forkTurnsParam = Type.Union([Type.Literal('all'), Type.Literal('none')], {
 
 export const spawnParameters = Type.Object(
   {
+    working_dir: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, description: 'Existing absolute project directory. Defaults to the parent working directory.' })),
     task_name: Type.String({
       minLength: 1,
       maxLength: SUBAGENT_LIMITS.taskNameMaxLength,

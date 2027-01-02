@@ -178,6 +178,19 @@ test('lsp tool is explore-safe and supports definition, references, symbols, dia
     assert.equal(effectOf(lspTool), 'none');
     assert.equal(lspTool.waitsOnOwner, undefined);
 
+    const other = join(root, 'other');
+    await mkdir(other);
+    await writeFile(join(other, 'tsconfig.json'), '{}');
+    await writeFile(join(other, 'app.ts'), 'export const separate = true;');
+    const [first, second] = await Promise.all([
+      manager.lookupClient(sampleFile, project),
+      manager.lookupClient(join(other, 'app.ts'), other),
+    ]);
+    assert.equal(first.status, 'ready');
+    assert.equal(second.status, 'ready');
+    assert.notEqual(first.client, second.client, 'different project roots require separate LSP instances');
+    assert.deepEqual([first.root, second.root], [project, other]);
+
     // Unsupported extension degrades gracefully
     const unsupported = await lspTool.execute({ action: 'symbols', path: 'README.md' }, api, {} as never);
     assert.match(firstText(unsupported), /No language server is configured/);
