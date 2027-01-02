@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { Readable } from 'node:stream';
+import { channelsModule } from '../modules/channels/index.js';
+import type { FeishuFactory } from '../modules/channels/feishu-client.js';
+import { resolveControlSocketPath } from '../runtime/control-socket.js';
 import { startCore } from '../runtime/serve.js';
 import { parseCliArgs, renderHelp, runCli } from './commands.js';
 import { generateCliWrapper, installCliWrapper } from './install.js';
@@ -53,6 +57,17 @@ test('parseCliArgs parses all subcommands, flags, and rejects invalid arguments'
   assert.deepEqual(parseCliArgs(['service', 'install']), { ok: true, command: { kind: 'service', action: 'install', json: false } });
   assert.deepEqual(parseCliArgs(['service', 'uninstall']), { ok: true, command: { kind: 'service', action: 'uninstall', json: false } });
   assert.deepEqual(parseCliArgs(['service', 'status', '--json']), { ok: true, command: { kind: 'service', action: 'status', json: true } });
+  assert.deepEqual(parseCliArgs(['feishu', 'pair']), { ok: true, command: { kind: 'feishu', action: 'pair', json: false } });
+  assert.deepEqual(parseCliArgs(['feishu', 'pair', '--json']), { ok: true, command: { kind: 'feishu', action: 'pair', json: true } });
+  assert.deepEqual(parseCliArgs(['feishu', 'status', '--json']), { ok: true, command: { kind: 'feishu', action: 'status', json: true } });
+  assert.deepEqual(parseCliArgs(['feishu', 'allow-group', 'oc_grp_123']), {
+    ok: true,
+    command: { kind: 'feishu', action: 'allow-group', chatId: 'oc_grp_123', json: false },
+  });
+  assert.deepEqual(parseCliArgs(['feishu', 'remove-group', '--json', 'oc_grp_123']), {
+    ok: true,
+    command: { kind: 'feishu', action: 'remove-group', chatId: 'oc_grp_123', json: true },
+  });
 
   assert.equal(parseCliArgs(['bogus']).ok, false);
   assert.equal(parseCliArgs(['start', '--unknown']).ok, false);
@@ -60,6 +75,11 @@ test('parseCliArgs parses all subcommands, flags, and rejects invalid arguments'
   assert.equal(parseCliArgs(['logs', '-n', 'abc']).ok, false);
   assert.equal(parseCliArgs(['service', 'reload']).ok, false);
   assert.equal(parseCliArgs(['stop', '--timeout']).ok, false);
+  assert.equal(parseCliArgs(['feishu', 'bogus']).ok, false);
+  assert.equal(parseCliArgs(['feishu', 'allow-group']).ok, false);
+  assert.equal(parseCliArgs(['feishu', 'allow-group', 'bad id!']).ok, false);
+  assert.equal(parseCliArgs(['feishu', 'remove-group', 'oc_1', 'oc_2']).ok, false);
+  assert.equal(parseCliArgs(['feishu', 'pair', '--bogus']).ok, false);
 });
 
 test('terminal UI uses Wivyn wisteria purple truecolor with 256/basic fallback and respects NO_COLOR & non-TTY', () => {
@@ -701,4 +721,288 @@ test('startCore daemon mode stays alive without stdin, invokes onReady, and rele
   assert.equal(exitCode, 0);
   await assert.rejects(stat(join(home, 'home.lock')), { code: 'ENOENT' });
   await assert.rejects(stat(join(dataDirectory, 'engine.lock')), { code: 'ENOENT' });
+});
+
+test('daemon Unix control socket serves live wivyn feishu pair/status/allow-group/remove-group with 0600 perms and clean teardown', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-feishu-live-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  // Verify sun_path length safety fallback for long home paths (> 100 bytes on macOS)
+  const longHome = join('/var/folders/xx/very_long_macos_tmpdir_segment_0123456789abcdef', 'nested', 'deep', '.wivyn');
+  const fallbackSock = resolveControlSocketPath(longHome, {});
+  assert.ok(Buffer.byteLength(fallbackSock) <= 100, `fallback socket path must fit sun_path: ${fallbackSock}`);
+  assert.equal(fallbackSock, resolveControlSocketPath(longHome, {}), 'fallback socket path must be deterministic');
+
+  const userHome = join(root, 'u');
+  const home = join(userHome, '.wivyn');
+  const dataDirectory = join(root, 'data');
+  await mkdir(home, { recursive: true, mode: 0o700 });
+
+  const appId = 'cli_a9f0LIVEAPPID123';
+  const appSecret = 'FEISHU_LIVE_SUPER_SECRET_999';
+  const channelsPath = join(home, 'channels.json');
+  await writeFile(
+    channelsPath,
+    JSON.stringify({
+      telegram: { enabled: false, botToken: null, allowedChatIds: [] },
+      feishu: {
+        enabled: true,
+        domain: 'feishu',
+        appId,
+        appSecret,
+        ownerOpenIds: [],
+        ownerChatIds: [],
+        allowedGroupChatIds: [],
+        activeConversationId: null,
+        proactive: false,
+      },
+    }),
+    { mode: 0o600 },
+  );
+
+  const env: NodeJS.ProcessEnv = {
+    HOME: userHome,
+    WIVYN_CHANNEL: 'stable',
+    WIVYN_HOME: home,
+    WIVYN_DATA_DIRECTORY: dataDirectory,
+  };
+  const paths = resolveCliPaths(env);
+
+  // Plant a real stale Unix socket inode (child binds and exits without unlinking) to verify safe startup cleanup
+  await mkdir(join(paths.controlSocket, '..'), { recursive: true, mode: 0o700 });
+  await execFile(process.execPath, [
+    '-e',
+    'const net=require("node:net");net.createServer().listen(process.argv[1],()=>process.exit(0));',
+    paths.controlSocket,
+  ]);
+  assert.equal((await stat(paths.controlSocket)).isSocket(), true, 'stale socket inode should exist before startCore');
+
+  const fakeFeishuFactory: FeishuFactory = async () => ({
+    async start(_receive, state) {
+      state('open');
+    },
+    close() {},
+    async send() {},
+    async download() {
+      return Readable.from([]);
+    },
+    async upload() {
+      return 'key_1';
+    },
+  });
+
+  const channel = await startCore({
+    daemon: true,
+    channel: 'stable',
+    home,
+    dataDirectory,
+    userHome,
+    controlSocketPath: paths.controlSocket,
+    modules: [channelsModule({ feishuFactory: fakeFeishuFactory })],
+    log: () => {},
+    exit: () => {},
+  });
+  t.after(async () => {
+    await channel.shutdown();
+    await channel.closed;
+  });
+
+  // Control socket exists with strict 0600 permissions
+  const sockStat = await stat(paths.controlSocket);
+  assert.equal(sockStat.isSocket(), true);
+  assert.equal(sockStat.mode & 0o777, 0o600);
+
+  // 1. Live `wivyn feishu status` (human & JSON) shows connected state and never leaks secrets
+  const capStatus = captureIo({ isTTY: false });
+  assert.equal(await runCli(['feishu', 'status'], { env, io: capStatus.io }), 0);
+  assert.match(capStatus.out, /Connected/);
+  assert.match(capStatus.out, /live \(Core daemon\)/);
+  assert.match(capStatus.out, /unpaired/);
+  assert.match(capStatus.out, /wivyn feishu pair/);
+  assert.equal(capStatus.out.includes(appSecret), false);
+  assert.equal(capStatus.out.includes(appId), false);
+
+  // 2. Live `wivyn feishu pair` returns 6-digit code highlighted in wisteria purple + `/pair <code>`
+  const [r, g, b] = WIVYN_PALETTE.wisteria.rgb;
+  const capPair = captureIo({ isTTY: true, colorLevel: 'truecolor' });
+  assert.equal(await runCli(['feishu', 'pair'], { env, io: capPair.io }), 0);
+  const plainPair = stripAnsi(capPair.out);
+  const codeMatch = /Send DM\s+\/pair (\d{6})/.exec(plainPair);
+  assert.ok(codeMatch?.[1], `expected 6-digit pairing code in output:\n${plainPair}`);
+  assert.ok(capPair.out.includes(`\x1b[1m\x1b[38;2;${r};${g};${b}m${codeMatch[1]}\x1b[0m`));
+  assert.match(plainPair, /valid for 10m/);
+
+  const capPairJson = captureIo({ isTTY: false });
+  assert.equal(await runCli(['feishu', 'pair', '--json'], { env, io: capPairJson.io }), 0);
+  const pairJson = JSON.parse(capPairJson.out) as { code: string; expiresAt: string; ttlMinutes: number; command: string };
+  assert.match(pairJson.code, /^\d{6}$/);
+  assert.equal(pairJson.command, `/pair ${pairJson.code}`);
+  assert.equal(pairJson.ttlMinutes, 10);
+
+  // 3. Live `wivyn feishu allow-group` hot-reloads via IPC, persists to channels.json, and is idempotent
+  const capAllow = captureIo({ isTTY: false });
+  assert.equal(await runCli(['feishu', 'allow-group', 'oc_grp_alpha'], { env, io: capAllow.io }), 0);
+  assert.match(capAllow.out, /Allowed Feishu group\s+oc_grp_alpha/);
+  assert.match(capAllow.out, /live \(hot-reloaded in Core\)/);
+
+  const capAllowDup = captureIo({ isTTY: false });
+  assert.equal(await runCli(['feishu', 'allow-group', 'oc_grp_alpha', '--json'], { env, io: capAllowDup.io }), 0);
+  const allowDupJson = JSON.parse(capAllowDup.out) as { changed: boolean; applied: string; allowedGroupChatIds: string[] };
+  assert.deepEqual(allowDupJson, {
+    action: 'allow-group',
+    chatId: 'oc_grp_alpha',
+    changed: false,
+    applied: 'live',
+    allowedGroupChatIds: ['oc_grp_alpha'],
+  });
+
+  // Verify live status reflects the new allowed group and channels.json preserves credentials
+  const capStatusJson = captureIo({ isTTY: false });
+  assert.equal(await runCli(['feishu', 'status', '--json'], { env, io: capStatusJson.io }), 0);
+  const liveStatus = JSON.parse(capStatusJson.out) as { source: string; connected: boolean; allowedGroupChatIds: string[] };
+  assert.equal(liveStatus.source, 'live');
+  assert.equal(liveStatus.connected, true);
+  assert.deepEqual(liveStatus.allowedGroupChatIds, ['oc_grp_alpha']);
+  assert.equal(capStatusJson.out.includes(appSecret), false);
+  assert.equal(capStatusJson.out.includes(appId), false);
+
+  // 4. Live `wivyn feishu remove-group` hot-reloads via IPC
+  const capRemove = captureIo({ isTTY: false });
+  assert.equal(await runCli(['feishu', 'remove-group', 'oc_grp_alpha', '--json'], { env, io: capRemove.io }), 0);
+  const removeJson = JSON.parse(capRemove.out) as { changed: boolean; applied: string; allowedGroupChatIds: string[] };
+  assert.equal(removeJson.changed, true);
+  assert.equal(removeJson.applied, 'live');
+  assert.deepEqual(removeJson.allowedGroupChatIds, []);
+
+  // 5. Shutdown removes control socket cleanly
+  await channel.shutdown();
+  await channel.closed;
+  await assert.rejects(stat(paths.controlSocket), { code: 'ENOENT' });
+});
+
+test('wivyn feishu offline fallback, atomic 0600 group updates, and error handling work cleanly without leaking secrets', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-feishu-offline-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const userHome = join(root, 'u');
+  const home = join(userHome, '.wivyn');
+  const dataDirectory = join(root, 'data');
+  await mkdir(home, { recursive: true, mode: 0o700 });
+
+  const appId = 'cli_OFFLINE_APP_ID';
+  const appSecret = 'OFFLINE_FEISHU_SECRET_444';
+  const tgToken = '999888:OFFLINE_TG_TOKEN';
+  const channelsPath = join(home, 'channels.json');
+  await writeFile(
+    channelsPath,
+    JSON.stringify({
+      telegram: { enabled: true, botToken: tgToken, allowedChatIds: ['12345'] },
+      feishu: {
+        enabled: true,
+        domain: 'feishu',
+        appId,
+        appSecret,
+        ownerOpenIds: ['ou_owner_1'],
+        ownerChatIds: ['oc_dm_1'],
+        allowedGroupChatIds: ['oc_existing'],
+        proactive: true,
+      },
+    }),
+    { mode: 0o600 },
+  );
+
+  const env: NodeJS.ProcessEnv = {
+    HOME: userHome,
+    WIVYN_CHANNEL: 'stable',
+    WIVYN_HOME: home,
+    WIVYN_DATA_DIRECTORY: dataDirectory,
+  };
+
+  // 1. `feishu pair` when Core is stopped returns actionable error with `wivyn start`
+  const capPairStopped = captureIo();
+  assert.equal(await runCli(['feishu', 'pair'], { env, io: capPairStopped.io }), 1);
+  assert.match(capPairStopped.err, /Wivyn Core is not running/);
+  assert.match(capPairStopped.err, /Start Core:\s+wivyn start/);
+
+  // 2. `feishu status` falls back offline to channels.json without leaking secrets
+  const capOfflineStatus = captureIo();
+  assert.equal(await runCli(['feishu', 'status'], { env, io: capOfflineStatus.io }), 0);
+  assert.match(capOfflineStatus.out, /Core offline/);
+  assert.match(capOfflineStatus.out, /paired · 1 owner/);
+  assert.match(capOfflineStatus.out, /1 \(oc_existing\)/);
+  assert.match(capOfflineStatus.out, /Start Core:\s+wivyn start/);
+  assert.equal(capOfflineStatus.out.includes(appSecret), false);
+  assert.equal(capOfflineStatus.out.includes(appId), false);
+  assert.equal(capOfflineStatus.out.includes(tgToken), false);
+
+  // 3. Offline `allow-group` and `remove-group` atomically update channels.json with mode 0600 preserving all keys
+  const capAdd = captureIo();
+  assert.equal(await runCli(['feishu', 'allow-group', 'oc_new_grp'], { env, io: capAdd.io }), 0);
+  assert.match(capAdd.out, /Allowed Feishu group\s+oc_new_grp/);
+  assert.match(capAdd.out, /offline.*mode 0600/);
+  assert.equal((await stat(channelsPath)).mode & 0o777, 0o600);
+
+  const afterAdd = JSON.parse(await readFile(channelsPath, 'utf8')) as {
+    telegram: { botToken: string };
+    feishu: { appId: string; appSecret: string; allowedGroupChatIds: string[]; ownerOpenIds: string[] };
+  };
+  assert.equal(afterAdd.telegram.botToken, tgToken, 'must preserve telegram config verbatim');
+  assert.equal(afterAdd.feishu.appId, appId, 'must preserve feishu appId');
+  assert.equal(afterAdd.feishu.appSecret, appSecret, 'must preserve feishu appSecret');
+  assert.deepEqual(afterAdd.feishu.ownerOpenIds, ['ou_owner_1']);
+  assert.deepEqual(afterAdd.feishu.allowedGroupChatIds, ['oc_existing', 'oc_new_grp']);
+
+  const capDel = captureIo();
+  assert.equal(await runCli(['feishu', 'remove-group', 'oc_existing'], { env, io: capDel.io }), 0);
+  assert.match(capDel.out, /Removed Feishu group\s+oc_existing/);
+  const afterDel = JSON.parse(await readFile(channelsPath, 'utf8')) as {
+    feishu: { allowedGroupChatIds: string[] };
+  };
+  assert.deepEqual(afterDel.feishu.allowedGroupChatIds, ['oc_new_grp']);
+
+  // 4. `feishu pair` when Core returns `feishu_not_configured` gives clear next step
+  const { ControlSocketError } = await import('../runtime/control-socket.js');
+  const capNotCfg = captureIo();
+  assert.equal(
+    await runCli(['feishu', 'pair'], {
+      env,
+      io: capNotCfg.io,
+      callCore: async () => {
+        throw new ControlSocketError('module_error', 'Core returned error "feishu_not_configured"', 'feishu_not_configured');
+      },
+    }),
+    1,
+  );
+  assert.match(capNotCfg.err, /Feishu channel is not enabled or configured/);
+  assert.match(capNotCfg.err, /wivyn feishu status/);
+
+  // 5. Running Core without control socket refuses offline allow-group mutation & recommends `wivyn restart`
+  const paths = resolveCliPaths(env);
+  await writePidRecord(paths.pidFile, { pid: 4242, startedAt: 90_000, channel: 'stable' });
+  const aliveControl = {
+    kill: () => {},
+    readElapsed: async () => '00:10',
+    sleep: async () => {},
+    now: () => 100_000,
+  };
+  const capNoSock = captureIo();
+  assert.equal(
+    await runCli(['feishu', 'allow-group', 'oc_blocked'], {
+      env,
+      io: capNoSock.io,
+      processControl: aliveControl,
+    }),
+    1,
+  );
+  assert.match(capNoSock.err, /control socket/);
+  assert.match(capNoSock.err, /wivyn restart/);
+  await rm(paths.pidFile, { force: true });
+
+  // 6. Corrupted channels.json fails cleanly on `feishu status` and `feishu allow-group` without leaking content
+  await writeFile(channelsPath, '{ "feishu": { "appSecret": "CORRUPT_SECRET_777"');
+  const capCorrupt = captureIo();
+  assert.equal(await runCli(['feishu', 'status'], { env, io: capCorrupt.io }), 1);
+  assert.match(capCorrupt.err, /Cannot read Feishu configuration/);
+  assert.match(capCorrupt.err, /invalid JSON syntax/);
+  assert.equal(capCorrupt.err.includes('CORRUPT_SECRET_777'), false);
 });

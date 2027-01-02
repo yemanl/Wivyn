@@ -10,6 +10,11 @@ import {
   parseRuntimeChannel,
   type RuntimeChannel,
 } from './channels.js';
+import {
+  openControlSocket,
+  resolveControlSocketPath,
+  type ControlSocketServer,
+} from './control-socket.js';
 import { openRuntime, type Runtime, type RuntimeOptions } from './runtime.js';
 import { builtInModules } from '../modules/index.js';
 
@@ -18,12 +23,15 @@ type Options = Partial<Pick<RuntimeOptions, 'home' | 'dataDirectory' | 'channel'
   readonly legacyDataDirectory?: string | undefined;
   /** Run headless without terminating on stdin EOF (for `wivyn start` daemon and macOS LaunchAgent). */
   readonly daemon?: boolean | undefined;
+  /** Optional explicit Unix domain socket path for daemon local control IPC (defaults to `<home>/core.sock`). */
+  readonly controlSocketPath?: string | undefined;
   /** Invoked once the runtime has opened successfully. */
   readonly onReady?:
     | ((info: {
         readonly home: string;
         readonly dataDirectory: string;
         readonly channel: RuntimeChannel;
+        readonly controlSocketPath?: string | undefined;
       }) => void | Promise<void>)
     | undefined;
   /** What happens once the channel has closed and the runtime has stopped; the process exits by default. */
@@ -52,9 +60,16 @@ export async function startCore(options: Options = {}) {
   } = options;
 
   let runtime: Runtime | undefined;
+  let controlSocket: ControlSocketServer | undefined;
   let startupFailed = false;
   const keepAlive = daemon ? setInterval(() => {}, 60_000) : undefined;
   let shutdownChannel: (() => Promise<void>) | undefined;
+
+  const dispatch = async (call: Call) => {
+    if (!runtime) await startup;
+    if (!runtime) throw new ModuleError('runtime_unavailable');
+    return runtime.call(call);
+  };
 
   // The channel reads from the start; calls that arrive while the runtime opens wait for it.
   const startup = (async () => {
@@ -97,7 +112,16 @@ export async function startCore(options: Options = {}) {
         off,
         onEvent: event => channel.emit(event),
       });
-      await options.onReady?.({ home, dataDirectory: resolvedDataDirectory, channel: runtimeChannel });
+      if (daemon) {
+        const socketPath = options.controlSocketPath ?? resolveControlSocketPath(home);
+        controlSocket = await openControlSocket({ socketPath, dispatch, log });
+      }
+      await options.onReady?.({
+        home,
+        dataDirectory: resolvedDataDirectory,
+        channel: runtimeChannel,
+        ...(controlSocket ? { controlSocketPath: controlSocket.path } : {}),
+      });
     } catch (error) {
       startupFailed = true;
       // Fail closed: every call answers runtime_unavailable, and stderr says why.
@@ -107,11 +131,6 @@ export async function startCore(options: Options = {}) {
       }
     }
   })();
-  const dispatch = async (call: Call) => {
-    await startup;
-    if (!runtime) throw new ModuleError('runtime_unavailable');
-    return runtime.call(call);
-  };
   const signalHandlers: Array<{ signal: NodeJS.Signals; handler: () => void }> = [];
   const detachSignals = () => {
     for (const { signal, handler } of signalHandlers) {
@@ -123,6 +142,7 @@ export async function startCore(options: Options = {}) {
     if (keepAlive) clearInterval(keepAlive);
     detachSignals();
     await startup;
+    await controlSocket?.close();
     await runtime?.close();
   });
   shutdownChannel = channel.shutdown;
