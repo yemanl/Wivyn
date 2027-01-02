@@ -1,3 +1,4 @@
+import { deliveryTargets } from './policy.js';
 import { randomUUID } from 'node:crypto';
 import type { Briefing, BriefingKind, BriefingNoiseCounters } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
@@ -65,11 +66,7 @@ export function createBriefingEngine(
   }
 
   function eligible(recipient: Recipient, routes: import('./schema.js').Route[]) {
-    if (recipient !== 'desktop') {
-      const tg = ctx.has('channels') && ctx.use('channels').status();
-      if (!tg || !tg.enabled || !tg.tokenConfigured || !tg.allowedChatIds.includes(recipient.slice(9)))
-        return false;
-    }
+    if (recipient !== 'desktop' && !deliveryTargets(ctx, true).includes(recipient.slice(9))) return false;
     return routes.every(r =>
       routeAllows(store(), ctx, r, recipient, r.sourceKind === 'briefing' && r.topic === 'briefings'),
     );
@@ -177,8 +174,7 @@ export function createBriefingEngine(
       nowMs,
     });
     const channels = expandChannel(policy.channel);
-    const tg = ctx.has('channels') ? ctx.use('channels').status() : undefined;
-    const chats = tg?.enabled && tg.tokenConfigured ? tg.allowedChatIds : [];
+    const chats = deliveryTargets(ctx, !deliver);
     const pushAudience: Recipient[] = [];
     if (channels.includes('desktop')) pushAudience.push('desktop');
     if (channels.includes('telegram')) for (const id of chats) pushAudience.push(`telegram:${id}`);

@@ -16,3 +16,5 @@ export {
   SpawnAgentDetailsSchema,
   type SpawnAgentDetails,
 } from './agent-projects.js';
+import { messagingChannels } from './modules/channels.js';
+export const channels = messagingChannels();

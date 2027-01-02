@@ -164,6 +164,7 @@ export function createTelegramSendTool(opts: {
             title: prov?.routine?.name ?? 'Telegram message',
             body: text,
             telegramText: text,
+            telegramPerChatTexts: Object.fromEntries(config.allowedChatIds.map(id => [id, text])),
             conversationId: prov?.rootConversationId ?? null,
             requestId: prov?.rootRequestId ?? null,
           });

@@ -1,3 +1,4 @@
+import { deliveryTargets } from './policy.js';
 import { taskReportKey } from '../../runtime/task-report.js';
 import { taskTurnId } from './task-reports.js';
 import { randomUUID } from 'node:crypto';
@@ -59,20 +60,16 @@ export function createProactivityGate(
     targetChatId: string | null,
     perChatKeys?: readonly string[],
   ): string[] {
-    if (!ctx.has('channels')) return [];
-    const status = ctx.use('channels').status();
-    if (!status.enabled || !status.tokenConfigured || status.allowedChatIds.length === 0) {
-      return [];
-    }
+    const chats = deliveryTargets(ctx);
     if (perChatKeys) {
       return perChatKeys.filter(
-        id => (!targetChatId || id === targetChatId) && status.allowedChatIds.includes(id),
+        id => (!targetChatId || id === targetChatId) && chats.includes(id),
       );
     }
     if (targetChatId) {
-      return status.allowedChatIds.includes(targetChatId) ? [targetChatId] : [];
+      return chats.includes(targetChatId) ? [targetChatId] : [];
     }
-    return [...status.allowedChatIds];
+    return [...chats];
   }
 
   function isDesktopAvailable(sourceKind: ProactiveCandidate['sourceKind']): boolean {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { errorCode } from '@wivyn/protocol';
+import { errorCode, type MessageImage } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import { DEFAULT_TELEGRAM_API_BASE_URL, TELEGRAM_MAX_CHUNK_CHARS } from './schema.js';
 
@@ -339,6 +339,8 @@ const REPLY_FAILED_TEXT = 'Sorry, I could not complete that request. Check Wivyn
 export async function runConversationTurn(params: {
   ctx: ModuleContext;
   text: string;
+  images?: MessageImage[];
+  files?: string[];
   activeConversationId: string | null;
   onConversationCreated: (id: string) => Promise<void>;
   replyTimeoutMs: number;
@@ -382,7 +384,11 @@ export async function runConversationTurn(params: {
     }
   }
 
-  await conv.submit({ schemaVersion: 1, requestId, conversationId, message: text });
+  if (signal.aborted) return '';
+  await conv.submit({
+    schemaVersion: 1, requestId, conversationId, message: text,
+    ...(params.images ? { images: params.images } : {}), ...(params.files ? { files: params.files } : {}),
+  });
   const submission = await conv.submission(conversationId, requestId);
   if (!submission) return REPLY_FAILED_TEXT;
 

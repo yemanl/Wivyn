@@ -328,3 +328,12 @@ export function desktopAudit(entry: ProactiveLedgerEntry): ProactiveLedgerEntry 
   if (entry.channelsDelivered.includes('desktop')) return entry;
   return { ...entry, title: entry.sourceKind, bodyPreview: null };
 }
+
+/** Keep the durable off-desk delivery slot and its per-recipient progress across upgrades. */
+export function deliveryTargets(ctx: ModuleContext, reply = false) {
+  if (!ctx.has('channels')) return [];
+  const channels = ctx.use('channels');
+  if (channels.deliveryTargets) return channels.deliveryTargets(reply);
+  const status = channels.status();
+  return status.enabled && status.tokenConfigured ? status.allowedChatIds : [];
+}

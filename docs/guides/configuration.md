@@ -79,3 +79,46 @@ Packaged channels and UITest ignore that file.
   "baseUrl": "http://127.0.0.1:8080"
 }
 ```
+
+## Feishu and Lark
+
+Enable the bot in a self-built app, grant permission to receive direct messages and group mentions,
+send and reply as the bot, and upload and download message resources. Subscribe to
+`im.message.receive_v1` over a long connection. Add this sibling of `telegram` to `channels.json`
+in the channel home. Keep this file private. Replace the placeholders locally and enable the bot.
+
+### channels.json
+
+```json
+{
+  "feishu": {
+    "enabled": false,
+    "appId": "cli_example",
+    "appSecret": "replace-locally",
+    "domain": "feishu",
+    "ownerOpenIds": [],
+    "ownerChatIds": [],
+    "allowedGroupChatIds": [],
+    "proactive": false
+  }
+}
+```
+
+Restart Core after editing the file or call `channels.configureFeishu` to apply a patch immediately.
+The default domain is `feishu`. Use `lark` for Lark. Changing app ID or domain resets previous bindings.
+`channels.feishuStatus` reports connection and pairing state without credentials. These methods are
+available to protocol clients. The native settings screen still controls Telegram only.
+
+- Call `channels.startFeishuPairing` and DM `/pair 123456` with the returned single-use code within
+  ten minutes. Restarting or reconfiguring invalidates it. Alternatively allow a sender open ID or
+  a trusted DM chat ID directly. Only put private chats in `ownerChatIds`. Set `activeConversationId`
+  to select an existing owner conversation. DMs support `/status`, `/today` and `/capture <task>`.
+- Group access requires the chat ID in `allowedGroupChatIds`, the sender in `ownerOpenIds` and an
+  explicit mention of this bot. Each group gets a separate conversation. Replies are public to
+  that group and the owner has full tool access. Use only trusted groups.
+- Text, rich posts and inline or standalone images go to the model. Use an image-capable model.
+  Files up to 10 MiB are stored under the channels data directory. Core removes downloads older
+  than a day at startup and before new file downloads.
+- Ask for `feishu_send` to send text, an image or a file to owner DMs. Set `proactive` to true
+  to include them in off-desktop notifications. The existing `telegram` and `both` delivery
+  preferences cover this route, including quiet hours and budgets. Groups receive no proactive pushes.

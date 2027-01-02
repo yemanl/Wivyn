@@ -16,6 +16,7 @@ import { openRuntime } from '../runtime/runtime.js';
 import type { ModuleFactory } from '../runtime/module.js';
 import { builtInModules } from '../modules/index.js';
 import type { ConnectorTransportFactory } from '../modules/mcp/index.js';
+import type { ChannelsModuleOptions } from '../modules/channels/index.js';
 import type { TaskModuleOptions } from '../modules/task/index.js';
 
 type Protocol = typeof protocol;
@@ -51,6 +52,7 @@ export async function openCore(
     now,
     extra = [],
     mcpTransportFactory,
+    channelOptions,
     taskOptions,
   }: {
     env?: NodeJS.ProcessEnv;
@@ -61,6 +63,7 @@ export async function openCore(
     /** Optional in-process MCP transport factory for deterministic offline tests and evaluations. */
     mcpTransportFactory?: ConnectorTransportFactory;
     /** Optional test-only configuration overrides for the subagent module. */
+    channelOptions?: ChannelsModuleOptions;
     taskOptions?: TaskModuleOptions;
   } = {},
 ) {
@@ -72,6 +75,7 @@ export async function openCore(
     dataDirectory: join(root, 'data'),
     modules: [
       ...builtInModules({
+        ...(channelOptions ? { channelOptions } : {}),
         env,
         ...(mcpTransportFactory ? { mcpTransportFactory } : {}),
         ...(taskOptions ? { taskOptions } : {}),

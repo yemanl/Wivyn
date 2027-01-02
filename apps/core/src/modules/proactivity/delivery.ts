@@ -1,3 +1,4 @@
+import { deliveryTargets } from './policy.js';
 import type { DeliveryChannel } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { PendingBriefingPayload } from './briefing-helpers.js';
@@ -97,16 +98,7 @@ export function createDeliveryQueue(
     const s = store();
     const ledger = s.getLedgerEntry(dispatch.ledgerId);
     if (!ledger) return false;
-    if (recipient !== 'desktop') {
-      const status = ctx.has('channels') && ctx.use('channels').status();
-      if (
-        !status ||
-        !status.enabled ||
-        !status.tokenConfigured ||
-        !status.allowedChatIds.includes(recipient.slice(9))
-      )
-        return false;
-    }
+    if (recipient !== 'desktop' && !deliveryTargets(ctx).includes(recipient.slice(9))) return false;
     const route = dispatch.route ?? { sourceKind: ledger.sourceKind, topic: ledger.topic };
     if (!dispatch.route && !['reminder', 'presence'].includes(dispatch.sourceKind)) return false;
     if (!routeAllows(s, ctx, route, recipient, true)) return false;
