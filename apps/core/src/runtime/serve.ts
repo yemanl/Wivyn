@@ -1,33 +1,61 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
 import { ModuleError, type Call } from '@wivyn/protocol';
 import { serveChannel, type Streams } from './channel.js';
-import { defaultChannelPaths, migrateLegacyCheckoutData, parseRuntimeChannel } from './channels.js';
+import {
+  defaultChannelPaths,
+  migrateLegacyCheckoutData,
+  parseRuntimeChannel,
+  type RuntimeChannel,
+} from './channels.js';
 import { openRuntime, type Runtime, type RuntimeOptions } from './runtime.js';
 import { builtInModules } from '../modules/index.js';
 
 type Options = Partial<Pick<RuntimeOptions, 'home' | 'dataDirectory' | 'channel' | 'userHome' | 'modules'> & Streams> & {
   /** Optional pre-channel `<repo>/data` directory to migrate once into Stable on first launch. */
   readonly legacyDataDirectory?: string | undefined;
+  /** Run headless without terminating on stdin EOF (for `wivyn start` daemon and macOS LaunchAgent). */
+  readonly daemon?: boolean | undefined;
+  /** Invoked once the runtime has opened successfully. */
+  readonly onReady?:
+    | ((info: {
+        readonly home: string;
+        readonly dataDirectory: string;
+        readonly channel: RuntimeChannel;
+      }) => void | Promise<void>)
+    | undefined;
   /** What happens once the channel has closed and the runtime has stopped; the process exits by default. */
-  readonly exit?: () => void;
+  readonly exit?: (code?: number) => void;
 };
 
 /**
- * The core as a child process of the app: open the runtime over the built-in modules and serve it over stdin and
- * stdout. The environment chooses the channel (`WIVYN_CHANNEL`), home (`WIVYN_HOME`) and data directory
- * (`WIVYN_DATA_DIRECTORY`). `WIVYN_OFF` (comma-separated module names) applies only to UITest.
+ * The core as a child process of the app (stdio) or as a standalone headless daemon (`daemon: true`):
+ * open the runtime over the built-in modules and serve it. The environment chooses the channel
+ * (`WIVYN_CHANNEL`), home (`WIVYN_HOME`) and data directory (`WIVYN_DATA_DIRECTORY`). `WIVYN_OFF`
+ * (comma-separated module names) applies only to UITest.
  */
 export async function startCore(options: Options = {}) {
+  const daemon = options.daemon ?? process.env.WIVYN_DAEMON === '1';
   const {
-    input = process.stdin,
-    output = process.stdout,
+    input = daemon ? new PassThrough() : process.stdin,
+    output = daemon
+      ? new Writable({
+          write(_chunk, _encoding, callback) {
+            callback();
+          },
+        })
+      : process.stdout,
     log = (message: string) => { process.stderr.write(`${message}\n`); },
-    exit = () => process.exit(0),
+    exit = (code = 0) => process.exit(code),
   } = options;
 
   let runtime: Runtime | undefined;
+  let startupFailed = false;
+  const keepAlive = daemon ? setInterval(() => {}, 60_000) : undefined;
+  let shutdownChannel: (() => Promise<void>) | undefined;
+
   // The channel reads from the start; calls that arrive while the runtime opens wait for it.
   const startup = (async () => {
     try {
@@ -35,7 +63,7 @@ export async function startCore(options: Options = {}) {
       const allowDotEnv = runtimeChannel === 'dev' && process.env.WIVYN_ISOLATED_TEST !== '1';
       if (allowDotEnv && existsSync('.env')) process.loadEnvFile('.env');
 
-      const userHome = options.userHome ?? homedir();
+      const userHome = options.userHome ?? (process.env.HOME || homedir());
       let home = options.home ?? process.env.WIVYN_HOME;
       let dataDirectory = options.dataDirectory ?? process.env.WIVYN_DATA_DIRECTORY;
 
@@ -57,20 +85,26 @@ export async function startCore(options: Options = {}) {
         });
       }
 
+      const resolvedDataDirectory = resolve(dataDirectory);
       const modules = options.modules ?? builtInModules();
       const off = runtimeChannel === 'uitest' ? process.env.WIVYN_OFF?.split(',').filter(Boolean) ?? [] : [];
       runtime = await openRuntime({
         home,
-        dataDirectory: resolve(dataDirectory),
+        dataDirectory: resolvedDataDirectory,
         channel: runtimeChannel,
         ...(options.userHome ? { userHome: options.userHome } : {}),
         modules,
         off,
         onEvent: event => channel.emit(event),
       });
+      await options.onReady?.({ home, dataDirectory: resolvedDataDirectory, channel: runtimeChannel });
     } catch (error) {
+      startupFailed = true;
       // Fail closed: every call answers runtime_unavailable, and stderr says why.
       log(`runtime failed to open: ${error instanceof Error ? error.message : String(error)}`);
+      if (daemon) {
+        queueMicrotask(() => { void shutdownChannel?.(); });
+      }
     }
   })();
   const dispatch = async (call: Call) => {
@@ -78,11 +112,28 @@ export async function startCore(options: Options = {}) {
     if (!runtime) throw new ModuleError('runtime_unavailable');
     return runtime.call(call);
   };
-  const channel = serveChannel({ input, output, log }, dispatch, async () => { await startup; await runtime?.close(); });
-  void channel.closed.then(exit);
-  if (input === process.stdin) {
+  const signalHandlers: Array<{ signal: NodeJS.Signals; handler: () => void }> = [];
+  const detachSignals = () => {
+    for (const { signal, handler } of signalHandlers) {
+      process.off(signal, handler);
+    }
+    signalHandlers.length = 0;
+  };
+  const channel = serveChannel({ input, output, log }, dispatch, async () => {
+    if (keepAlive) clearInterval(keepAlive);
+    detachSignals();
+    await startup;
+    await runtime?.close();
+  });
+  shutdownChannel = channel.shutdown;
+  void channel.closed.then(() => exit(startupFailed && daemon ? 1 : 0));
+  if (input === process.stdin || daemon) {
     // Dying on a signal would leave engine.lock behind and block the next start, so every one closes gracefully.
-    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { void channel.shutdown(); });
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+      const handler = () => { void channel.shutdown(); };
+      signalHandlers.push({ signal, handler });
+      process.on(signal, handler);
+    }
   }
   await startup;
   return channel;

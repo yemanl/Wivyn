@@ -3,6 +3,9 @@
   "version": "0.3.3",
   "private": true,
   "type": "module",
+  "bin": {
+    "wivyn": "./dist/cli.js"
+  },
   "scripts": {
     "postinstall": "node scripts/prepare-pty.mjs",
     "typecheck": "tsc --noEmit",

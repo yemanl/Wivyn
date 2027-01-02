@@ -44,6 +44,20 @@ references and configuration examples. It warns about orphan pages and unusually
 prose. It does not evaluate the truth of an explanation. Follow the links as a reader and compare
 claims with the implementation. Keep headings stable when other pages link to them.
 
+## Global CLI & background Core
+
+Run `pnpm cli:install` to build Core and install the global `wivyn` wrapper into `~/.local/bin/wivyn`
+(locking the current Node executable and `apps/core/dist/cli.js`).
+
+- `wivyn start [--foreground]` — start Core as a detached daemon (`~/.wivyn/core.pid`,
+  `~/.wivyn/logs/core.log`) or in the foreground.
+- `wivyn stop` / `wivyn restart` — gracefully stop (`SIGTERM`, escalating to `SIGKILL`) or restart Core.
+- `wivyn status [--json]` — inspect running state, paths, non-secret `~/.wivyn` config summary, and
+  LaunchAgent status.
+- `wivyn logs [-f] [-n N]` — inspect or follow Core logs.
+- `wivyn service install | uninstall | status` — manage the macOS LaunchAgent
+  (`~/Library/LaunchAgents/com.wivyn.core.plist`) for auto-start and crash recovery.
+
 ## Deliver
 
 Run [verification](verification.md), inspect the diff for private material, commit a coherent change

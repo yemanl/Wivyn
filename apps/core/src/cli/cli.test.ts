@@ -1,0 +1,500 @@
+import assert from 'node:assert/strict';
+import { execFile as execFileCb } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { startCore } from '../runtime/serve.js';
+import { parseCliArgs, renderHelp, runCli } from './commands.js';
+import { generateCliWrapper, installCliWrapper } from './install.js';
+import { generateLaunchAgentPlist } from './launchd.js';
+import { resolveCliPaths } from './paths.js';
+import {
+  isRecordAlive,
+  parsePidRecord,
+  readPidRecord,
+  stopManagedProcess,
+  writePidRecord,
+} from './pid.js';
+import { createTerminalUi, detectColorLevel, stripAnsi, WIVYN_PALETTE } from './ui.js';
+
+const execFile = promisify(execFileCb);
+
+function captureIo(options: { isTTY?: boolean; colorLevel?: 'none' | 'basic' | '256' | 'truecolor' } = {}) {
+  let stdout = '';
+  let stderr = '';
+  return {
+    io: {
+      stdout: (text: string) => { stdout += text; },
+      stderr: (text: string) => { stderr += text; },
+      isTTY: options.isTTY ?? false,
+      colorLevel: options.colorLevel,
+    },
+    get out() { return stdout; },
+    get err() { return stderr; },
+  };
+}
+
+test('parseCliArgs parses all subcommands, flags, and rejects invalid arguments', () => {
+  assert.deepEqual(parseCliArgs([]), { ok: true, command: { kind: 'help' } });
+  assert.deepEqual(parseCliArgs(['--help']), { ok: true, command: { kind: 'help' } });
+  assert.deepEqual(parseCliArgs(['-v']), { ok: true, command: { kind: 'version' } });
+  assert.deepEqual(parseCliArgs(['start']), { ok: true, command: { kind: 'start', foreground: false } });
+  assert.deepEqual(parseCliArgs(['start', '--foreground']), { ok: true, command: { kind: 'start', foreground: true } });
+  assert.deepEqual(parseCliArgs(['start', '-f']), { ok: true, command: { kind: 'start', foreground: true } });
+  assert.deepEqual(parseCliArgs(['stop', '--timeout', '2500']), { ok: true, command: { kind: 'stop', timeoutMs: 2500 } });
+  assert.deepEqual(parseCliArgs(['restart', '--timeout=1500']), { ok: true, command: { kind: 'restart', timeoutMs: 1500 } });
+  assert.deepEqual(parseCliArgs(['status', '--json']), { ok: true, command: { kind: 'status', json: true } });
+  assert.deepEqual(parseCliArgs(['logs']), { ok: true, command: { kind: 'logs', follow: false, lines: 50 } });
+  assert.deepEqual(parseCliArgs(['logs', '-f', '-n', '20']), { ok: true, command: { kind: 'logs', follow: true, lines: 20 } });
+  assert.deepEqual(parseCliArgs(['logs', '-n15']), { ok: true, command: { kind: 'logs', follow: false, lines: 15 } });
+  assert.deepEqual(parseCliArgs(['logs', '--lines=100']), { ok: true, command: { kind: 'logs', follow: false, lines: 100 } });
+  assert.deepEqual(parseCliArgs(['service', 'install']), { ok: true, command: { kind: 'service', action: 'install', json: false } });
+  assert.deepEqual(parseCliArgs(['service', 'uninstall']), { ok: true, command: { kind: 'service', action: 'uninstall', json: false } });
+  assert.deepEqual(parseCliArgs(['service', 'status', '--json']), { ok: true, command: { kind: 'service', action: 'status', json: true } });
+
+  assert.equal(parseCliArgs(['bogus']).ok, false);
+  assert.equal(parseCliArgs(['start', '--unknown']).ok, false);
+  assert.equal(parseCliArgs(['logs', '-n', '0']).ok, false);
+  assert.equal(parseCliArgs(['logs', '-n', 'abc']).ok, false);
+  assert.equal(parseCliArgs(['service', 'reload']).ok, false);
+  assert.equal(parseCliArgs(['stop', '--timeout']).ok, false);
+});
+
+test('terminal UI uses Wivyn wisteria purple truecolor with 256/basic fallback and respects NO_COLOR & non-TTY', () => {
+  // Color level detection
+  assert.equal(detectColorLevel({ isTTY: true, env: { NO_COLOR: '1', COLORTERM: 'truecolor' } }), 'none');
+  assert.equal(detectColorLevel({ isTTY: false, env: { COLORTERM: 'truecolor' } }), 'none');
+  assert.equal(detectColorLevel({ isTTY: true, env: { TERM: 'dumb', COLORTERM: 'truecolor' } }), 'none');
+  assert.equal(detectColorLevel({ isTTY: true, env: { COLORTERM: 'truecolor' } }), 'truecolor');
+  assert.equal(detectColorLevel({ isTTY: true, env: { TERM_PROGRAM: 'Ghostty' } }), 'truecolor');
+  assert.equal(detectColorLevel({ isTTY: true, env: { TERM_PROGRAM: 'Apple_Terminal' } }), '256');
+  assert.equal(detectColorLevel({ isTTY: true, env: { TERM: 'xterm-256color' } }), '256');
+  assert.equal(detectColorLevel({ isTTY: true, env: { TERM: 'xterm' } }), 'basic');
+  assert.equal(detectColorLevel({ isTTY: false, env: { FORCE_COLOR: '3' } }), 'truecolor');
+  assert.equal(detectColorLevel({ isTTY: true, env: { FORCE_COLOR: '0', COLORTERM: 'truecolor' } }), 'none');
+
+  const [r, g, b] = WIVYN_PALETTE.wisteria.rgb;
+  assert.deepEqual([r, g, b], [150, 135, 196]);
+
+  const trueUi = createTerminalUi('truecolor');
+  assert.ok(trueUi.wisteria('wivyn').includes(`\x1b[38;2;${r};${g};${b}m`));
+
+  const ansi256Ui = createTerminalUi('256');
+  assert.ok(ansi256Ui.wisteria('wivyn').includes(`\x1b[38;5;${WIVYN_PALETTE.wisteria.ansi256}m`));
+
+  const basicUi = createTerminalUi('basic');
+  assert.ok(basicUi.wisteria('wivyn').includes(`\x1b[${WIVYN_PALETTE.wisteria.ansi16}m`));
+
+  const plainHelp = renderHelp('none');
+  const coloredHelp = renderHelp('truecolor');
+  assert.equal(plainHelp.includes('\x1b['), false, 'NO_COLOR / non-TTY help must contain zero ANSI escapes');
+  assert.ok(coloredHelp.includes(`\x1b[38;2;${r};${g};${b}m`));
+  assert.equal(stripAnsi(coloredHelp), plainHelp, 'stripping ANSI must match plain layout verbatim');
+});
+
+test('PID verification, idempotent start, stale cleanup, graceful SIGTERM and forced SIGKILL stop', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-pid-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const userHome = join(root, 'user');
+  const env: NodeJS.ProcessEnv = {
+    HOME: userHome,
+    WIVYN_CHANNEL: 'stable',
+    WIVYN_HOME: join(userHome, '.wivyn'),
+    WIVYN_DATA_DIRECTORY: join(root, 'data'),
+  };
+  const paths = resolveCliPaths(env);
+
+  // Legacy bare integer and JSON PID parsing
+  assert.deepEqual(parsePidRecord('12345\n'), { pid: 12345 });
+  assert.deepEqual(parsePidRecord('{"pid":999,"startedAt":1000}\n'), { pid: 999, startedAt: 1000 });
+  assert.equal(parsePidRecord('not-a-pid'), null);
+
+  // PID reuse detection via startedAt vs ps elapsed time
+  let nowMs = 100_000;
+  const fakeAlive = {
+    kill: () => {},
+    readElapsed: async () => '00:10', // started at ~90_000
+    sleep: async (ms: number) => { nowMs += ms; },
+    now: () => nowMs,
+  };
+  assert.equal(await isRecordAlive({ pid: 4242, startedAt: 90_000 }, fakeAlive), true);
+  assert.equal(await isRecordAlive({ pid: 4242, startedAt: 10_000 }, fakeAlive), false);
+
+  // 1. Idempotent start when already running
+  await writePidRecord(paths.pidFile, { pid: 4242, startedAt: 90_000, channel: 'stable' });
+  let spawnCount = 0;
+  const cap1 = captureIo({ isTTY: false });
+  const code1 = await runCli(['start'], {
+    env,
+    io: cap1.io,
+    processControl: fakeAlive,
+    spawnDaemon: async () => {
+      spawnCount++;
+      return { pid: 7777 };
+    },
+  });
+  assert.equal(code1, 0);
+  assert.equal(spawnCount, 0);
+  assert.match(cap1.out, /Already running/);
+  assert.equal(cap1.out.includes('\x1b['), false);
+
+  // 2. Stale PID file is cleaned on start and new daemon is spawned
+  let runningPid: number | null = null;
+  let runningStartedAt = 0;
+  const signalsSent: Array<{ pid: number; sig: NodeJS.Signals | 0 }> = [];
+  let refuseSigterm = false;
+
+  const simControl = {
+    kill: (pid: number, sig: NodeJS.Signals | 0) => {
+      signalsSent.push({ pid, sig });
+      if (pid !== runningPid) {
+        throw Object.assign(new Error('No such process'), { code: 'ESRCH' });
+      }
+      if (sig === 'SIGTERM' && !refuseSigterm) {
+        runningPid = null;
+      } else if (sig === 'SIGKILL') {
+        runningPid = null;
+      }
+    },
+    readElapsed: async (pid: number) =>
+      pid === runningPid ? `00:${String(Math.floor((nowMs - runningStartedAt) / 1000)).padStart(2, '0')}` : null,
+    sleep: async (ms: number) => { nowMs += ms; },
+    now: () => nowMs,
+  };
+
+  const cap2 = captureIo({ isTTY: true, colorLevel: 'truecolor' });
+  const code2 = await runCli(['start'], {
+    env,
+    io: cap2.io,
+    processControl: simControl,
+    spawnDaemon: async ({ paths: p }) => {
+      spawnCount++;
+      runningPid = 8888;
+      runningStartedAt = nowMs;
+      await writePidRecord(p.pidFile, { pid: 8888, startedAt: runningStartedAt, channel: p.channel });
+      return { pid: 8888 };
+    },
+  });
+  assert.equal(code2, 0);
+  assert.equal(spawnCount, 1);
+  assert.match(stripAnsi(cap2.out), /Started Wivyn Core.*pid 8888/);
+
+  // 3. Graceful stop via SIGTERM
+  const cap3 = captureIo();
+  const code3 = await runCli(['stop'], { env, io: cap3.io, processControl: simControl });
+  assert.equal(code3, 0);
+  assert.match(cap3.out, /graceful SIGTERM/);
+  assert.equal(await readPidRecord(paths.pidFile), null);
+
+  // 4. Forced SIGKILL escalation when SIGTERM is ignored
+  runningPid = 9999;
+  runningStartedAt = nowMs;
+  refuseSigterm = true;
+  await writePidRecord(paths.pidFile, { pid: 9999, startedAt: runningStartedAt, channel: 'stable' });
+  const stopRes = await stopManagedProcess(paths.pidFile, { timeoutMs: 150, control: simControl });
+  assert.deepEqual(stopRes, { status: 'stopped', pid: 9999, forced: true });
+  assert.ok(signalsSent.some(s => s.pid === 9999 && s.sig === 'SIGTERM'));
+  assert.ok(signalsSent.some(s => s.pid === 9999 && s.sig === 'SIGKILL'));
+  assert.equal(await readPidRecord(paths.pidFile), null);
+
+  // 5. External home.lock blocks start cleanly
+  const homeLockDir = join(paths.home, 'home.lock');
+  await mkdir(homeLockDir, { recursive: true });
+  runningPid = 5555;
+  runningStartedAt = nowMs;
+  await writeFile(join(homeLockDir, 'owner'), JSON.stringify({ pid: 5555, startedAt: runningStartedAt }));
+  const capLock = captureIo();
+  const codeLock = await runCli(['start'], { env, io: capLock.io, processControl: simControl });
+  assert.equal(codeLock, 1);
+  assert.match(capLock.err, /another launcher.*5555/);
+});
+
+test('status reports safe config summary without ever leaking secrets, and logs reads tail lines', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-status-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const userHome = join(root, 'user');
+  const wivynHome = join(userHome, '.wivyn');
+  const dataDir = join(root, 'data');
+  await mkdir(join(wivynHome, 'skills', 'local-skill'), { recursive: true });
+  await mkdir(join(userHome, '.agents', 'skills', 'global-skill'), { recursive: true });
+  await mkdir(join(wivynHome, 'logs'), { recursive: true });
+
+  const secrets = [
+    'sk-SUPER-SECRET-PROVIDER-KEY-999',
+    'ghp_SUPER_SECRET_MCP_TOKEN_888',
+    'tvly-SECRET-WEB-KEY-777',
+    '123456789:SECRET_TELEGRAM_TOKEN_666',
+  ];
+
+  await writeFile(
+    join(wivynHome, 'models.json'),
+    JSON.stringify({
+      defaultModel: 'claude-sonnet-4-6',
+      gateway: {
+        name: 'PrimaryGW',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: secrets[0],
+        models: [{ id: 'claude-sonnet-4-6' }, { id: 'gpt-5' }],
+      },
+    }),
+  );
+  await writeFile(
+    join(wivynHome, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        github: { command: 'npx', args: ['-y', 'gh'], env: { GITHUB_TOKEN: secrets[1] } },
+        linear: { url: 'https://mcp.linear.app', headers: { Authorization: `Bearer ${secrets[1]}` } },
+      },
+    }),
+  );
+  await writeFile(
+    join(wivynHome, 'web.json'),
+    JSON.stringify({ provider: 'tavily', apiKey: secrets[2] }),
+  );
+  await writeFile(
+    join(wivynHome, 'telegram.json'),
+    JSON.stringify({ botToken: secrets[3], chatId: '987654321' }),
+  );
+  await writeFile(join(wivynHome, 'hooks.json'), '{}');
+  await writeFile(
+    join(wivynHome, 'skills', 'local-skill', 'SKILL.md'),
+    '---\nname: local-skill\ndescription: Local\n---\nbody',
+  );
+  await writeFile(
+    join(userHome, '.agents', 'skills', 'global-skill', 'SKILL.md'),
+    '---\nname: global-skill\ndescription: Global\n---\nbody',
+  );
+  await writeFile(join(wivynHome, 'logs', 'core.log'), 'line 1\nline 2\nline 3\nline 4\n');
+
+  const env: NodeJS.ProcessEnv = {
+    HOME: userHome,
+    WIVYN_CHANNEL: 'stable',
+    WIVYN_HOME: wivynHome,
+    WIVYN_DATA_DIRECTORY: dataDir,
+    WIVYN_LAUNCHAGENT_PLIST: join(root, 'com.wivyn.core.plist'),
+  };
+  const serviceDeps = {
+    platform: 'darwin' as const,
+    uid: 501,
+    runLaunchctl: async () => ({ code: 1, stdout: '', stderr: 'not loaded' }),
+  };
+
+  // Human status (plain / non-TTY)
+  const capText = captureIo({ isTTY: false });
+  const codeText = await runCli(['status'], { env, io: capText.io, serviceDeps });
+  assert.equal(codeText, 0);
+  assert.equal(capText.out.includes('\x1b['), false);
+  assert.match(capText.out, /Stopped/);
+  assert.match(capText.out, /default claude-sonnet-4-6 · 2 models \(PrimaryGW\)/);
+  assert.match(capText.out, /2 servers \(github, linear\)/);
+  assert.match(capText.out, /tavily/);
+  assert.match(capText.out, /configured \(paired\)/);
+  assert.match(capText.out, /1 home · 1 global/);
+  for (const secret of secrets) {
+    assert.equal(capText.out.includes(secret), false, `status leaked secret: ${secret}`);
+  }
+
+  // JSON status
+  const capJson = captureIo({ isTTY: false });
+  const codeJson = await runCli(['status', '--json'], { env, io: capJson.io, serviceDeps });
+  assert.equal(codeJson, 0);
+  const parsed = JSON.parse(capJson.out) as { config: { models: { modelCount: number }; mcp: { serverNames: string[] } } };
+  assert.equal(parsed.config.models.modelCount, 2);
+  assert.deepEqual(parsed.config.mcp.serverNames, ['github', 'linear']);
+  for (const secret of secrets) {
+    assert.equal(capJson.out.includes(secret), false, `status --json leaked secret: ${secret}`);
+  }
+
+  // Logs tail
+  const capLogs = captureIo({ isTTY: false });
+  const codeLogs = await runCli(['logs', '-n', '2'], { env, io: capLogs.io });
+  assert.equal(codeLogs, 0);
+  assert.equal(capLogs.out, 'line 3\nline 4\n');
+});
+
+test('LaunchAgent plist escapes XML, excludes env secrets, and service install/status/uninstall uses mocked launchctl', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-service-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const userHome = join(root, 'user & home');
+  const wivynHome = join(userHome, '.wivyn');
+  const dataDir = join(root, 'data');
+  const plistPath = join(root, 'LaunchAgents', 'com.wivyn.core.plist');
+
+  const plist = generateLaunchAgentPlist({
+    label: 'com.wivyn.core',
+    nodePath: '/opt/homebrew/bin/node',
+    cliScriptPath: '/repo/apps/core/dist/cli.js',
+    channel: 'stable',
+    userHome,
+    home: wivynHome,
+    dataDirectory: dataDir,
+    logFile: join(wivynHome, 'logs', 'core.log'),
+  });
+  assert.ok(plist.includes('user &amp; home'), 'XML special chars must be escaped');
+  assert.ok(plist.includes('<string>start</string>'));
+  assert.ok(plist.includes('<string>--foreground</string>'));
+  assert.ok(plist.includes('<key>RunAtLoad</key>\n  <true/>'));
+  assert.ok(plist.includes('<key>SuccessfulExit</key>\n    <false/>'));
+
+  const env: NodeJS.ProcessEnv = {
+    HOME: userHome,
+    WIVYN_CHANNEL: 'stable',
+    WIVYN_HOME: wivynHome,
+    WIVYN_DATA_DIRECTORY: dataDir,
+    WIVYN_LAUNCHAGENT_PLIST: plistPath,
+    OPENAI_API_KEY: 'sk-LEAK-TEST-OPENAI',
+    ANTHROPIC_API_KEY: 'sk-ant-LEAK-TEST',
+    WIVYN_MODEL_API_KEY: 'wivyn-LEAK-TEST',
+    TELEGRAM_BOT_TOKEN: '999:LEAK-TG-TOKEN',
+  };
+
+  const calls: string[][] = [];
+  let loaded = false;
+  const serviceDeps = {
+    platform: 'darwin' as const,
+    uid: 501,
+    runLaunchctl: async (args: readonly string[]) => {
+      calls.push([...args]);
+      if (args[0] === 'bootstrap') {
+        loaded = true;
+        return { code: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'bootout') {
+        loaded = false;
+        return { code: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'print') {
+        return loaded
+          ? { code: 0, stdout: 'state = running\npid = 43210\n', stderr: '' }
+          : { code: 113, stdout: '', stderr: 'Could not find service' };
+      }
+      return { code: 0, stdout: '', stderr: '' };
+    },
+  };
+
+  const capInstall = captureIo({ isTTY: false });
+  assert.equal(
+    await runCli(['service', 'install'], {
+      env,
+      io: capInstall.io,
+      nodePath: '/opt/homebrew/bin/node',
+      cliScriptPath: '/repo/apps/core/dist/cli.js',
+      serviceDeps,
+    }),
+    0,
+  );
+  const writtenPlist = await readFile(plistPath, 'utf8');
+  assert.ok(writtenPlist.includes('<string>com.wivyn.core</string>'));
+  assert.equal(writtenPlist.includes('LEAK-TEST'), false, 'plist must never include env secrets');
+  assert.equal(writtenPlist.includes('LEAK-TG-TOKEN'), false, 'plist must never include telegram token');
+  assert.ok(calls.some(c => c[0] === 'bootstrap' && c[1] === 'gui/501' && c[2] === plistPath));
+
+  const capStatus = captureIo({ isTTY: false });
+  assert.equal(await runCli(['service', 'status', '--json'], { env, io: capStatus.io, serviceDeps }), 0);
+  assert.deepEqual(JSON.parse(capStatus.out), {
+    supported: true,
+    label: 'com.wivyn.core',
+    plistPath,
+    installed: true,
+    loaded: true,
+    pid: 43210,
+  });
+
+  const capUninstall = captureIo({ isTTY: false });
+  assert.equal(await runCli(['service', 'uninstall'], { env, io: capUninstall.io, serviceDeps }), 0);
+  assert.ok(calls.some(c => c[0] === 'bootout' && c[1] === 'gui/501/com.wivyn.core'));
+  await assert.rejects(stat(plistPath), { code: 'ENOENT' });
+
+  // Non-macOS platform returns clear error without invoking launchctl
+  const capLinux = captureIo({ isTTY: false });
+  assert.equal(
+    await runCli(['service', 'install'], {
+      env,
+      io: capLinux.io,
+      serviceDeps: { platform: 'linux', runLaunchctl: async () => { throw new Error('must not run'); } },
+    }),
+    1,
+  );
+  assert.match(capLinux.err, /only supported on macOS/);
+});
+
+test('installCliWrapper writes executable shell wrapper locking Node and CLI paths with space-safe quoting', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-cli-install-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const spacedDir = join(root, "dir with spaces'n'quote");
+  const fakeScript = join(spacedDir, 'cli.mjs');
+  const installDir = join(root, 'bin');
+  await mkdir(spacedDir, { recursive: true });
+  await writeFile(fakeScript, 'process.stdout.write("WRAPPER_OK:" + process.argv.slice(2).join(",") + "\\n");\n');
+
+  const wrapper = generateCliWrapper({ nodePath: process.execPath, cliScriptPath: fakeScript });
+  assert.ok(wrapper.startsWith('#!/bin/sh\n'));
+  assert.ok(wrapper.includes("dir with spaces'\\''n'\\''quote"));
+
+  const installed = await installCliWrapper({
+    nodePath: process.execPath,
+    cliScriptPath: fakeScript,
+    installDir,
+    pathEnv: `/usr/bin:${installDir}`,
+  });
+  assert.equal(installed.binPath, join(installDir, 'wivyn'));
+  assert.equal(installed.inPath, true);
+  const mode = (await stat(installed.binPath)).mode & 0o777;
+  assert.equal(mode & 0o111, 0o111, 'installed wrapper must be executable');
+
+  // Actually execute the installed wrapper from a completely different working directory.
+  const { stdout } = await execFile(installed.binPath, ['status', '--json'], { cwd: tmpdir() });
+  assert.equal(stdout, 'WRAPPER_OK:status,--json\n');
+
+  // Missing entrypoint fails loudly
+  await assert.rejects(
+    installCliWrapper({
+      nodePath: process.execPath,
+      cliScriptPath: join(root, 'missing.js'),
+      installDir,
+    }),
+    /Built CLI entrypoint not found/,
+  );
+
+  // Clean up permissions check
+  await chmod(installed.binPath, 0o755);
+});
+
+test('startCore daemon mode stays alive without stdin, invokes onReady, and releases locks on shutdown', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-daemon-mode-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const userHome = join(root, 'user');
+  const home = join(userHome, '.wivyn');
+  const dataDirectory = join(root, 'data');
+  let readyInfo: { home: string; dataDirectory: string; channel: string } | undefined;
+  let exitCode: number | undefined;
+
+  const channel = await startCore({
+    daemon: true,
+    channel: 'stable',
+    home,
+    dataDirectory,
+    userHome,
+    modules: [],
+    log: () => {},
+    onReady: info => { readyInfo = info; },
+    exit: code => { exitCode = code ?? 0; },
+  });
+
+  assert.ok(readyInfo);
+  assert.equal(readyInfo.channel, 'stable');
+  assert.equal(exitCode, undefined, 'daemon must remain running until shutdown');
+
+  await channel.shutdown();
+  await channel.closed;
+  assert.equal(exitCode, 0);
+  await assert.rejects(stat(join(home, 'home.lock')), { code: 'ENOENT' });
+  await assert.rejects(stat(join(dataDirectory, 'engine.lock')), { code: 'ENOENT' });
+});
