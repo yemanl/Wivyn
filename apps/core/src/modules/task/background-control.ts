@@ -55,9 +55,14 @@ export async function interruptSubagentUnlocked(
       childRequestId: string,
       submission: Submission,
     ) => void;
+    readonly cleanupWorktreeForAgentUnlocked?: (
+      row: SubagentRecord,
+      options?: { readonly allowPromoted?: boolean | undefined },
+    ) => Promise<void>;
   },
   ownerConversationId: string,
   agentId: string,
+  options?: { readonly allowPromotedWorktreeCleanup?: boolean | undefined },
 ): Promise<{ ok: true; previousStatus: AgentStatus } | { ok: false; error: string }> {
   const {
     ctx,
@@ -71,6 +76,7 @@ export async function interruptSubagentUnlocked(
     abortPiSubmissionsForRecords,
     scheduleReconcileRetry,
     watchSubmission,
+    cleanupWorktreeForAgentUnlocked,
   } = deps;
   const ledger = getLedger();
   if (!ledger) return { ok: false, error: 'Subagent ledger is not open.' };
@@ -146,6 +152,12 @@ export async function interruptSubagentUnlocked(
     );
     if (isStopped()) return { ok: false, error: 'Subagent manager is stopped.' };
     ledger.markInterrupted(current.id, { placedSubmissionIds });
+    if (cleanupWorktreeForAgentUnlocked) {
+      const latest = ledger.get(current.id) ?? current;
+      await cleanupWorktreeForAgentUnlocked(latest, {
+        allowPromoted: options?.allowPromotedWorktreeCleanup,
+      }).catch(() => {});
+    }
     return { ok: true, previousStatus };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

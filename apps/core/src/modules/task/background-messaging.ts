@@ -85,6 +85,13 @@ export type MessagingHandlersDeps = {
     sub: SubagentSubmissionRecord,
     handle: Conversation,
   ) => Promise<{ ok: true; submissionId: string } | { ok: false; error: string }>;
+  readonly ensureWorktreeReadyUnlocked: (
+    row: SubagentRecord,
+  ) => Promise<{ ok: true; row: SubagentRecord } | { ok: false; error: string }>;
+  readonly cleanupWorktreeForAgentUnlocked: (
+    row: SubagentRecord,
+    options?: { readonly allowPromoted?: boolean | undefined },
+  ) => Promise<string | undefined>;
 };
 
 export function createMessagingHandlers(deps: MessagingHandlersDeps) {
@@ -107,6 +114,8 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     watchSubmission,
     finalizeFromSubmissionUnlocked,
     executeRecordedSubmissionUnlocked,
+    ensureWorktreeReadyUnlocked,
+    cleanupWorktreeForAgentUnlocked,
   } = deps;
   const conversations = () => ctx.use('conversations');
 
@@ -498,7 +507,13 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         return { ok: true, agentPath: row.agentPath };
       }
 
-      // Idle target: perform capacity check AND durable slot reservation atomically under tree lock (H7 + H2).
+      // Idle target: ensure worktree exists (recreating if previously cleaned), then perform
+      // capacity check AND durable slot reservation atomically under tree lock (H7 + H2).
+      if (row.isolation === 'worktree') {
+        const ready = await ensureWorktreeReadyUnlocked(row);
+        if (!ready.ok) return ready;
+      }
+
       const reservation = await withOwnerLock(params.treeId, async () => {
         const checkLedger = getLedger();
         if (!checkLedger || isStopped()) {
@@ -622,6 +637,9 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
           abortPiSubmissionsForRecords,
           scheduleReconcileRetry,
           watchSubmission,
+          cleanupWorktreeForAgentUnlocked: async (targetRow, opts) => {
+            await cleanupWorktreeForAgentUnlocked(targetRow, opts);
+          },
         },
         params.ownerConversationId,
         row.id,

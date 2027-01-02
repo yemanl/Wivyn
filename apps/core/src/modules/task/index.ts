@@ -39,12 +39,15 @@ import {
 import { CHILD_SUBAGENT_GUIDE, childInstructions, ROOT_SUBAGENT_GUIDE } from './prompts.js';
 import { migrateSubagentStorage } from './storage-recovery.js';
 import { createV2SubagentTools, ROOT_ONLY_V2_ERROR } from './v2-tools.js';
+import type { WorktreeRuntimeOptions } from './worktree.js';
 
 export type TaskModuleOptions = {
   /** Test-only override for `wait_agent` minimum timeout clamp (production default: 10_000 ms). */
   minWaitTimeoutMs?: number | undefined;
   /** Test-only override for idle-parent wake-up coalescing window (production default: 40 ms). */
   coalesceMs?: number | undefined;
+  /** Test-only override for worktree APFS CoW behavior. */
+  worktreeOptions?: WorktreeRuntimeOptions | undefined;
 };
 
 export type ChildDelegationIdentity = {
@@ -62,6 +65,8 @@ export type TaskApi = {
   submitPromoted(taskId: string, requestId: string, message: string): Promise<void>;
   interruptPromoted(taskId: string): Promise<void>;
   interruptActive(ownerConversationId: string): Promise<void>;
+  archiveOwner(ownerConversationId: string): Promise<void>;
+  archivePromoted(taskId: string): Promise<void>;
   taskContributorsForReport(conversationId: string, requestId: string): TaskContributor[];
   taskRouteKeys(turn: TaskContributor): string[] | undefined;
   onDispatch(listener: (task: SubagentRecord) => void): () => void;
@@ -152,6 +157,9 @@ export const SubagentDoc = defineDoc<SubagentState>({
     delegatedTask: null,
     delegatedRequestId: null,
     projectCwd: null,
+    isolation: 'shared',
+    sourceRepoDir: null,
+    worktreePath: null,
   }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
@@ -182,6 +190,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       toolsFor,
       minWaitTimeoutMs: options.minWaitTimeoutMs,
       coalesceMs: options.coalesceMs,
+      worktreeOptions: options.worktreeOptions,
     });
 
     const tools = createV2SubagentTools({
@@ -305,6 +314,27 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             treeId: row.treeId, ownerConversationId, callerPath: '/root', target: row.agentPath,
           })));
           for (const result of results) if (!result.ok) throw new Error(result.error);
+        },
+        async archiveOwner(ownerConversationId) {
+          const active = ledger?.listByTree(ownerConversationId).filter(row =>
+            row.status === 'pending_init' || row.status === 'running' || row.interruptPending,
+          ) ?? [];
+          const results = await Promise.all(active.map(row => manager.interruptAgent({
+            treeId: row.treeId, ownerConversationId, callerPath: '/root', target: row.agentPath,
+          })));
+          for (const result of results) if (!result.ok) throw new Error(result.error);
+          await manager.cleanupWorktreesForOwner(ownerConversationId);
+        },
+        async archivePromoted(taskId) {
+          const row = ledger?.get(taskId);
+          if (!row?.promoted) throw new ModuleError('unknown_conversation');
+          if (row.status === 'running' || row.status === 'pending_init' || row.interruptPending) {
+            const result = await manager.interruptAgent({
+              treeId: row.treeId, ownerConversationId: row.ownerConversationId, callerPath: '/root', target: row.agentPath,
+            });
+            if (!result.ok) throw new ModuleError('conversation_busy');
+          }
+          await manager.cleanupWorktreeForTask(taskId);
         },
         listTasks: (ownerConversationId, opts) => manager.listTasks(ownerConversationId, opts),
         listActiveOrUnreportedTasks: (ownerConversationId, opts) =>

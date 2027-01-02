@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { WorktreeStatus } from '@wivyn/protocol';
 import {
   type DbRow,
   delegationKey,
@@ -9,8 +10,35 @@ import {
   type SubagentSubmissionRecord,
   toFileChangeRecord,
   toOutboxRecord,
+  toRecord,
   toSubmissionRecord,
 } from './ledger-schema.js';
+
+export function ensureAdditiveLedgerColumns(db: DatabaseSync): void {
+  const addIfMissing = (table: string, column: string, ddl: string) => {
+    if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name=?`).get(column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+    }
+  };
+  addIfMissing('subagents', 'working_dir', 'working_dir TEXT');
+  addIfMissing('subagents', 'promoted', 'promoted INTEGER NOT NULL DEFAULT 0 CHECK(promoted IN (0,1))');
+  addIfMissing(
+    'subagents',
+    'isolation',
+    "isolation TEXT NOT NULL DEFAULT 'shared' CHECK(isolation IN ('shared', 'worktree'))",
+  );
+  addIfMissing('subagents', 'source_repo_dir', 'source_repo_dir TEXT');
+  addIfMissing('subagents', 'worktree_path', 'worktree_path TEXT');
+  addIfMissing('subagents', 'worktree_base_head', 'worktree_base_head TEXT');
+  addIfMissing(
+    'subagents',
+    'worktree_status',
+    "worktree_status TEXT CHECK(worktree_status IN ('active', 'retained', 'cleaned'))",
+  );
+  addIfMissing('subagents', 'worktree_cloned_dirs_json', 'worktree_cloned_dirs_json TEXT');
+  addIfMissing('subagent_submissions', 'route_key', 'route_key TEXT');
+  addIfMissing('subagent_mailbox', 'route_key', 'route_key TEXT');
+}
 
 export function createLedgerAuxiliaryStores(
   db: DatabaseSync,
@@ -386,6 +414,86 @@ export function createLedgerAuxiliaryStores(
     return rows.map(toFileChangeRecord);
   }
 
+  function setWorktreeInfo(
+    id: string,
+    info: {
+      readonly workingDir: string;
+      readonly sourceRepoDir: string;
+      readonly worktreePath: string;
+      readonly worktreeBaseHead: string;
+      readonly worktreeStatus: WorktreeStatus;
+      readonly worktreeClonedDirs: readonly string[];
+    },
+  ): boolean {
+    const result = db
+      .prepare(
+        `UPDATE subagents
+         SET working_dir = ?, source_repo_dir = ?, worktree_path = ?,
+             worktree_base_head = ?, worktree_status = ?, worktree_cloned_dirs_json = ?
+         WHERE id = ?`,
+      )
+      .run(
+        info.workingDir,
+        info.sourceRepoDir,
+        info.worktreePath,
+        info.worktreeBaseHead,
+        info.worktreeStatus,
+        info.worktreeClonedDirs.length > 0 ? JSON.stringify(info.worktreeClonedDirs) : null,
+        id,
+      );
+    return Number(result.changes) > 0;
+  }
+
+  function setWorktreeStatus(id: string, status: WorktreeStatus): boolean {
+    const result = db
+      .prepare('UPDATE subagents SET worktree_status = ? WHERE id = ?')
+      .run(status, id);
+    return Number(result.changes) > 0;
+  }
+
+  function listWorktreeAgents(): SubagentRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagents
+         WHERE isolation = 'worktree' AND worktree_path IS NOT NULL
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows.map(toRecord);
+  }
+
+  function listAllAgentIds(): Set<string> {
+    const rows = db.prepare('SELECT id FROM subagents').all() as Array<{ id: string }>;
+    return new Set(rows.map(r => String(r.id)));
+  }
+
+  function projects(owner: string) {
+    return db
+      .prepare(
+        `SELECT id, agent_path, child_conversation_id, working_dir, promoted,
+          isolation, source_repo_dir, worktree_path, worktree_status FROM subagents
+         WHERE owner_conversation_id=? AND initialized=1 AND retired=0 AND child_conversation_id IS NOT NULL
+         ORDER BY created_at, rowid`,
+      )
+      .all(owner)
+      .map(row => ({
+        agentId: String(row.id),
+        agentPath: String(row.agent_path),
+        conversationId: String(row.child_conversation_id),
+        workingDir: typeof row.working_dir === 'string' ? row.working_dir : null,
+        promoted: row.promoted === 1,
+        isolation: (row.isolation === 'worktree' ? 'worktree' : 'shared') as 'shared' | 'worktree',
+        sourceRepoDir: typeof row.source_repo_dir === 'string' ? row.source_repo_dir : null,
+        worktreePath: typeof row.worktree_path === 'string' ? row.worktree_path : null,
+        worktreeStatus:
+          row.worktree_status === 'active' ||
+          row.worktree_status === 'retained' ||
+          row.worktree_status === 'cleaned'
+            ? (row.worktree_status as WorktreeStatus)
+            : null,
+      }));
+  }
+
   return {
     getSubmission,
     listSubmissions,
@@ -412,5 +520,10 @@ export function createLedgerAuxiliaryStores(
     listOutboxByAgent,
     markOutboxReported,
     listSharedFileChangesByRequest,
+    setWorktreeInfo,
+    setWorktreeStatus,
+    listWorktreeAgents,
+    listAllAgentIds,
+    projects,
   };
 }

@@ -18,6 +18,7 @@ import {
   WaitAgentDetailsSchema,
   WaitAgentResultSchema,
   type ForkTurns,
+  type SubagentIsolation,
 } from '@wivyn/protocol';
 import { defineTool, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import type { createSubagentManager, SubagentState } from './background.js';
@@ -33,12 +34,14 @@ import {
   spawnParameters,
   waitParameters,
 } from './schemas.js';
+import { resolveGitWorktreeSource } from './worktree.js';
 
 export const ROOT_ONLY_V2_ERROR =
   'Subagent nesting is not enabled yet; only `/root` may call this tool.';
 
 const ALLOWED_SPAWN_KEYS = new Set([
   'working_dir',
+  'isolation',
   'task_name',
   'message',
   'fork_turns',
@@ -151,7 +154,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             output: [
               {
                 type: 'text',
-                text: `Unsupported \`spawn_agent\` argument(s): ${unexpectedKeys.join(', ')}. Use working_dir for another project.`,
+                text: `Unsupported \`spawn_agent\` argument(s): ${unexpectedKeys.join(', ')}. Use \`working_dir\` for another project and \`isolation: "shared" | "worktree"\` for worktree isolation.`,
               },
             ],
           };
@@ -185,6 +188,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
         }
 
         const forkTurns: ForkTurns = parsedStrict.data.fork_turns ?? 'all';
+        const isolation: SubagentIsolation = parsedStrict.data.isolation ?? 'shared';
 
         const source = await delegation(api);
         const parentInfo = (await conversations().workspaces()).find(
@@ -197,6 +201,26 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             projectCwd = await conversations().projectDirectory(requested);
           } catch {
             return { isError: true, output: [{ type: 'text', text: 'working_dir must be an existing absolute directory: ' + requested }] };
+          }
+        }
+
+        if (isolation === 'worktree') {
+          if (!projectCwd) {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'isolation="worktree" requires a Git project directory (set working_dir or attach a Git project to the parent conversation).',
+                },
+              ],
+            };
+          }
+          try {
+            await resolveGitWorktreeSource(projectCwd);
+          } catch (error) {
+            const text = error instanceof Error ? error.message : String(error);
+            return { isError: true, output: [{ type: 'text', text }] };
           }
         }
 
@@ -231,6 +255,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             outreachOrigin,
             parentAgent,
             projectCwd,
+            isolation,
             taskName,
             message,
             forkTurns,
@@ -240,9 +265,13 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             childApi: resolved.childApi,
           });
 
+          const isWorktree = spawned.record.isolation === 'worktree' && Boolean(spawned.record.worktreePath);
           const payload = SpawnAgentResultSchema.parse({
             task_name: spawned.taskName,
             agent_path: spawned.agentPath,
+            ...(isWorktree
+              ? { isolation: 'worktree' as const, worktree_path: spawned.record.worktreePath! }
+              : {}),
           });
           const details = SpawnAgentDetailsSchema.parse({
             agent_id: spawned.record.id,
@@ -251,6 +280,15 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             conversationId: spawned.conversationId,
             fork_turns: forkTurns,
             ...(resolved.model?.modelId ? { model: resolved.model.modelId } : {}),
+            ...(isWorktree
+              ? {
+                  isolation: 'worktree' as const,
+                  worktree_path: spawned.record.worktreePath!,
+                  ...(spawned.record.sourceRepoDir
+                    ? { source_repo_dir: spawned.record.sourceRepoDir }
+                    : {}),
+                }
+              : {}),
           }) as DetailsValue;
           await api.details(details, callCtx);
           return {
