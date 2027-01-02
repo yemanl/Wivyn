@@ -3,7 +3,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { cpus, release } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { delegationSuite } from '../apps/core/src/testing/harness/live/delegation/registry.js';
+import {
+  allDelegationSuite,
+  delegationSuite,
+  resolveDelegationSuite,
+} from '../apps/core/src/testing/harness/live/delegation/registry.js';
 import {
   MAX_DELEGATION_NUDGES,
   runDelegationHarness,
@@ -41,6 +45,7 @@ const { values, positionals } = parseArgs({
     markdown: { type: 'boolean', default: false },
     checks: { type: 'boolean', default: false },
     delegation: { type: 'boolean', default: false },
+    suite: { type: 'string' },
     nudges: { type: 'string' },
     prices: { type: 'string' },
     compare: { type: 'boolean', default: false },
@@ -53,12 +58,13 @@ const { values, positionals } = parseArgs({
 });
 
 if (values.help) {
-  console.log(`Usage: pnpm eval:harness:live [--delegation] [--nudges N] [--repeat N] [--timeout SECONDS] [--only ID[,ID...]] [--prices IN,OUT[,CACHE_READ[,CACHE_WRITE]]]
+  console.log(`Usage: pnpm eval:harness:live [--delegation] [--suite legacy|hard|diag|all] [--nudges N] [--repeat N] [--timeout SECONDS] [--only ID[,ID...]] [--prices IN,OUT[,CACHE_READ[,CACHE_WRITE]]]
        pnpm eval:harness:live --compare <baseline.json> <candidate.json> [--prices ...] [--json | --markdown] [--out PATH]
        pnpm eval:harness:live --compare-baseline <path> --compare-candidate <path> [--prices ...] [--json | --markdown] [--out PATH]
 Uses the default model from ~/.wivyn/config.json through a metering loopback proxy.
 Options:
   --delegation               Run the multi-turn delegation suite with fresh Core and project per trial
+  --suite NAME               Delegation suite to run with --delegation: legacy (default), hard, diag, or all
   --nudges N                 Maximum '继续' nudges per incomplete answered trial with --delegation (default 2, max ${MAX_DELEGATION_NUDGES})
   --prices SPEC              Fixed USD/1M token prices: input,output[,cacheRead[,cacheWrite]]
   --compare BASE CAND        Offline per-case comparison of two saved JSON reports (no live model calls)
@@ -242,6 +248,17 @@ async function runLiveMode(): Promise<void> {
   if (values.nudges !== undefined && !values.delegation) {
     throw new Error('--nudges requires --delegation');
   }
+  if (values.suite !== undefined && !values.delegation) {
+    throw new Error('--suite requires --delegation');
+  }
+  const selectedDelegationSuite = values.delegation
+    ? values.suite !== undefined
+      ? resolveDelegationSuite(values.suite)
+      : only?.length
+        ? allDelegationSuite
+        : delegationSuite
+    : delegationSuite;
+  const delegationSuiteLabel = values.suite ?? (only?.length ? 'all' : 'legacy');
   const nudges = Number(values.nudges ?? '2');
   if (values.delegation && (!Number.isInteger(nudges) || nudges < 0 || nudges > MAX_DELEGATION_NUDGES)) {
     throw new Error(`--nudges must be an integer between 0 and ${MAX_DELEGATION_NUDGES}`);
@@ -265,7 +282,7 @@ async function runLiveMode(): Promise<void> {
   let providerBlockedStatus: number | null = null;
   try {
     if (values.delegation) {
-      delegationResults = await runDelegationHarness(delegationSuite, model, meter, {
+      delegationResults = await runDelegationHarness(selectedDelegationSuite, model, meter, {
         repeat,
         timeoutMs,
         nudges,
@@ -363,17 +380,35 @@ async function runLiveMode(): Promise<void> {
   );
   const execFileAsync = promisify(execFile);
   const repository = resolve(import.meta.dirname, '..');
-  const commit = await execFileAsync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repository })
+  const gitCommit = await execFileAsync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repository })
     .then(({ stdout }) => stdout.trim() || null)
     .catch(() => null);
-  const dirty = await execFileAsync('git', ['status', '--porcelain'], { cwd: repository })
+  const gitDirty = await execFileAsync('git', ['status', '--porcelain'], { cwd: repository })
     .then(({ stdout }) => stdout.trim().length > 0)
     .catch(() => null);
+  const fallbackRevision =
+    gitCommit === null || gitDirty === null
+      ? await readFile(resolve(repository, '.eval-revision.json'), 'utf8')
+          .then(text => {
+            const parsed: unknown = JSON.parse(text);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+            const record = parsed as { commit?: unknown; dirty?: unknown };
+            return {
+              commit: typeof record.commit === 'string' && record.commit.trim() ? record.commit.trim() : null,
+              dirty: typeof record.dirty === 'boolean' ? record.dirty : null,
+            };
+          })
+          .catch(() => null)
+      : null;
+  const commit = gitCommit ?? fallbackRevision?.commit ?? null;
+  const dirty = gitDirty ?? fallbackRevision?.dirty ?? null;
   const command = [
     'pnpm',
     'eval:harness:live',
     '--',
-    ...(values.delegation ? ['--delegation', `--nudges ${nudges}`] : []),
+    ...(values.delegation
+      ? ['--delegation', ...(values.suite ? [`--suite ${values.suite}`] : []), `--nudges ${nudges}`]
+      : []),
     `--repeat ${repeat}`,
     `--timeout ${timeoutSeconds}`,
     ...(only?.length ? [`--only ${only.join(',')}`] : []),
@@ -417,7 +452,7 @@ async function runLiveMode(): Promise<void> {
   const report = values.delegation
     ? {
         command,
-        context: { ...context, nudges },
+        context: { ...context, suite: delegationSuiteLabel, nudges },
         tokenUsage,
         ...(pricing ? { pricing } : {}),
         ...(evalMetrics ? { evalMetrics } : {}),

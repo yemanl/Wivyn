@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { rewind } from './rewind.js';
+import { listTrackedFiles, readPinnedFile, rewind } from './rewind.js';
 import type { Grade } from './types.js';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../../../..');
@@ -142,5 +142,50 @@ test('rejects a deceptive fix that marks journals failed without crash recovery'
       ...CHECKS,
       rewind_crash_recovery_self_heals: false,
     });
+  });
+});
+
+test('listTrackedFiles falls back to walking disk when repoRoot has no .git', async () => {
+  await withProject(async snapshotRoot => {
+    await mkdir(join(snapshotRoot, 'apps/core/src/modules/rewind'), { recursive: true });
+    await mkdir(join(snapshotRoot, 'apps/core/src/node_modules/pkg'), { recursive: true });
+    await writeFile(join(snapshotRoot, 'package.json'), '{}\n');
+    await writeFile(join(snapshotRoot, 'tsconfig.base.json'), '{}\n');
+    await writeFile(join(snapshotRoot, 'apps/core/package.json'), '{}\n');
+    await writeFile(join(snapshotRoot, 'apps/core/tsconfig.json'), '{}\n');
+    await writeFile(join(snapshotRoot, 'apps/core/src/main.ts'), 'export {};\n');
+    await writeFile(join(snapshotRoot, 'apps/core/src/modules/rewind/index.ts'), 'export {};\n');
+    await writeFile(join(snapshotRoot, 'apps/core/src/.env.local'), 'SECRET=1\n');
+    await writeFile(join(snapshotRoot, 'apps/core/src/data.sqlite'), 'db\n');
+    await writeFile(join(snapshotRoot, 'apps/core/src/.DS_Store'), 'x\n');
+    await writeFile(join(snapshotRoot, 'apps/core/src/node_modules/pkg/index.js'), 'x\n');
+
+    const files = (await listTrackedFiles(snapshotRoot)).sort();
+    assert.deepEqual(files, [
+      'apps/core/package.json',
+      'apps/core/src/main.ts',
+      'apps/core/src/modules/rewind/index.ts',
+      'apps/core/tsconfig.json',
+      'package.json',
+      'tsconfig.base.json',
+    ]);
+  });
+});
+
+test('readPinnedFile reads from WIVYN_EVAL_REWIND_PARENT_DIR when set and file exists', async () => {
+  await withProject(async parentDir => {
+    const relPath = 'apps/core/src/modules/rewind/index.ts';
+    await mkdir(join(parentDir, 'apps/core/src/modules/rewind'), { recursive: true });
+    await writeFile(join(parentDir, relPath), '// pinned parent fixture\n');
+    const previous = process.env.WIVYN_EVAL_REWIND_PARENT_DIR;
+    process.env.WIVYN_EVAL_REWIND_PARENT_DIR = parentDir;
+    try {
+      // Pass a non-git directory as repoRoot to prove git show is not invoked.
+      const content = await readPinnedFile(parentDir, relPath);
+      assert.equal(content, '// pinned parent fixture\n');
+    } finally {
+      if (previous === undefined) delete process.env.WIVYN_EVAL_REWIND_PARENT_DIR;
+      else process.env.WIVYN_EVAL_REWIND_PARENT_DIR = previous;
+    }
   });
 });

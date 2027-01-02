@@ -13,6 +13,7 @@ import {
   CONTINUE_PROMPT,
   MAX_DELEGATION_NUDGES,
   delegationEvalReport,
+  executionEvidence,
   runDelegationHarness,
 } from './runner.js';
 import type { Delegation, DelegationTrialResult, Grade } from './types.js';
@@ -110,6 +111,8 @@ test('first completion preserves safe stage evidence and does not leak raw answe
     assert.equal(result.repeats, 1);
     assert.equal(result.classification, 'first_completion');
     assert.equal(result.completed, true);
+    assert.equal(result.workCorrect, true);
+    assert.equal(result.turnSettled, true);
     assert.equal(result.blocked, null);
     assert.equal(result.nudgesSent, 0);
     assert.equal(result.stages.length, 1);
@@ -144,6 +147,7 @@ test('first completion preserves safe stage evidence and does not leak raw answe
     const summary = delegationEvalReport(results).summary;
     assert.equal(summary.total, 1);
     assert.equal(summary.completed, 1);
+    assert.equal(summary.workCorrect, 1);
     assert.equal(summary.firstCompletions, 1);
     assert.deepEqual(summary.completion, { numerator: 1, denominator: 1 });
     assert.equal(summary.metrics.compactions, 0);
@@ -236,6 +240,8 @@ test('partial progress requires retained post-nudge passes rather than a constan
     const partialResult = partialResults[0]!;
     assert.equal(partialResult.classification, 'partial_progress');
     assert.equal(partialResult.completed, false);
+    assert.equal(partialResult.workCorrect, false);
+    assert.equal(partialResult.turnSettled, true);
     assert.equal(partialResult.nudgesSent, 1);
     assert.deepEqual(partialResult.stages[1]!.newlyPassed, ['report']);
     assert.deepEqual(partialResult.stages[1]!.lost, []);
@@ -251,6 +257,7 @@ test('partial progress requires retained post-nudge passes rather than a constan
     const summary = delegationEvalReport([partialResult, stalledResult]).summary;
     assert.equal(summary.partialProgress, 1);
     assert.equal(summary.stalled, 1);
+    assert.equal(summary.workCorrect, 0);
     assert.deepEqual(summary.completion, { numerator: 0, denominator: 2 });
   } finally {
     await server.close();
@@ -349,10 +356,17 @@ test('blocked and failed turns take precedence over all-true checks and stop nud
     const failedResult = failedResults[0]!;
     assert.equal(failedResult.classification, 'error');
     assert.equal(failedResult.completed, false);
+    assert.equal(failedResult.workCorrect, true);
+    assert.equal(failedResult.turnSettled, false);
     assert.equal(failedResult.nudgesSent, 0);
     assert.equal(failedResult.stages[0]!.status, 'failed');
     assert.equal(failedResult.stages[0]!.error, 'turn_failed');
     assert.ok(failedServer.requests.every(request => lastUserText(request) !== CONTINUE_PROMPT));
+    const failedSummary = summarizeCounts(failedResults);
+    assert.equal(failedSummary.completed, 0);
+    assert.equal(failedSummary.workCorrect, 1);
+    assert.equal(failedSummary.byDelegation['failed-turn']!.completed, 0);
+    assert.equal(failedSummary.byDelegation['failed-turn']!.workCorrect, 1);
   } finally {
     await blockedServer.server.close();
     await failedServer.close();
@@ -553,4 +567,30 @@ test('rejects duplicate ids, unknown filters and out-of-range nudges before mode
   } finally {
     await server.close();
   }
+});
+
+test('grading counts distinct completed spawns and preserves bash evidence', () => {
+  const spawn = (output: string, status = 'done') => ({
+    seq: 1,
+    name: 'spawn_agent',
+    arguments: {},
+    output,
+    status,
+  });
+  const evidence = executionEvidence([
+    spawn('{"agent_id":"a"}'),
+    spawn('{"agent_id":"a","extra":true}'),
+    spawn('child b'),
+    spawn(' child b '),
+    spawn(' '),
+    spawn('failed', 'error'),
+    { seq: 7, name: 'bash', arguments: { command: 'pwd' }, status: 'done', output: '/tmp' },
+  ]);
+  assert.equal(evidence.successfulSubagents, 2);
+  assert.deepEqual(evidence.toolExecutions.at(-1), {
+    name: 'bash',
+    command: 'pwd',
+    status: 'done',
+    output: '/tmp',
+  });
 });

@@ -9,10 +9,19 @@ export type DelegationPreludePlan = {
   readonly prompt: string;
 };
 
+export type GradeContext = {
+  readonly successfulSubagents?: number;
+  readonly toolExecutions?: readonly { name: string; status: string; command?: string; output?: string }[];
+  readonly taskCalls: number;
+  readonly compactions: number | null;
+  readonly tools: readonly string[];
+};
+
 export type PreparedDelegation = {
   readonly prompt: string;
-  readonly grade: () => Promise<Grade>;
+  readonly grade: (context?: GradeContext) => Promise<Grade>;
   readonly prelude?: DelegationPreludePlan;
+  readonly preludes?: readonly DelegationPreludePlan[];
 };
 
 export type Delegation = {
@@ -91,10 +100,13 @@ export type DelegationTrialResult = {
   readonly repeats: number;
   readonly classification: DelegationClassification;
   readonly completed: boolean;
+  readonly workCorrect: boolean;
+  readonly turnSettled: boolean;
   readonly blocked: string | null;
   readonly nudgesSent: number;
   readonly stages: readonly DelegationStage[];
   readonly prelude: DelegationPrelude | null;
+  readonly preludes?: readonly DelegationPrelude[];
   readonly metrics: DelegationMetrics;
 };
 
@@ -109,6 +121,7 @@ export type DelegationRunOptions = {
 export type DelegationCounts = {
   readonly total: number;
   readonly completed: number;
+  readonly workCorrect: number;
   readonly firstCompletions: number;
   readonly recoveredAfterNudge: number;
   readonly partialProgress: number;
