@@ -18,7 +18,7 @@ import {
   toAgentStatus,
   toRecord,
 } from './ledger-schema.js';
-import { createLedgerAuxiliaryStores } from './ledger-stores.js';
+import { createLedgerAuxiliaryStores, ensureAdditiveLedgerColumns } from './ledger-stores.js';
 import { normalizeCanonicalPath, ROOT_AGENT_PATH } from './paths.js';
 
 export {
@@ -55,12 +55,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   migrateTasksLedgerIfNeeded(db, now);
   db.exec(SUBAGENTS_V2_SCHEMA);
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_submissions') WHERE name='route_key'").get()) {
-    db.exec('ALTER TABLE subagent_submissions ADD COLUMN route_key TEXT');
-  }
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('subagent_mailbox') WHERE name='route_key'").get()) {
-    db.exec('ALTER TABLE subagent_mailbox ADD COLUMN route_key TEXT');
-  }
+  ensureAdditiveLedgerColumns(db);
   db.exec(SUBAGENTS_V2_INDEXES);
   installMailboxClaims(db);
   db.exec(
@@ -163,8 +158,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
             description, prompt, model_id, reasoning_effort,
             status, last_idle_status, last_agent_message, result_summary, error,
             turn_count, report_request_id, reported_at, cleanup_pending,
-            initialized, retired, created_at, started_at, ended_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL)
+            initialized, retired, created_at, started_at, ended_at,
+            working_dir, isolation, source_repo_dir, worktree_path, worktree_base_head, worktree_status, worktree_cloned_dirs_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_init', NULL, NULL, NULL, NULL, 1, ?, NULL, 0, 0, 0, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO NOTHING`,
         )
         .run(
@@ -187,6 +183,13 @@ export async function openTasksLedger(directory: string, now: () => number) {
           input.reasoningEffort ?? null,
           reportRequestId,
           ts,
+          input.workingDir ?? null,
+          input.isolation ?? 'shared',
+          input.sourceRepoDir ?? null,
+          input.worktreePath ?? null,
+          input.worktreeBaseHead ?? null,
+          input.worktreeStatus ?? null,
+          input.worktreeClonedDirs?.length ? JSON.stringify(input.worktreeClonedDirs) : null,
         );
       if (Number(inserted.changes) > 0) {
         db.prepare(
@@ -832,6 +835,17 @@ export async function openTasksLedger(directory: string, now: () => number) {
     get,
     getByPath,
     getByChildNativeId,
+    promote(id: string, child: string) {
+      return db.prepare(`UPDATE subagents SET promoted=1
+        WHERE id=? AND child_conversation_id=? AND initialized=1 AND status!='shutdown'`).run(id, child).changes > 0;
+    },
+    restoreWorkingDir(native: number, cwd: string) {
+      db.prepare('UPDATE subagents SET working_dir=? WHERE child_native_id=? AND working_dir IS NULL').run(cwd, native);
+    },
+    promotedIds() {
+      return new Set(db.prepare('SELECT child_conversation_id FROM subagents WHERE promoted=1').all()
+        .map(row => String(row.child_conversation_id)));
+    },
     getByReportRequestId,
     taskContributorsForReport,
     getTaskIdsByReportRequestId,
@@ -861,8 +875,8 @@ export async function openTasksLedger(directory: string, now: () => number) {
     clearCleanupPending,
     ...aux,
     ...mailbox,
-    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 5,
-    finishStorageMigration: () => db.exec('PRAGMA user_version = 5'),
+    storageMigrated: () => Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 6,
+    finishStorageMigration: () => db.exec('PRAGMA user_version = 6'),
     childIds: () =>
       db
         .prepare('SELECT DISTINCT child_native_id FROM subagents WHERE child_native_id IS NOT NULL')

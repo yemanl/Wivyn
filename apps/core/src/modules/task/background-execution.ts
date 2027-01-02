@@ -288,6 +288,10 @@ export type FailTurnCleanupDeps = {
   ) => Promise<void>;
   readonly notifyMailbox: (treeId: string, recipientAgentId: string) => void;
   readonly scheduleParentWake: (treeId: string) => void;
+  readonly cleanupWorktreeForAgentUnlocked?: (
+    row: SubagentRecord,
+    options?: { readonly allowPromoted?: boolean | undefined },
+  ) => Promise<string | undefined>;
 };
 
 export async function failTurnWithCleanupHelper(
@@ -315,9 +319,15 @@ export async function failTurnWithCleanupHelper(
     childConversationId,
     ledger.cancellationRecords(agentId, childRequestId, true),
   );
+  const worktreeNotice =
+    deps.cleanupWorktreeForAgentUnlocked &&
+    !ledger.listPendingQueuedSubmissions(agentId).some(sub => sub.piSubmitted)
+      ? await deps.cleanupWorktreeForAgentUnlocked(ledger.get(agentId) ?? current).catch(() => undefined)
+      : undefined;
   const originRequestId = params.origins.at(-1) ?? current.parentRequestId;
   const mailboxMessageId = deterministicUuidV5(`final-err:${current.id}:${turnNumber}`);
-  const mailboxBody = buildFinalAnswerPayload({ status: 'errored', error: errorText });
+  const baseBody = buildFinalAnswerPayload({ status: 'errored', error: errorText });
+  const mailboxBody = worktreeNotice ? `${baseBody}\n\n${worktreeNotice}` : baseBody;
   const provenanceJson = JSON.stringify({
     taskId: current.id,
     status: 'failed',

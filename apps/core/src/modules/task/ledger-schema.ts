@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { AgentStatus, ThinkingLevel } from '@wivyn/protocol';
+import type {
+  AgentStatus,
+  SubagentIsolation,
+  ThinkingLevel,
+  WorktreeStatus,
+} from '@wivyn/protocol';
 
 const REPORT_REQUEST_NAMESPACE = Buffer.from('6b2f9e184c3d4f7a9a1e2c5b8d0f3a41', 'hex');
 
@@ -8,6 +13,14 @@ CREATE TABLE IF NOT EXISTS subagents (
   id TEXT PRIMARY KEY,
   tree_id TEXT NOT NULL,
   owner_conversation_id TEXT NOT NULL,
+  working_dir TEXT,
+  promoted INTEGER NOT NULL DEFAULT 0 CHECK(promoted IN (0,1)),
+  isolation TEXT NOT NULL DEFAULT 'shared' CHECK(isolation IN ('shared', 'worktree')),
+  source_repo_dir TEXT,
+  worktree_path TEXT,
+  worktree_base_head TEXT,
+  worktree_status TEXT CHECK(worktree_status IN ('active', 'retained', 'cleaned')),
+  worktree_cloned_dirs_json TEXT,
   agent_path TEXT NOT NULL,
   parent_agent_path TEXT NOT NULL DEFAULT '/root',
   task_name TEXT NOT NULL,
@@ -238,6 +251,14 @@ export type MailboxBatchRecord = {
 };
 
 export type SubagentRecord = {
+  workingDir: string | null;
+  promoted: boolean;
+  isolation: SubagentIsolation;
+  sourceRepoDir: string | null;
+  worktreePath: string | null;
+  worktreeBaseHead: string | null;
+  worktreeStatus: WorktreeStatus | null;
+  worktreeClonedDirs: string[];
   id: string;
   treeId: string;
   ownerConversationId: string;
@@ -342,6 +363,13 @@ export type SubagentReportOutboxRecord = {
 };
 
 export type InsertPendingAgentInput = {
+  workingDir?: string | null;
+  isolation?: SubagentIsolation | undefined;
+  sourceRepoDir?: string | null | undefined;
+  worktreePath?: string | null | undefined;
+  worktreeBaseHead?: string | null | undefined;
+  worktreeStatus?: WorktreeStatus | null | undefined;
+  worktreeClonedDirs?: readonly string[] | undefined;
   id: string;
   treeId?: string | undefined;
   ownerConversationId: string;
@@ -431,7 +459,24 @@ export function toAgentStatus(
 }
 
 export function toRecord(row: DbRow): SubagentRecord {
+  const rawIsolation = optStr(row.isolation);
+  const isolation: SubagentIsolation = rawIsolation === 'worktree' ? 'worktree' : 'shared';
+  const rawWorktreeStatus = optStr(row.worktree_status);
+  const worktreeStatus: WorktreeStatus | null =
+    rawWorktreeStatus === 'active' ||
+    rawWorktreeStatus === 'retained' ||
+    rawWorktreeStatus === 'cleaned'
+      ? rawWorktreeStatus
+      : null;
   return {
+    workingDir: optStr(row.working_dir),
+    promoted: row.promoted === 1,
+    isolation,
+    sourceRepoDir: optStr(row.source_repo_dir),
+    worktreePath: optStr(row.worktree_path),
+    worktreeBaseHead: optStr(row.worktree_base_head),
+    worktreeStatus,
+    worktreeClonedDirs: parseStringArray(optStr(row.worktree_cloned_dirs_json)),
     id: String(row.id),
     treeId: String(row.tree_id ?? row.owner_conversation_id),
     ownerConversationId: String(row.owner_conversation_id),

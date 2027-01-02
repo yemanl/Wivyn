@@ -86,6 +86,7 @@ export function isPotentiallyMutatingToolName(toolName: string): boolean {
     toolName === 'edit' ||
     toolName === 'bash' ||
     toolName === 'process_start' ||
+    toolName === 'write_stdin' ||
     toolName === 'connector_call' ||
     toolName === 'memory_write' ||
     toolName === 'memory_forget'

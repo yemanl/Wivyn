@@ -33,7 +33,18 @@ of direction. [Dequeue](../../apps/core/src/modules/conversations/queue.test.ts)
 request while leaving the active turn alone. `conversations.cancel` stops work at conversation scope.
 Cancelling pending work or archiving the parent interrupts its active subagents, including children
 started on earlier turns. The child remains available for follow-up. Core drains its processes on
-interruption and before publishing a completed turn. Processes started by the parent keep running.
+interruption and before publishing a completed turn. Parent background jobs survive child cleanup.
+
+`process_start` with `tty: true` runs a command on a PTY. Start an interactive shell to keep
+its directory, exports and activated environment across turns. `write_stdin` sends characters
+to that agent’s process ID, including Ctrl+C, or polls with empty input. Both tools wait up to
+`yield_time_ms` for exit. The optional start `timeout` limits lifetime in seconds. Model reads
+retain the head and tail of unread output independently of the window’s scrollback.
+The process exit is evidence for the launch command only. Terminal input may mutate files.
+Cancellation and archive close the conversation’s terminals. A restart reaps surviving groups
+using the saved leader and start time. Foreground bash uses Pi’s streaming and spill handling
+with a pinned lifecycle patch so group cleanup starts at shell exit even if descendants hold
+stdio open. Cleanup sends TERM and allows two seconds before KILL.
 Consult the outcome before presenting a request as stopped.
 
 [Live state](../../apps/macos/WivynKit/Sources/WivynKit/ConversationLive.swift) belongs to the selected
@@ -114,10 +125,17 @@ tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_
   Recovery reads the last joined input's answer and retries unavailable reads. An independently
   executed follow-up keeps its own turn and report even if the preceding turn fails. Historical
   child messages inherit recoverable sender restrictions. Missing provenance suppresses outreach.
-- **Shared workspace**: subagents work directly in the parent's project working directory so edits
-  are immediately visible across agents. Core records actual shared-workspace file modifications and
-  shell observations in `subagent_file_changes` and feeds them into turn completion evidence so later
-  edits invalidate earlier parent verifications.
+- [Project binding, worktree isolation, and promotion](../DECISIONS/0043-multiproject-subagents-and-promotion.md)
+  use the same durable child identity. `spawn_agent.working_dir` selects a canonical existing
+  directory, and optional `spawn_agent.isolation: "worktree"` creates an isolated detached
+  `git worktree` (with macOS APFS CoW cloning of `node_modules`/`.build`/`target`, degrading safely
+  when unsupported) and rejects non-Git directories without falling back to shared. Tools, project
+  instructions and LSP lookup use the child's directory. Core records file and shell events in
+  `subagent_file_changes`. Only edits in the parent's project affect its rewind and verification
+  history. On completion, interruption, archive, shutdown, and startup recovery, clean worktrees
+  are removed and pruned automatically while worktrees with uncommitted changes or new commits are
+  retained on disk and reported explicitly. `task.promote` makes the existing child selectable;
+  subsequent text turns reuse the mailbox and deliver results to the parent across restarts.
 - **Child tool boundaries**: enforced independently via `SubagentDoc` across direct tools,
   `codemode`, and dynamic `addTools` (`rootOnly`, `waitsOnOwner`, memory writes blocked except
   `memory_recall`, and PR 1 single-level `spawn_agent`/`followup_task`/`interrupt_agent` restriction).

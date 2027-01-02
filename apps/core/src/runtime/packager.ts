@@ -113,6 +113,20 @@ export async function pruneDeployedCore(coreDir: string): Promise<void> {
   }
 
   await walk(coreDir);
+  // pnpm deploy may reimport the original prebuild without the postinstall mode fix.
+  const prebuilds = join(coreDir, 'node_modules', 'node-pty', 'prebuilds');
+  const target = 'darwin-arm64';
+  for (const name of await readdir(prebuilds).catch(() => [])) {
+    const path = join(prebuilds, name);
+    if (name !== target) {
+      await rm(path, { recursive: true, force: true });
+      continue;
+    }
+    const helper = join(path, 'spawn-helper');
+    await copyFile(helper, helper + '.local');
+    await chmod(helper + '.local', 0o755);
+    await rename(helper + '.local', helper);
+  }
 }
 
 export async function auditBundleClosure(appBundlePath: string): Promise<void> {
@@ -140,6 +154,8 @@ export async function auditBundleClosure(appBundlePath: string): Promise<void> {
 
   const requiredFiles = [
     'Resources/bin/node',
+    'Resources/core/node_modules/node-pty/prebuilds/darwin-arm64/pty.node',
+    'Resources/core/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper',
     'Resources/core/package.json',
     'Resources/core/dist/main.js',
     'Resources/core/node_modules/@wivyn/protocol/package.json',

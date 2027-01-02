@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises';
+import { isAbsolute, join, relative } from 'node:path';
 import { withAbortSignal } from '@earendil-works/chord/context';
 import type {
   Conversation,
@@ -37,6 +39,11 @@ import {
 } from './ledger.js';
 import { createMailboxController, createMailboxWaiters } from './mailbox.js';
 import { createSubagentRecovery } from './recovery.js';
+import {
+  cleanupWorktreeSafely,
+  createIsolatedWorktree,
+  type WorktreeRuntimeOptions,
+} from './worktree.js';
 
 const STOP_DRAIN_TIMEOUT_MS = 2_000;
 const INTERRUPT_DRAIN_TIMEOUT_MS = 3_000;
@@ -53,6 +60,7 @@ export type SubagentManagerDeps = {
   coalesceMs?: number | undefined;
   interruptDrainTimeoutMs?: number | undefined;
   reconcileRetryDelays?: readonly number[] | undefined;
+  worktreeOptions?: WorktreeRuntimeOptions | undefined;
 };
 
 export function createSubagentManager(deps: SubagentManagerDeps) {
@@ -114,6 +122,72 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     records: readonly SubagentSubmissionRecord[],
   ) => abortPiSubmissions(ctx, childConversationId, records);
 
+  async function cleanupWorktreeForAgentUnlocked(
+    row: SubagentRecord,
+    options?: { readonly allowPromoted?: boolean | undefined },
+  ): Promise<string | undefined> {
+    if (row.isolation !== 'worktree' || !row.worktreePath) return undefined;
+    if (row.promoted && !options?.allowPromoted) return undefined;
+    const outcome = await cleanupWorktreeSafely({
+      sourceRepoDir: row.sourceRepoDir,
+      worktreePath: row.worktreePath,
+      baseHead: row.worktreeBaseHead,
+      clonedDirs: row.worktreeClonedDirs,
+    });
+    getLedger()?.setWorktreeStatus(row.id, outcome.action);
+    return outcome.notice;
+  }
+
+  async function ensureWorktreeReadyUnlocked(
+    row: SubagentRecord,
+  ): Promise<{ ok: true; row: SubagentRecord } | { ok: false; error: string }> {
+    if (row.isolation !== 'worktree') return { ok: true, row };
+    if (row.worktreePath) {
+      const st = await lstat(row.worktreePath).catch(() => null);
+      if (st?.isDirectory()) {
+        if (row.worktreeStatus !== 'active') {
+          getLedger()?.setWorktreeStatus(row.id, 'active');
+        }
+        return { ok: true, row: getLedger()?.get(row.id) ?? row };
+      }
+    }
+    if (!row.sourceRepoDir) {
+      return {
+        ok: false,
+        error: `Isolated worktree for \`${row.agentPath}\` cannot be recreated because its source repository path is missing.`,
+      };
+    }
+    let targetDir = row.sourceRepoDir;
+    if (row.workingDir && row.worktreePath) {
+      const rel = relative(row.worktreePath, row.workingDir);
+      if (rel && !rel.startsWith('..') && !isAbsolute(rel)) {
+        targetDir = join(row.sourceRepoDir, rel);
+      }
+    }
+    try {
+      const created = await createIsolatedWorktree({
+        moduleDirectory: ctx.directory,
+        agentId: row.id,
+        targetDir,
+        options: deps.worktreeOptions,
+      });
+      getLedger()?.setWorktreeInfo(row.id, {
+        workingDir: created.workingDir,
+        sourceRepoDir: created.sourceRepoDir,
+        worktreePath: created.worktreePath,
+        worktreeBaseHead: created.baseHead,
+        worktreeStatus: 'active',
+        worktreeClonedDirs: created.clonedDirs,
+      });
+      return { ok: true, row: getLedger()?.get(row.id) ?? row };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
   async function launchNextQueuedSubmissionUnlocked(agentId: string): Promise<boolean> {
     const ledger = getLedger();
     if (!ledger || stopped) return false;
@@ -125,6 +199,20 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       ledger.getPendingSubmittingSubmission(agentId) ??
       ledger.listPendingQueuedSubmissions(agentId)[0];
     if (!next) return false;
+    if (current.isolation === 'worktree') {
+      const wtReady = await ensureWorktreeReadyUnlocked(current);
+      if (!wtReady.ok) {
+        await failTurnWithCleanupUnlocked({
+          agentId,
+          current,
+          turnNumber: current.turnCount,
+          childConversationId: current.childConversationId,
+          childRequestId: next.submissionId,
+          errorText: wtReady.error,
+        });
+        return false;
+      }
+    }
     let handle: Conversation | undefined;
     try {
       handle = await ctx
@@ -166,6 +254,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         abortPiSubmissionsForRecords,
         notifyMailbox: mailboxWaiters.notify,
         scheduleParentWake: mailbox.scheduleParentWake,
+        cleanupWorktreeForAgentUnlocked,
       },
       { ...params, origins: getLedger()?.turnOrigins(params.agentId, params.turnNumber) ?? [] },
     );
@@ -310,6 +399,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         }
         if (stopped) return 'resolved';
         ledger.markInterrupted(agentId, { placedSubmissionIds });
+        await cleanupWorktreeForAgentUnlocked(ledger.get(agentId) ?? current).catch(() => {});
         return 'resolved';
       } catch {
         scheduleReconcileRetry();
@@ -355,11 +445,18 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       (joinedResult.finalAnswer?.trim() ? joinedResult.finalAnswer : undefined) ||
       (joinedResult.reply?.trim() ? joinedResult.reply : undefined) ||
       'The subagent finished without an answer.';
+    const hasNextQueued = postFinalizeLedger.listPendingQueuedSubmissions(agentId).length > 0;
+    const worktreeNotice = !hasNextQueued
+      ? await cleanupWorktreeForAgentUnlocked(postFinalizeLedger.get(agentId) ?? current).catch(
+          () => undefined,
+        )
+      : undefined;
     const mailboxMessageId = deterministicUuidV5(`final:${current.id}:${turnNumber}`);
-    const mailboxBody = buildFinalAnswerPayload({
+    const baseMailboxBody = buildFinalAnswerPayload({
       status: 'completed',
       answer,
     });
+    const mailboxBody = worktreeNotice ? `${baseMailboxBody}\n\n${worktreeNotice}` : baseMailboxBody;
     const provenanceJson = JSON.stringify({
       taskId: current.id,
       status: 'finished',
@@ -373,7 +470,6 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       subagentTurnNumber: turnNumber,
     });
 
-    const hasNextQueued = postFinalizeLedger.listPendingQueuedSubmissions(agentId).length > 0;
     const settled = postFinalizeLedger.completeTurnAndEnqueueMailbox({
       agentId,
       submissionId: childRequestId,
@@ -459,6 +555,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         notifyMailbox: mailboxWaiters.notify,
         scheduleParentWake: mailbox.scheduleParentWake,
         watchSubmission,
+        worktreeOptions: deps.worktreeOptions,
       },
       input,
     );
@@ -530,6 +627,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     launchNextQueuedSubmissionUnlocked,
     abortPiSubmissionsForRecords,
     watchSubmission,
+    cleanupWorktreeForAgentUnlocked,
+    worktreeOptions: deps.worktreeOptions,
   });
 
   const reconcileRetry = createReconcileRetry({
@@ -558,6 +657,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     watchSubmission,
     finalizeFromSubmissionUnlocked,
     executeRecordedSubmissionUnlocked,
+    ensureWorktreeReadyUnlocked,
+    cleanupWorktreeForAgentUnlocked,
   });
 
   function launchReconcile(label: string): Promise<{ readonly unresolved: boolean }> {
@@ -633,6 +734,31 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     mailboxWaiters.clear();
   }
 
+  async function cleanupWorktreesForOwner(ownerConversationId: string): Promise<void> {
+    const ledger = getLedger();
+    if (!ledger || stopped) return;
+    const targets = ledger
+      .listByTree(ownerConversationId)
+      .filter(row => row.isolation === 'worktree' && row.worktreePath && row.worktreeStatus !== 'cleaned');
+    for (const row of targets) {
+      await withAgentLock(row.id, async () => {
+        const current = getLedger()?.get(row.id);
+        if (!current || current.isolation !== 'worktree' || !current.worktreePath) return;
+        await cleanupWorktreeForAgentUnlocked(current, { allowPromoted: true }).catch(() => {});
+      });
+    }
+  }
+
+  async function cleanupWorktreeForTask(taskId: string): Promise<void> {
+    const ledger = getLedger();
+    if (!ledger || stopped) return;
+    await withAgentLock(taskId, async () => {
+      const current = getLedger()?.get(taskId);
+      if (!current || current.isolation !== 'worktree' || !current.worktreePath) return;
+      await cleanupWorktreeForAgentUnlocked(current, { allowPromoted: true }).catch(() => {});
+    });
+  }
+
   return {
     spawn,
     sendMessage: messaging.sendMessage,
@@ -641,6 +767,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     interruptAgent: messaging.interruptAgent,
     listAgents: messaging.listAgents,
     stopTask,
+    cleanupWorktreesForOwner,
+    cleanupWorktreeForTask,
     onParentRunEnd,
     drainMailboxToActiveConversation: mailbox.drainMailboxToActiveConversation,
     latestParentEntryId,

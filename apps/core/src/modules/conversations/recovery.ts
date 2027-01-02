@@ -45,6 +45,7 @@ export async function abortConversationWork(
       await child?.abort(context).catch(() => {});
     }),
   ]);
+  if (ctx.has('processes')) await ctx.use('processes').killTerminals(conversationId);
   if (ctx.has('task')) await ctx.use('task').interruptActive(conversationId);
 }
 

@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises';
 import { withAbortSignal } from '@earendil-works/chord/context';
 import {
   LiveDoc,
@@ -17,6 +18,7 @@ import {
   type TasksLedger,
 } from './ledger.js';
 import { ROOT_AGENT_PATH } from './paths.js';
+import { cleanupOrphanWorktrees, type WorktreeRuntimeOptions } from './worktree.js';
 
 export type SubagentRecoveryDeps = {
   ctx: ModuleContext;
@@ -49,6 +51,11 @@ export type SubagentRecoveryDeps = {
     childRequestId: string,
     submission: Submission,
   ) => void;
+  cleanupWorktreeForAgentUnlocked: (
+    row: SubagentRecord,
+    options?: { readonly allowPromoted?: boolean | undefined },
+  ) => Promise<string | undefined>;
+  worktreeOptions?: WorktreeRuntimeOptions | undefined;
 };
 
 export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
@@ -68,6 +75,8 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     launchNextQueuedSubmissionUnlocked,
     abortPiSubmissionsForRecords,
     watchSubmission,
+    cleanupWorktreeForAgentUnlocked,
+    worktreeOptions,
   } = deps;
   const conversations = () => ctx.use('conversations');
 
@@ -135,6 +144,12 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     }
 
     if (isStopped() || stopSignal().aborted) return;
+    const latestForWorktree = getLedger()?.get(row.id) ?? row;
+    await cleanupWorktreeForAgentUnlocked(latestForWorktree, { allowPromoted: true }).catch(
+      () => {},
+    );
+
+    if (isStopped() || stopSignal().aborted) return;
     getLedger()?.clearCleanupPending(row.id);
   }
 
@@ -195,6 +210,10 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     );
     if (isStopped()) return;
     getLedger()?.markInterrupted(row.id, { placedSubmissionIds });
+    const interruptedRow = getLedger()?.get(row.id);
+    if (interruptedRow) {
+      await cleanupWorktreeForAgentUnlocked(interruptedRow).catch(() => {});
+    }
   }
 
   /** Reconciles any persisted `pending` mailbox batches against Pi Durable submissions (H2). */
@@ -610,10 +629,58 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     }
 
     if (isStopped()) return { unresolved: false };
+
+    await reconcileWorktrees();
+
+    if (isStopped()) return { unresolved: false };
     if (!modelsReady()) return { unresolved };
 
     await flushAllPendingParentWakes();
     return { unresolved };
+  }
+
+  async function reconcileWorktrees(): Promise<void> {
+    const ledger = getLedger();
+    if (!ledger || isStopped()) return;
+
+    for (const row of ledger.listWorktreeAgents()) {
+      if (isStopped()) return;
+      if (row.status === 'pending_init' || row.status === 'running' || row.interruptPending) {
+        continue;
+      }
+      await withAgentLock(row.id, async () => {
+        const current = getLedger()?.get(row.id);
+        if (!current || current.isolation !== 'worktree' || !current.worktreePath || isStopped()) {
+          return;
+        }
+        if (current.status === 'pending_init' || current.status === 'running' || current.interruptPending) {
+          return;
+        }
+        if (current.status === 'shutdown' || current.retired) {
+          if (current.worktreeStatus !== 'cleaned') {
+            await cleanupWorktreeForAgentUnlocked(current, { allowPromoted: true }).catch(() => {});
+          }
+          return;
+        }
+        if (current.worktreeStatus === 'active' && !current.promoted) {
+          await cleanupWorktreeForAgentUnlocked(current).catch(() => {});
+          return;
+        }
+        if (current.worktreeStatus === 'retained') {
+          const exists = await lstat(current.worktreePath).catch(() => null);
+          if (!exists) {
+            await cleanupWorktreeForAgentUnlocked(current, { allowPromoted: true }).catch(() => {});
+          }
+        }
+      });
+    }
+
+    if (isStopped()) return;
+    await cleanupOrphanWorktrees({
+      moduleDirectory: ctx.directory,
+      knownAgentIds: ledger.listAllAgentIds(),
+      options: worktreeOptions,
+    }).catch(() => {});
   }
 
   return {

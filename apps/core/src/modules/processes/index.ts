@@ -4,13 +4,13 @@ import { join, resolve } from 'node:path';
 import type { ToolExecutionApi } from '@earendil-works/pi-durable';
 import { PROCESS_LIMITS, PROCESS_TOOLS, processes as contract, serve, ModuleError } from '@wivyn/protocol';
 import { defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
-import { endLeftovers, remember } from './leftovers.js';
+import { ownGroup } from '../../runtime/shell.js';
+import { endLeftovers, remember, type Leader } from './leftovers.js';
 import { processTable, within, type BackgroundProcess } from './table.js';
 
 /** How long `process_start` watches a new process, so a command that fails at once says so in its result. */
 const GLANCE_MS = 1000;
-/** The characters of new output one tool result carries, its latest. */
-const MODEL_READ = 16_000;
+const YieldTime = Type.Optional(Type.Integer({ minimum: 0, maximum: 120_000, description: 'Milliseconds to wait for exit before returning new output.' }));
 /** How often the window hears that a process wrote more, at most. */
 const OUTPUT_EVERY_MS = 250;
 
@@ -21,6 +21,8 @@ export type RunningProcessSummary = {
 };
 
 export type ProcessesApi = {
+  ownShellGroup(pid: number): () => Promise<void>;
+  killTerminals(owner: string): Promise<void>;
   /** Stops running background processes spawned by `childConversationId`, leaving parent processes running. */
   killForChild(childConversationId: string): Promise<void>;
   /** Whether `rootConversationId` currently has any live background processes running. */
@@ -35,7 +37,8 @@ declare module '../../runtime/module.js' {
 
 const GUIDE = [
   'Use process_start for a command that keeps running or that you want to check on later: a dev server, a watcher, a long build or test run. Use bash for a command that finishes on its own.',
-  'process_start returns at once with the process id. process_output gives what the process wrote since you last read it, and can wait for it to exit; process_kill stops it. Everything a process starts ends with it.',
+  'process_start returns the process id after yield_time_ms (default 1000) or exit. process_output gives what the process wrote since you last read it, and can wait for it to exit; process_kill stops it. Everything a process starts ends with it.',
+  'For interactive work use process_start with tty:true and command "bash --noprofile --norc -i". Use write_stdin with its id and chars ending in newline, empty to poll, or U+0003 for Ctrl+C. The shell keeps cwd and environment. Never type secrets.',
   'The owner can inspect and stop running background processes beside the composer. Kill one when it is no longer needed; all of them end when Wivyn closes.',
 ].join('\n');
 
@@ -48,12 +51,10 @@ function standing(job: BackgroundProcess) {
   return exitCode === null ? `ended by ${signal ?? 'a signal'}` : `exited with code ${exitCode}`;
 }
 
-/** What Wivyn reads: the output since it last read, its latest `MODEL_READ` characters, then how the process stands. */
+/** What Wivyn reads: the head and tail since it last read, then how the process stands. */
 function result(job: BackgroundProcess) {
-  const { text, skipped, next } = job.output.read(job.read, MODEL_READ);
-  job.read = next;
+  const text = job.model.drain();
   const lines = [
-    ...(skipped ? [`[${skipped} earlier characters not shown]`] : []),
     ...(text ? [text.replace(/\n$/, '')] : ['(no new output)']),
     '',
     `[${job.id} ${standing(job)}: ${job.command.split('\n')[0]}]`,
@@ -74,12 +75,18 @@ export default defineModule(ctx => {
   let closing = false;
   let saving = Promise.resolve();
 
+  const foreground = new Map<number, Leader>();
+  function save() {
+    if (closing) return;
+    const running = table.running().flatMap(job => job.pid ? [{ pid: job.pid, startedAt: job.startedAt.getTime(), tty: job.origin.tty }] : []);
+    const snapshot = [...running, ...foreground.values()];
+    saving = saving.then(() => remember(leaders(), snapshot)).catch(() => {});
+  }
   const table = processTable({
     changed(owner) {
       if (closing) return;
       ctx.emit('changed', { conversationId: owner });
-      const running = table.running().flatMap(job => job.pid ? [{ pid: job.pid, startedAt: job.startedAt.getTime() }] : []);
-      saving = saving.then(() => remember(leaders(), running)).catch(() => {});
+      save();
     },
     output(job) {
       if (closing || timers.has(job)) return;
@@ -90,14 +97,13 @@ export default defineModule(ctx => {
     },
   });
 
-  async function ownerOf(call: Pick<ToolExecutionApi, 'conversationId'>) {
-    const owner = await conversations().rootOf(call.conversationId);
-    if (!owner) throw new Error('This conversation is not registered.');
-    return owner;
-  }
-
   async function find(call: Pick<ToolExecutionApi, 'conversationId'>, id: string) {
-    const job = table.find(await ownerOf(call), id);
+    const turn = await conversations().activeTurnOf(call.conversationId);
+    if (!turn) throw new Error('This conversation is not registered.');
+    const job = table.find(turn.rootConversationId, id);
+    if (job && job.origin.childConversationId !== turn.childConversationId) {
+      throw new Error('This process belongs to another agent.');
+    }
     if (!job) throw new Error(`No process ${id} in this conversation. Processes end when Wivyn closes, so one from before is gone.`);
     return job;
   }
@@ -110,32 +116,72 @@ export default defineModule(ctx => {
     return job;
   }
 
+  async function yieldOutput(job: BackgroundProcess, ms: number, signal?: AbortSignal) {
+    try {
+      signal?.throwIfAborted();
+      if (ms && job.running) await within(job.ended, ms, signal);
+      return result(job);
+    } catch (error) {
+      await job.kill();
+      throw error;
+    }
+  }
+
+  const input: ModuleTool = {
+    ...defineTool({
+      name: 'write_stdin',
+      description: 'Send input to a running tty process, or poll with empty chars. Use U+0003 for Ctrl+C.',
+      parameters: Type.Object({
+        id: IdParameter, chars: Type.String({ maxLength: 65_536 }), yield_time_ms: YieldTime,
+      }),
+      async execute({ id, chars, yield_time_ms = 250 }, call, context) {
+        const job = await find(call, id);
+        context.abortSignal?.throwIfAborted();
+        const finish = chars && ctx.has('task')
+          ? ctx.use('task').beginSharedShellObservation(call.conversationId, 'write_stdin')
+          : undefined;
+        try {
+          job.write(chars);
+          return await yieldOutput(job, yield_time_ms, context.abortSignal);
+        } finally {
+          await finish?.();
+        }
+      },
+    }),
+    effect: 'unknown',
+    content: 'terminal',
+  };
+
   const start: ModuleTool = {
     ...defineTool({
       name: PROCESS_TOOLS.start,
-      description: 'Start a shell command in the background and return at once with its id, plus what it wrote in its first second. '
+      description: 'Start a shell command and return its id and output after yield_time_ms (default 1000) or exit. '
         + 'For dev servers, watchers and long runs; it keeps running across turns until it exits or you kill it.',
       parameters: Type.Object({
+        tty: Type.Optional(Type.Boolean({ description: 'Allocate an interactive terminal for write_stdin.' })),
+        yield_time_ms: YieldTime,
+        timeout: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400, description: 'Lifetime in seconds, independent of yield.' })),
         command: Type.String({ minLength: 1, maxLength: PROCESS_LIMITS.command, description: 'The shell command, run with bash.' }),
         cwd: Type.Optional(Type.String({ description: 'The folder to run in, relative to the conversation folder. Defaults to the conversation folder.' })),
       }),
-      async execute({ command, cwd }, call) {
+      async execute({ command, cwd, tty = false, yield_time_ms = GLANCE_MS, timeout }, call, context) {
         const turn = await conversations().activeTurnOf(call.conversationId);
         if (!turn) throw new Error('This conversation is not registered.');
         const baseCwd = call.env?.cwd ?? homedir();
         const folder = resolve(baseCwd, cwd ?? '.');
         if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`No folder at ${folder}.`);
+        context.abortSignal?.throwIfAborted();
         const finish = ctx.has('task')
           ? ctx.use('task').beginSharedShellObservation(call.conversationId, PROCESS_TOOLS.start)
           : undefined;
         const job = table.start(turn.rootConversationId, command, folder, {
+          tty, timeout,
           childConversationId: turn.childConversationId,
           rootRequestId: turn.rootRequestId,
           taskCallId: call.callId,
         });
         if (finish) void job.ended.then(finish).catch(() => {}); // Missing end keeps evidence conservative.
-        await within(job.ended, GLANCE_MS);
-        return result(job);
+        return yieldOutput(job, yield_time_ms, context.abortSignal);
       },
     }),
     effect: 'unknown',
@@ -180,8 +226,18 @@ export default defineModule(ctx => {
 
   return {
     name: 'processes',
-    description: 'process_start, process_output and process_kill: commands that run in the background, controlled beside the composer.',
+    description: 'process_start, write_stdin, process_output and process_kill: commands that run in the background, controlled beside the composer.',
     api: {
+      ownShellGroup(pid) {
+        foreground.set(pid, { pid, startedAt: ctx.now() });
+        save();
+        const release = ownGroup(pid);
+        let pending: Promise<void> | undefined;
+        return () => pending ??= release().finally(() => { foreground.delete(pid); save(); });
+      },
+      async killTerminals(owner) {
+        await Promise.all(table.list(owner).filter(job => job.origin.tty).map(job => job.kill()));
+      },
       killForChild: childConversationId => table.killForChild(childConversationId),
       hasRunning: rootConversationId => table.hasRunning(rootConversationId),
       listRunning: (conversationId, options) => {
@@ -202,7 +258,7 @@ export default defineModule(ctx => {
         input.agent.tools.some(tool => tool.name === PROCESS_TOOLS.start) ? GUIDE : undefined,
       ),
     ],
-    tools: [start, output, kill],
+    tools: [start, input, output, kill],
     methods: serve(contract, {
       async list({ conversationId }) {
         await conversations().resolve(conversationId);

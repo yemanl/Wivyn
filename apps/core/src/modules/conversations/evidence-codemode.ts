@@ -254,7 +254,7 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
       continue;
     }
 
-    if (nested.toolName === 'process_start' || nested.toolName === 'process_output') {
+    if (nested.toolName === 'process_start' || nested.toolName === 'process_output' || nested.toolName === 'write_stdin') {
       const procId =
         nested.toolName === 'process_start' ? nested.processDetails?.id : nested.arguments.id;
       const startOrder: VerificationOrderEntry = {

@@ -128,3 +128,33 @@ test('closing the core ends every background process, and the next start ends wh
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('write_stdin reuses a real terminal and foreground bash reaps a silent TERM-resistant descendant', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-terminal-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let results: string[] = [];
+  const server = await gateway((body: Body, response) => {
+    results = resultsOf(body);
+    const id = results[0]?.match(/p-[0-9a-f]{8}/)?.[0];
+    const calls = [
+      { name: 'process_start', arguments: { command: 'bash --noprofile --norc -i', tty: true, yield_time_ms: 0 } },
+      { name: 'write_stdin', arguments: { id, chars: 'cd ..; export SESSION_VALUE=kept\n', yield_time_ms: 50 } },
+      { name: 'write_stdin', arguments: { id, chars: 'test -t 0 && echo "$PWD:$SESSION_VALUE:$TERM:$PAGER:$GIT_PAGER:$NO_COLOR"; exit 17\n', yield_time_ms: 3000 } },
+      { name: 'bash', arguments: { command: "(trap '' TERM; echo ready > ready; exec sleep 60) & echo $! > silent.pid; until test -f ready; do sleep 0.01; done" } },
+    ];
+    const call = calls[results.length];
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(call ? toolCalls({ id: 'terminal_' + results.length, ...call }) : streamed('Done.'));
+  });
+  t.after(() => server.close());
+  const core = await openCore(root, { env: server.env() });
+  t.after(() => core.close());
+  const { conversationId, folder } = await project(root, core);
+  await submit(core, conversationId, 'Interact with the terminal, then run the cleanup check.');
+  await settled(core, conversationId);
+  assert.ok(results[2]?.includes(await realpath(root) + ':kept:dumb:cat:cat:1'), JSON.stringify(results));
+  assert.match(results[2]!, /exited with code 17/);
+  const pid = await pidIn(folder, 'silent.pid');
+  t.after(() => { if (alive(pid)) process.kill(pid, 'SIGKILL'); });
+  await until(() => !alive(pid), 'foreground command leaked a silent descendant');
+});

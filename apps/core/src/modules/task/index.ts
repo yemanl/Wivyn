@@ -1,3 +1,4 @@
+import { delegationKey } from './ledger-schema.js';
 import { resolve } from 'node:path';
 import type { Message, UserMessage } from '@earendil-works/pi-ai';
 import {
@@ -7,6 +8,9 @@ import {
   type ToolRegistration,
 } from '@earendil-works/pi-durable';
 import {
+  ModuleError,
+  serve,
+  task,
   FOLLOWUP_TASK_TOOL,
   INTERRUPT_AGENT_TOOL,
   LIST_AGENTS_TOOL,
@@ -36,12 +40,15 @@ import {
 import { CHILD_SUBAGENT_GUIDE, childInstructions, ROOT_SUBAGENT_GUIDE } from './prompts.js';
 import { migrateSubagentStorage } from './storage-recovery.js';
 import { createV2SubagentTools, ROOT_ONLY_V2_ERROR } from './v2-tools.js';
+import type { WorktreeRuntimeOptions } from './worktree.js';
 
 export type TaskModuleOptions = {
   /** Test-only override for `wait_agent` minimum timeout clamp (production default: 10_000 ms). */
   minWaitTimeoutMs?: number | undefined;
   /** Test-only override for idle-parent wake-up coalescing window (production default: 40 ms). */
   coalesceMs?: number | undefined;
+  /** Test-only override for worktree APFS CoW behavior. */
+  worktreeOptions?: WorktreeRuntimeOptions | undefined;
 };
 
 export type ChildDelegationIdentity = {
@@ -54,7 +61,13 @@ export type ChildDelegationIdentity = {
 export type TaskContributor = { agentId: string; turnNumber: number };
 
 export type TaskApi = {
+  promotedIds(): ReadonlySet<string>;
+  promote(taskId: string, conversationId: string): boolean;
+  submitPromoted(taskId: string, requestId: string, message: string): Promise<void>;
+  interruptPromoted(taskId: string): Promise<void>;
   interruptActive(ownerConversationId: string): Promise<void>;
+  archiveOwner(ownerConversationId: string): Promise<void>;
+  archivePromoted(taskId: string): Promise<void>;
   taskContributorsForReport(conversationId: string, requestId: string): TaskContributor[];
   taskRouteKeys(turn: TaskContributor): string[] | undefined;
   onDispatch(listener: (task: SubagentRecord) => void): () => void;
@@ -145,6 +158,9 @@ export const SubagentDoc = defineDoc<SubagentState>({
     delegatedTask: null,
     delegatedRequestId: null,
     projectCwd: null,
+    isolation: 'shared',
+    sourceRepoDir: null,
+    worktreePath: null,
   }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
@@ -175,6 +191,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       toolsFor,
       minWaitTimeoutMs: options.minWaitTimeoutMs,
       coalesceMs: options.coalesceMs,
+      worktreeOptions: options.worktreeOptions,
     });
 
     const tools = createV2SubagentTools({
@@ -183,6 +200,9 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       subagentDoc: SubagentDoc,
       manager,
     });
+
+    // Promotion is monotonic. Read the set once at startup and update it only after SQLite commits.
+    let promoted = new Set<string>();
 
     async function recordSharedWorkspaceEdits(
       sub: SubagentState,
@@ -252,8 +272,38 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
     return {
       name: 'task',
       description:
-        'Codex Multi-Agent V2 subagent system (spawn_agent, send_message, followup_task, wait_agent, interrupt_agent, list_agents) running in the shared project workspace with a durable tree mailbox.',
+        'Codex Multi-Agent V2 subagent system (spawn_agent, send_message, followup_task, wait_agent, interrupt_agent, list_agents) with per-agent project directories and a durable tree mailbox.',
       api: {
+        promotedIds: () => promoted,
+        promote(taskId, child) {
+          if (!ledger?.promote(taskId, child)) return false;
+          promoted.add(child);
+          return true;
+        },
+        async submitPromoted(taskId, requestId, message) {
+          const row = ledger?.get(taskId);
+          if (!row?.promoted || row.retired || row.status === 'shutdown') throw new ModuleError('unknown_conversation');
+          const previous = ledger?.getSubmission(taskId, requestId);
+          if (previous && previous.message !== message) throw new ModuleError('request_id_conflict');
+          const result = await manager.followupTask({
+            treeId: row.treeId, ownerConversationId: row.ownerConversationId,
+            callerAgentId: row.ownerConversationId, callerPath: '/root', target: row.agentPath,
+            parentRequestId: null, submissionId: requestId, message, ownerInput: true,
+            capture(id, submission) {
+              if (ctx.has('proactivity')) ctx.use('proactivity').captureTasks([delegationKey(id, submission)], { owner: true });
+            },
+          });
+          if (!result.ok) throw new ModuleError('conversation_busy');
+        },
+        async interruptPromoted(taskId) {
+          const row = ledger?.get(taskId);
+          if (!row?.promoted) throw new ModuleError('unknown_conversation');
+          if (row.status !== 'running' && row.status !== 'pending_init' && !row.interruptPending) return;
+          const result = await manager.interruptAgent({
+            treeId: row.treeId, ownerConversationId: row.ownerConversationId, callerPath: '/root', target: row.agentPath,
+          });
+          if (!result.ok) throw new ModuleError('conversation_busy');
+        },
         onDispatch: manager.onDispatch,
         async interruptActive(ownerConversationId) {
           // listByTree orders active agents first. Idle agents remain reusable.
@@ -264,6 +314,27 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             treeId: row.treeId, ownerConversationId, callerPath: '/root', target: row.agentPath,
           })));
           for (const result of results) if (!result.ok) throw new Error(result.error);
+        },
+        async archiveOwner(ownerConversationId) {
+          const active = ledger?.listByTree(ownerConversationId).filter(row =>
+            row.status === 'pending_init' || row.status === 'running' || row.interruptPending,
+          ) ?? [];
+          const results = await Promise.all(active.map(row => manager.interruptAgent({
+            treeId: row.treeId, ownerConversationId, callerPath: '/root', target: row.agentPath,
+          })));
+          for (const result of results) if (!result.ok) throw new Error(result.error);
+          await manager.cleanupWorktreesForOwner(ownerConversationId);
+        },
+        async archivePromoted(taskId) {
+          const row = ledger?.get(taskId);
+          if (!row?.promoted) throw new ModuleError('unknown_conversation');
+          if (row.status === 'running' || row.status === 'pending_init' || row.interruptPending) {
+            const result = await manager.interruptAgent({
+              treeId: row.treeId, ownerConversationId: row.ownerConversationId, callerPath: '/root', target: row.agentPath,
+            });
+            if (!result.ok) throw new ModuleError('conversation_busy');
+          }
+          await manager.cleanupWorktreeForTask(taskId);
         },
         listTasks: (ownerConversationId, opts) => manager.listTasks(ownerConversationId, opts),
         listActiveOrUnreportedTasks: (ownerConversationId, opts) =>
@@ -376,8 +447,18 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         getTask: (ownerConversationId, taskId) => manager.getTask(ownerConversationId, taskId),
         stopTask: (ownerConversationId, taskId) => manager.stopTask(ownerConversationId, taskId),
       } satisfies TaskApi,
+      methods: serve(task, {
+        async projects({ ownerConversationId }) {
+          return ledger?.projects(ownerConversationId) ?? [];
+        },
+        async promote({ conversationId }) {
+          const metadata = await ctx.use('conversations').promote(conversationId);
+          return { ...metadata, promoted: true as const };
+        },
+      }),
       async start() {
         ledger = await openTasksLedger(ctx.directory, ctx.now);
+        promoted = ledger.promotedIds();
         manager.start();
       },
       ready() {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import type {
   Agent,
@@ -11,6 +12,7 @@ import type {
 import {
   SUBAGENT_LIMITS,
   type ForkTurns,
+  type SubagentIsolation,
   type ThinkingLevel,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
@@ -32,6 +34,11 @@ import {
 } from './ledger.js';
 import { joinAgentPath, ROOT_AGENT_PATH } from './paths.js';
 import { childInstructions, deriveShortDescription } from './prompts.js';
+import {
+  cleanupWorktreeSafely,
+  createIsolatedWorktree,
+  type WorktreeRuntimeOptions,
+} from './worktree.js';
 
 /** Independent child identity persisted in Pi Durable (`wivyn.subagent`, fork: 'initial'). */
 export type SubagentState = {
@@ -44,6 +51,9 @@ export type SubagentState = {
   delegatedTask: string | null;
   delegatedRequestId: string | null;
   projectCwd?: string | null;
+  isolation?: SubagentIsolation;
+  sourceRepoDir?: string | null;
+  worktreePath?: string | null;
 };
 
 export type SpawnAgentInput = {
@@ -57,6 +67,7 @@ export type SpawnAgentInput = {
   outreachOrigin: TaskOrigin;
   parentAgent: Agent;
   projectCwd: string | null;
+  isolation?: SubagentIsolation | undefined;
   taskName: string;
   message: string;
   forkTurns: ForkTurns;
@@ -92,6 +103,7 @@ export async function spawnSubagent(
       childRequestId: string,
       submission: Submission,
     ) => void;
+    readonly worktreeOptions?: WorktreeRuntimeOptions | undefined;
   },
   input: SpawnAgentInput,
 ): Promise<SpawnAgentOutcome> {
@@ -107,6 +119,7 @@ export async function spawnSubagent(
     notifyMailbox,
     scheduleParentWake,
     watchSubmission,
+    worktreeOptions,
   } = deps;
   const conversations = () => ctx.use('conversations');
 
@@ -141,7 +154,10 @@ export async function spawnSubagent(
     }
 
     const description = deriveShortDescription(input.message, input.taskName);
+    const isolation: SubagentIsolation = input.isolation ?? 'shared';
     pendingRow = ledger.insertPending({
+      workingDir: input.projectCwd,
+      isolation,
       id: input.agentId,
       treeId: input.treeId,
       ownerConversationId: input.ownerConversationId,
@@ -177,6 +193,11 @@ export async function spawnSubagent(
 
     let childNativeId = current.childNativeId as Conversation['id'] | null;
     let childConversationId = current.childConversationId;
+    let effectiveWorkingDir = current.workingDir;
+    let effectiveSourceRepoDir = current.sourceRepoDir;
+    let effectiveWorktreePath = current.worktreePath;
+    let effectiveBaseHead = current.worktreeBaseHead;
+    let effectiveClonedDirs = current.worktreeClonedDirs;
     const persistDelegation = (forkMode: 'native' | 'portable' | 'none') => {
       const inheritedParentContext = forkMode !== 'none';
       const initMsgId = deterministicUuidV5(`new-task:${input.agentId}:1`);
@@ -230,6 +251,37 @@ export async function spawnSubagent(
       });
     };
     try {
+      if (current.isolation === 'worktree') {
+        const existingWorktree =
+          effectiveWorktreePath && (await lstat(effectiveWorktreePath).catch(() => null))?.isDirectory();
+        if (!existingWorktree) {
+          if (!input.projectCwd) {
+            throw new Error(
+              'isolation="worktree" requires a Git project directory (set working_dir or attach a Git project to the parent conversation).',
+            );
+          }
+          const createdWorktree = await createIsolatedWorktree({
+            moduleDirectory: ctx.directory,
+            agentId: input.agentId,
+            targetDir: input.projectCwd,
+            options: worktreeOptions,
+          });
+          effectiveWorkingDir = createdWorktree.workingDir;
+          effectiveSourceRepoDir = createdWorktree.sourceRepoDir;
+          effectiveWorktreePath = createdWorktree.worktreePath;
+          effectiveBaseHead = createdWorktree.baseHead;
+          effectiveClonedDirs = createdWorktree.clonedDirs;
+          getLedger()?.setWorktreeInfo(input.agentId, {
+            workingDir: createdWorktree.workingDir,
+            sourceRepoDir: createdWorktree.sourceRepoDir,
+            worktreePath: createdWorktree.worktreePath,
+            worktreeBaseHead: createdWorktree.baseHead,
+            worktreeStatus: 'active',
+            worktreeClonedDirs: createdWorktree.clonedDirs,
+          });
+        }
+      }
+
       if (childNativeId === null || !childConversationId) {
         const existing = await conversations().findBackgroundChild(input.agentId);
         if (existing) {
@@ -237,11 +289,13 @@ export async function spawnSubagent(
           childConversationId = existing.conversationId;
         } else {
           const offeredTools = toolsFor(input.parentAgent.tools);
-          const childCwd = input.projectCwd ?? undefined;
+          const childCwd = effectiveWorkingDir ?? undefined;
           const childModel = input.resolvedModel ?? input.parentAgent.model;
           const instructions = childInstructions({
             taskName: input.taskName,
             agentPath,
+            isolation: current.isolation,
+            sourceRepoDir: effectiveSourceRepoDir,
           });
 
           const writeChildDocs = async (tx: Tx, native: Conversation['id']) => {
@@ -254,7 +308,10 @@ export async function spawnSubagent(
             subDoc.parentNativeId = input.parentNativeId as number;
             subDoc.delegatedTask = input.message;
             subDoc.delegatedRequestId = input.childRequestId;
-            subDoc.projectCwd = input.projectCwd ?? null;
+            subDoc.projectCwd = effectiveWorkingDir;
+            subDoc.isolation = current.isolation;
+            subDoc.sourceRepoDir = effectiveSourceRepoDir;
+            subDoc.worktreePath = effectiveWorktreePath;
             if (ctx.has('todo')) {
               await ctx.use('todo').writeInTx(tx, native, []);
             }
@@ -264,6 +321,7 @@ export async function spawnSubagent(
               requestId: input.childRequestId,
               message: input.message,
               backgroundTaskId: input.agentId,
+              projectCwd: effectiveWorkingDir,
             });
           };
 
@@ -437,6 +495,17 @@ export async function spawnSubagent(
       const errLedger = getLedger();
       if (errLedger && !isStopped()) {
         if (!latestRow.initialized) {
+          if (current.isolation === 'worktree' && effectiveWorktreePath) {
+            const cleaned = await cleanupWorktreeSafely({
+              sourceRepoDir: effectiveSourceRepoDir,
+              worktreePath: effectiveWorktreePath,
+              baseHead: effectiveBaseHead,
+              clonedDirs: effectiveClonedDirs,
+            }).catch(() => undefined);
+            if (cleaned) {
+              errLedger.setWorktreeStatus(input.agentId, cleaned.action);
+            }
+          }
           errLedger.failInit(input.agentId, message, false);
         } else {
           const msgId = deterministicUuidV5(`final:${latestRow.id}:${latestRow.turnCount}:${randomUUID()}`);

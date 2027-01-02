@@ -1,0 +1,77 @@
+diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
+index b93f63ee6d0f7c02c3248b31dd2ba40e1e0baebd..6a73562138ea93fd1fad109808184fdd54259836 100644
+--- a/dist/env/node.d.ts
++++ b/dist/env/node.d.ts
+@@ -11,6 +11,7 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
+     private activeChildPids;
+     constructor(options: {
+         cwd: string;
++        ownShellGroup?: (pid: number) => () => Promise<void>;
+         shellPath?: string;
+         shellEnv?: NodeJS.ProcessEnv;
+         watch?: NodeWatchOptions;
+diff --git a/dist/env/node.js b/dist/env/node.js
+index cedba418af66d30e360ae76686a9e5d7eaaa40c9..4906ece8cdfb0d35c047b766d9e4e993d8bda3df 100644
+--- a/dist/env/node.js
++++ b/dist/env/node.js
+@@ -603,6 +603,8 @@ export class NodeExecutionEnv {
+         this.cwd = options.cwd;
+         this.shellPath = options.shellPath;
+         this.shellEnv = options.shellEnv;
++        this.ownShellGroup = options.ownShellGroup;
++        this.shellGroups = new Map();
+         this.watchOptions = options.watch ?? {};
+     }
+     async watch(targets, onChange, context) {
+@@ -682,8 +684,11 @@ export class NodeExecutionEnv {
+             let spillStart;
+             let spillStream;
+             let spillBackpressured = false;
++            let releaseGroup;
+             const onAbort = () => {
+-                if (child?.pid)
++                if (releaseGroup)
++                    void releaseGroup();
++                else if (child?.pid)
+                     killProcessTree(child.pid);
+             };
+             const failCallback = (error) => {
+@@ -720,7 +725,11 @@ export class NodeExecutionEnv {
+                     signal.removeEventListener("abort", onAbort);
+                 if (child?.pid)
+                     this.activeChildPids.delete(child.pid);
+-                resolvePromise(result);
++                if (releaseGroup) {
++                    this.shellGroups.delete(child.pid);
++                    releaseGroup().then(() => resolvePromise(result), error =>
++                        resolvePromise(err(new ExecutionError("spawn_error", String(error)))));
++                } else resolvePromise(result);
+             };
+             const pauseOutput = () => {
+                 child?.stdout?.pause();
+@@ -800,6 +809,11 @@ export class NodeExecutionEnv {
+                 startedAt = performance.now();
+                 if (child.pid)
+                     this.activeChildPids.add(child.pid);
++                if (child.pid && this.ownShellGroup && typeof command === "string") {
++                    releaseGroup = this.ownShellGroup(child.pid);
++                    this.shellGroups.set(child.pid, releaseGroup);
++                    child.once("exit", releaseGroup);
++                }
+                 if (stdinCommand !== undefined) {
+                     child.stdin?.on("error", () => { });
+                     child.stdin?.end(stdinCommand);
+@@ -1263,8 +1277,11 @@ export class NodeExecutionEnv {
+         }
+     }
+     async cleanup(_context) {
+-        for (const pid of this.activeChildPids)
+-            killProcessTree(pid);
++        for (const pid of this.activeChildPids) {
++            const release = this.shellGroups.get(pid);
++            if (release) void release();
++            else killProcessTree(pid);
++        }
+         this.activeChildPids.clear();
+     }
+ }

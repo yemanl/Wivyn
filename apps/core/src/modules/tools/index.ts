@@ -1,3 +1,4 @@
+import { ownGroup, shellEnv } from '../../runtime/shell.js';
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
@@ -103,7 +104,10 @@ export default defineModule(ctx => {
     name: 'tools',
     description: 'The computer: read, apply_patch, bash, find, grep, lsp, tool_search, and the files a message mentions.',
     tools: [...codingTools, ...searchTools, createLspTool(lsp), toolSearch],
-    provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
+    provides: { env: ({ cwd }) => new NodeExecutionEnv({
+      cwd: cwd ?? homedir(), shellEnv,
+      ownShellGroup: pid => ctx.has('processes') ? ctx.use('processes').ownShellGroup(pid) : ownGroup(pid),
+    }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },
     async stop() {
       stopped = true;

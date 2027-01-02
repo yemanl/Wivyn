@@ -35,7 +35,7 @@ export type EvidenceFileEdit = {
 export type EvidenceVerificationRun = {
   readonly startEntryId: number | null;
   readonly callId: string;
-  readonly toolName: 'bash' | 'process_start' | 'process_output';
+  readonly toolName: 'bash' | 'process_start' | 'process_output' | 'write_stdin';
   readonly command: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -603,7 +603,7 @@ export function extractTurnCompletionEvidence(params: {
         continue;
       }
 
-      if (toolName === 'process_start' || toolName === 'process_output') {
+      if (toolName === 'process_start' || toolName === 'process_output' || toolName === 'write_stdin') {
         const id = toolName === 'process_start' ? details?.id : meta?.arguments.id;
         if (toolName === 'process_start' && meta && !isError && typeof id === 'string') {
           processes.set(id, { ...meta, callId: 'process:' + meta.entryId + ':' + meta.callId,
