@@ -51,6 +51,20 @@ a remote service, `WIVYN_MODEL_API_KEY`. Optional `WIVYN_MODEL_API` selects the 
 `WIVYN_MODEL_IDS` accepts a JSON array. Dev loads `.env` from the working directory unless `WIVYN_ISOLATED_TEST=1`.
 Packaged channels and UITest ignore that file.
 
+## Personalize identity and instructions
+
+Keep personal prompts outside Git in the active channel home (`WIVYN_HOME`, default `~/.wivyn`).
+Core trims each file and truncates above 20,000 characters:
+
+- **`SOUL.md`** (`<home>/SOUL.md`): Optional local identity and voice prompt. When present and
+  non-empty, it replaces the neutral built-in `SOUL_BASE_PROMPT` inside the `soul` section while
+  retaining learned `self` state (narrative, relationship summary, and held dispositions). When
+  absent or empty, Core falls back to the neutral built-in base prompt.
+- **`AGENTS.md`** (`<home>/AGENTS.md`): Optional global operating instructions injected across all
+  conversations before any project-level `<cwd>/AGENTS.md` or `<cwd>/CLAUDE.md`. Project
+  instructions layer after global instructions; when `cwd` resolves to the channel home itself,
+  Core deduplicates `<home>/AGENTS.md` so it is injected only once.
+
 ## Connect tools
 
 - **Skills** live in `skills/<name>/SKILL.md` (channel home) and `~/.agents/skills/<name>/SKILL.md`
