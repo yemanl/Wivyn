@@ -38,6 +38,7 @@ export const ROOT_ONLY_V2_ERROR =
   'Subagent nesting is not enabled yet; only `/root` may call this tool.';
 
 const ALLOWED_SPAWN_KEYS = new Set([
+  'working_dir',
   'task_name',
   'message',
   'fork_turns',
@@ -150,7 +151,7 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
             output: [
               {
                 type: 'text',
-                text: `Unsupported \`spawn_agent\` argument(s): ${unexpectedKeys.join(', ')}. Subagents run in the shared workspace only.`,
+                text: `Unsupported \`spawn_agent\` argument(s): ${unexpectedKeys.join(', ')}. Use working_dir for another project.`,
               },
             ],
           };
@@ -189,7 +190,15 @@ export function createV2SubagentTools(deps: V2ToolsDeps): ModuleTool[] {
         const parentInfo = (await conversations().workspaces()).find(
           c => c.conversationId === caller.ownerConversationId,
         );
-        const projectCwd = parentInfo?.project?.cwd ?? null;
+        let projectCwd = parentInfo?.project?.cwd ?? null;
+        const requested = parsedStrict.data.working_dir;
+        if (requested !== undefined) {
+          try {
+            projectCwd = await conversations().projectDirectory(requested);
+          } catch {
+            return { isError: true, output: [{ type: 'text', text: 'working_dir must be an existing absolute directory: ' + requested }] };
+          }
+        }
 
         const parentAgent = await api.agent(callCtx);
         const resolved = resolveSubagentModelAndThinking(ctx, {

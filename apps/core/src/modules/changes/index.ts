@@ -152,7 +152,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
 
     async function referencedBlobHashes(): Promise<Set<string>> {
       const refs = new Set<string>();
-      const listed = await conversations().workspaces();
+      const listed = await conversations().workspaces({ includeChildren: true });
       for (const conv of listed) {
         const handle = await conversations().resolve(conv.conversationId).catch(() => null);
         if (!handle) continue;
@@ -182,10 +182,10 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       nativeConversationId: Parameters<ReturnType<typeof conversations>['activeTurnOf']>[0],
       targets: string[],
     ) {
-      const turn = await conversations().activeTurnOf(nativeConversationId);
+      const turn = await conversations().activeTurnOf(nativeConversationId, { workspace: true });
       let rootConversationId = turn?.rootConversationId;
       let requestId = turn?.rootRequestId;
-      if (!requestId && ctx.has('task')) {
+      if (!requestId && turn?.rootConversationId !== turn?.childConversationId && ctx.has('task')) {
         const sharedOrigin = await ctx.use('task').sharedChildOrigin(nativeConversationId);
         if (sharedOrigin) {
           rootConversationId = sharedOrigin.rootConversationId;
@@ -264,7 +264,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
             return tool.execute(args, call, callCtx);
           }
 
-          const turn = await conversations().activeTurnOf(call.conversationId);
+          const turn = await conversations().activeTurnOf(call.conversationId, { workspace: true });
           if (!turn?.rootRequestId) {
             return tool.execute(args, call, callCtx);
           }
@@ -275,7 +275,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
 
           return withPathLocks([targetPath], async () => {
             const rootHandle = await conversations().resolve(turn.rootConversationId);
-            const rootList = await conversations().workspaces();
+            const rootList = await conversations().workspaces({ includeChildren: true });
             const projectCwd = rootList.find(c => c.conversationId === turn.rootConversationId)?.project?.cwd ?? null;
             const requestId = turn.rootRequestId!;
             const bgRunning = ctx.has('processes') ? ctx.use('processes').hasRunning(turn.rootConversationId) : false;

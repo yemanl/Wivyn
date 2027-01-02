@@ -275,6 +275,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
     readonly parentRequestId: string | null;
     readonly capture: (agentId: string, submissionId: string) => void;
     readonly submissionId?: string | undefined;
+    readonly ownerInput?: boolean;
   }): Promise<{ ok: true; agentPath: string } | { ok: false; error: string }> {
     const ledger = getLedger();
     if (!ledger || isStopped()) {
@@ -389,7 +390,7 @@ export function createMessagingHandlers(deps: MessagingHandlersDeps) {
         senderPath: params.callerPath,
         payload: body,
       });
-      const effectiveMessage = taskRendered;
+      const effectiveMessage = params.ownerInput ? body : taskRendered;
       const newTaskMsgId = deterministicUuidV5(`followup:${row.id}:${submissionId}`);
       const batchId = deterministicUuidV5(`batch:child-turn:${submissionId}`);
       const effectiveParentRequestId =

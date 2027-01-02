@@ -179,7 +179,7 @@ export default defineModule(ctx => {
     if (conversationId && ctx.has('conversations')) {
       const list = await ctx
         .use('conversations')
-        .workspaces()
+        .workspaces({ includeChildren: true })
         .catch(() => []);
       const found = list.find(item => item.conversationId === conversationId);
       if (found?.project?.cwd) return found.project.cwd;

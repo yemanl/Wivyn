@@ -125,10 +125,13 @@ tools (`spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `interrupt_
   Recovery reads the last joined input's answer and retries unavailable reads. An independently
   executed follow-up keeps its own turn and report even if the preceding turn fails. Historical
   child messages inherit recoverable sender restrictions. Missing provenance suppresses outreach.
-- **Shared workspace**: subagents work directly in the parent's project working directory so edits
-  are immediately visible across agents. Core records actual shared-workspace file modifications and
-  shell observations in `subagent_file_changes` and feeds them into turn completion evidence so later
-  edits invalidate earlier parent verifications.
+- [Project binding and promotion](../DECISIONS/0043-multiproject-subagents-and-promotion.md)
+  use the same durable child identity. `spawn_agent.working_dir` selects a canonical existing
+  directory. The default shares the parent's project. Tools, project instructions and LSP lookup
+  use the child's directory. Core records file and shell events in `subagent_file_changes`.
+  Only edits in the parent's project affect its rewind and verification history.
+  `task.promote` makes the existing child selectable. Subsequent text turns reuse the
+  mailbox and deliver results to the parent, including after a restart.
 - **Child tool boundaries**: enforced independently via `SubagentDoc` across direct tools,
   `codemode`, and dynamic `addTools` (`rootOnly`, `waitsOnOwner`, memory writes blocked except
   `memory_recall`, and PR 1 single-level `spawn_agent`/`followup_task`/`interrupt_agent` restriction).

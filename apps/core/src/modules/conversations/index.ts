@@ -1,3 +1,4 @@
+import { conversationVisibility } from './visibility.js';
 import { recordRestartCuts } from './settlement.js';
 import { join } from 'node:path';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
@@ -10,6 +11,8 @@ import {
   type TaskGraphWatch,
 } from '@earendil-works/pi-durable';
 import {
+  AdmissionSchema,
+  type Submission,
   ConversationIdSchema,
   ConversationListSchema,
   type ConversationMetadata,
@@ -143,50 +146,8 @@ export default defineModule(ctx => {
   const harness = () => ctx.harness();
   const models = () => ctx.use('models');
   const changed = (conversationId: string) => ctx.emit('changed', { conversationId });
-  const registry = async () => RegistrySchema.parse(await harness().snapshot(Registry, context));
-  const publicEntry = ({
-    nativeId: _nativeId,
-    parent: _parent,
-    origin: _origin,
-    backgroundTaskId: _backgroundTaskId,
-    ...entry
-  }: Entry) => ConversationMetadataSchema.parse(entry);
-  const roots = async () => (await registry()).conversations.filter(entry => !entry.parent);
-  const owned = async () => (await roots()).filter(entry => entry.origin !== 'pulse');
-
-  let workspaceCursor = 0;
-  const ownerWorkspaceIndices: number[] = [];
-  async function ownerWorkspaces(): Promise<ConversationMetadata[]> {
-    const index = await harness().snapshot(Registry, context);
-    if (!index) throw new Error('missing_conversation_registry');
-    // Registry entries are append-only; activity changes only the existing row's fields.
-    for (; workspaceCursor < index.conversations.length; workspaceCursor++) {
-      const entry = index.conversations[workspaceCursor]!;
-      if (!entry.parent && entry.origin !== 'pulse') ownerWorkspaceIndices.push(workspaceCursor);
-    }
-    return ownerWorkspaceIndices.flatMap(i => {
-      const entry = index.conversations[i]!;
-      if (entry.parent || entry.origin === 'pulse') return [];
-      const {
-        nativeId: _nativeId,
-        parent: _parent,
-        origin: _origin,
-        backgroundTaskId: _backgroundTaskId,
-        ...metadata
-      } = entry;
-      return [ConversationMetadataSchema.parse(metadata)];
-    });
-  }
-
-  async function find(conversationId: string, children = false) {
-    const entry = (await registry()).conversations.find(
-      item => item.conversationId === conversationId && (children || !item.parent),
-    );
-    if (!entry) throw new ModuleError('unknown_conversation');
-    const conversation = await harness().conversation(entry.nativeId as Conversation['id'], context);
-    if (!conversation) throw new Error('missing_native_conversation');
-    return { entry, conversation };
-  }
+  const { registry, promotedIds, publicEntry, visible, roots, owned, ownerWorkspaces, workspaces, find, restoreChildProject } =
+    conversationVisibility(ctx);
 
   async function ledger(conversation: Conversation) {
     const stored = await harness().snapshot(Admissions, conversation.id, context);
@@ -233,7 +194,10 @@ export default defineModule(ctx => {
     const next = new Set<string>();
     for (const task of active) {
       let entry = byNative.get(task.conversationId);
-      if (entry?.backgroundTaskId) continue;
+      if (entry?.backgroundTaskId) {
+        if (promotedIds().has(entry.conversationId)) next.add(entry.conversationId);
+        continue;
+      }
       while (entry?.parent) {
         if (entry.backgroundTaskId) {
           entry = undefined;
@@ -252,7 +216,7 @@ export default defineModule(ctx => {
     }
   }
 
-  async function activeTurnOf(native: Conversation['id'], options?: { taskId?: number | undefined }) {
+  async function activeTurnOf(native: Conversation['id'], options?: { taskId?: number | undefined; workspace?: boolean }) {
     const { conversations: entries } = await registry();
     const byId = new Map(entries.map(item => [item.conversationId, item]));
     const selfEntry = entries.find(item => item.nativeId === native);
@@ -260,6 +224,9 @@ export default defineModule(ctx => {
     let rootEntry: Entry | undefined = selfEntry;
     while (rootEntry?.parent) rootEntry = byId.get(rootEntry.parent);
     if (!rootEntry) return undefined;
+    // Changes and rewind follow the actual project. Mailbox and delivery provenance retain the tree root.
+    if (options?.workspace && selfEntry.backgroundTaskId && selfEntry.project &&
+        selfEntry.project.cwd !== rootEntry.project?.cwd) rootEntry = selfEntry;
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
     const storedRoot = rootConv ? await ledger(rootConv) : undefined;
     return resolveActiveTurnSummary({
@@ -348,8 +315,21 @@ export default defineModule(ctx => {
     return ConversationMetadataSchema.parse(entry);
   }
 
+  async function submitVisible(input: Submission) {
+    const { entry } = await find(input.conversationId);
+    if (!entry.backgroundTaskId) return submitConversationMessage(submitDeps, input);
+    requireReady();
+    if (entry.archived) throw new ModuleError('conversation_archived');
+    if (input.images || input.files || input.mode) throw new ModuleError('unsupported_subagent_input');
+    await waitForRecovery();
+    await ctx.use('task').submitPromoted(entry.backgroundTaskId, input.requestId, input.message);
+    changed(entry.conversationId);
+    return AdmissionSchema.parse({ schemaVersion: 1, conversationId: input.conversationId, requestId: input.requestId, durable: true });
+  }
+
   async function update(input: ConversationUpdate) {
-    const { conversation } = await find(input.conversationId);
+    const { conversation, entry: original } = await find(input.conversationId);
+    if (original.backgroundTaskId && input.action === 'project') throw new ModuleError('invalid_project');
     const cwd = input.action === 'project' && input.cwd !== null ? await projectDirectory(input.cwd) : null;
     const entry = await harness().commit(async tx => {
       const index = await tx.doc(Registry);
@@ -377,7 +357,8 @@ export default defineModule(ctx => {
       );
     }, context);
     if (input.action === 'archive' && input.archived && ctx.has('task')) {
-      await ctx.use('task').interruptActive(entry.conversationId);
+      if (original.backgroundTaskId) await ctx.use('task').interruptPromoted(original.backgroundTaskId);
+      else await ctx.use('task').interruptActive(entry.conversationId);
     }
     changed(entry.conversationId);
     return entry;
@@ -576,9 +557,9 @@ export default defineModule(ctx => {
       activeRunInputs,
       provenanceOf,
       childrenOf,
-      list: async () => (await owned()).map(publicEntry),
+      list: async () => (await visible()).map(publicEntry),
       create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
-      submit: input => serialize(() => submitConversationMessage(submitDeps, SubmissionSchema.parse(input))),
+      submit: input => serialize(() => submitVisible(SubmissionSchema.parse(input))),
       admitInternalReport: input => serialize(() => admitInternalReportMessage(submitDeps, input)),
       admitRoutineTrigger: input => serialize(() => admitRoutineTriggerMessage(submitDeps, input)),
       async feedbackRecords(conversationId) {
@@ -694,12 +675,20 @@ export default defineModule(ctx => {
           isChild: Boolean(entry.parent),
         });
       },
-      projectDirectories: async () => projects.directories((await owned()).map(publicEntry)),
-      workspaces: async () =>
-        (await roots()).map(entry => ({
-          ...publicEntry(entry),
-          ...(entry.origin ? { origin: entry.origin } : {}),
-        })),
+      projectDirectories: async () => projects.directories((await visible()).map(publicEntry)),
+      workspaces,
+      promote: conversationId => serialize(async () => {
+        const { entry } = await find(conversationId, true);
+        if (!entry.parent || !entry.backgroundTaskId || !ctx.has('task') ||
+            !ctx.use('task').promote(entry.backgroundTaskId, conversationId)) {
+          throw new ModuleError('unknown_conversation');
+        }
+        changed(conversationId);
+        ctx.emit('projectsChanged', {});
+        return publicEntry(entry);
+      }),
+      projectDirectory,
+      restoreChildProject,
       ownerWorkspaces,
       async messages(conversationId, after) {
         const { conversation, entry } = await find(conversationId, true);
@@ -792,7 +781,7 @@ export default defineModule(ctx => {
       forkUnlocked: ({ conversationId, requestId, title, forkConversationId, select }) =>
         forkConversation(forkDeps, conversationId, requestId, title, { forkConversationId, select }),
       isWorking: conversationId => working.has(conversationId),
-      async child(tx, native, { parent, title, requestId, message, backgroundTaskId }) {
+      async child(tx, native, { parent, title, requestId, message, backgroundTaskId, projectCwd }) {
         const index = await tx.doc(Registry);
         RegistrySchema.parse(index);
         const existing = index.conversations.find(entry => entry.nativeId === native);
@@ -809,6 +798,7 @@ export default defineModule(ctx => {
           nativeId: native,
           parent,
           ...(backgroundTaskId ? { backgroundTaskId } : {}),
+          project: projectCwd ? { cwd: projectCwd, branch: null } : null,
         });
         await sanitizeRetiredPlanInTx(ctx, tx, native, { isChild: true, isPulse: false });
         return conversationId;
@@ -839,7 +829,7 @@ export default defineModule(ctx => {
     methods: serve(conversations, {
       list: () =>
         serialize(async () => {
-          const entries = await owned();
+          const entries = await visible();
           const selected = (await harness().snapshot(Selection, context))?.conversationId;
           const publicEntries = entries.map(publicEntry);
           const branches = await projectBranches(
@@ -859,7 +849,7 @@ export default defineModule(ctx => {
         }),
       project: input =>
         serialize(async () => {
-          const result = await projects.update(input, (await owned()).map(publicEntry));
+          const result = await projects.update(input, (await visible()).map(publicEntry));
           ctx.emit('projectsChanged', {});
           return result;
         }),
@@ -892,10 +882,10 @@ export default defineModule(ctx => {
           isChild: Boolean(entry.parent),
         });
       },
-      submit: input => serialize(() => submitConversationMessage(submitDeps, input)),
+      submit: input => serialize(() => submitVisible(input)),
       async cancel({ conversationId, requestId }) {
         requireReady();
-        const { conversation } = await find(conversationId);
+        const { conversation, entry } = await find(conversationId);
         const status = async () => {
           const request = (await requests(conversation)).find(item => item.requestId === requestId);
           if (!request) throw new ModuleError('unknown_request');
@@ -903,7 +893,8 @@ export default defineModule(ctx => {
         };
         if ((await status()) === 'pending') {
           await waitForRecovery();
-          await abortConversationWork(lifecycleDeps, conversationId, conversation);
+          if (entry.backgroundTaskId) await ctx.use('task').interruptPromoted(entry.backgroundTaskId);
+          else await abortConversationWork(lifecycleDeps, conversationId, conversation);
         }
         return { requestId, outcome: { status: await status() } };
       },

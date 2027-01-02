@@ -131,7 +131,7 @@ export type ConversationsApi = {
    */
   activeTurnOf(
     native: Conversation['id'],
-    options?: { taskId?: number | undefined },
+    options?: { taskId?: number | undefined; workspace?: boolean },
   ): Promise<
     | {
         rootConversationId: string;
@@ -292,7 +292,10 @@ export type ConversationsApi = {
     message: string;
   }): ReturnType<Conversation['submit']>;
   projectDirectories(): Promise<readonly string[]>;
-  workspaces(): Promise<(ConversationMetadata & { origin?: 'owner' | 'pulse' })[]>;
+  promote(conversationId: string): Promise<ConversationMetadata>;
+  projectDirectory(path: string): Promise<string>;
+  restoreChildProject(native: number, cwd: string): Promise<void>;
+  workspaces(options?: { includeChildren?: boolean }): Promise<(ConversationMetadata & { origin?: 'owner' | 'pulse' })[]>;
   ownerWorkspaces(): Promise<ConversationMetadata[]>;
   /**
    * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
@@ -362,6 +365,7 @@ export type ConversationsApi = {
       requestId: string;
       message: string;
       backgroundTaskId?: string | undefined;
+      projectCwd?: string | null;
     },
   ): Promise<string>;
   /**
