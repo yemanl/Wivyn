@@ -105,7 +105,7 @@ export function feishuChannel(ctx: ModuleContext, opts: {
     const chat = message.chat_id;
     const senderId = sender.sender_id!.open_id!;
     const group = message.chat_type === 'group';
-    const reply = (text: string) => sendText(api, chat, text, message.message_id);
+    const reply = (text: string) => sendText(api, chat, text, group ? message.message_id : undefined);
     if (group && (!config.allowedGroupChatIds.includes(chat) || !config.ownerOpenIds.includes(senderId) ||
       !message.mentions?.some(item => item.id.open_id === bot))) return;
     const parsed = messageContent(message, bot);
@@ -201,7 +201,8 @@ export function feishuChannel(ctx: ModuleContext, opts: {
         if (!signal.aborted) {
           lastError = 'feishu_message_failed';
           changed();
-          await sendText(api, chat, 'Unable to process this message or attachment.', message.message_id).catch(() => {});
+          const group = message.chat_type === 'group';
+          await sendText(api, chat, 'Unable to process this message or attachment.', group ? message.message_id : undefined).catch(() => {});
         }
       }
     });
