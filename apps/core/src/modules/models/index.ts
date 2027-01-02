@@ -15,7 +15,7 @@ import {
   type ThinkingLevel,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from '../../runtime/module.js';
-import { GATEWAY, isLoopbackHttpEndpoint, openConfigFile } from './configuration.js';
+import { GATEWAY, isLoopbackHttpEndpoint, normalizedEndpoint, openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { embed } from './embedding.js';
 import {
@@ -78,25 +78,14 @@ export type ModelsApi = {
   keys(): string[];
   /** Called after the owner saves a new configuration or background sync updates models. */
   onChange(listener: (previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>): void;
+  /** Resolves once the startup background catalog refresh has finished. */
+  backgroundSyncSettled(): Promise<void>;
 };
 
 declare module '../../runtime/module.js' {
   interface ModuleApis {
     models: ModelsApi;
   }
-}
-
-function mergeThinkingPreferences(
-  synced: GatewayModel[],
-  previous?: readonly GatewayModel[],
-): GatewayModel[] {
-  if (!previous || previous.length === 0) return synced;
-  const savedThinking = new Map(previous.map(m => [m.id, m.thinking]));
-  return synced.map(model => {
-    const prev = savedThinking.get(model.id);
-    if (!model.reasoning || !prev) return model;
-    return { ...model, thinking: resolveThinkingLevel(prev, model.thinkingLevels) };
-  });
 }
 
 /**
@@ -108,16 +97,37 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     const file = await openConfigFile(ctx.home, env);
     let current = file.configuration();
     let closed = false;
+    let backgroundSync: Promise<void> = Promise.resolve();
     const listeners: ((previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>)[] = [];
     const readiness = (): AgentReadiness => (closed ? 'unavailable' : current.readiness);
     const conversations = () => ctx.use('conversations');
     const settings = () => ({ model: file.status(), modelSource: file.source() });
 
+    function previousModelsFor(input: ModelProbeInput): readonly GatewayModel[] {
+      if (file.source() !== 'file') return [];
+      const saved = file.currentInput();
+      if (!saved) return [];
+      const savedApi = saved.gateway.api ?? 'openai-completions';
+      const requestedApi = input.api ?? 'openai-completions';
+      if (
+        savedApi !== requestedApi ||
+        normalizedEndpoint(saved.gateway.baseUrl, savedApi) !== normalizedEndpoint(input.baseUrl, requestedApi)
+      ) {
+        return [];
+      }
+      return saved.gateway.models;
+    }
+
     /** Reach a gateway before saving it; the stored key is used when the window sends none. */
     async function probe(input: ModelProbeInput, operation: 'model_sync' | 'model_test') {
       const apiKey = file.keyFor(input.baseUrl, input.api, input.apiKey);
       if (!apiKey && !isLoopbackHttpEndpoint(input.baseUrl)) throw new ModelProbeError('key_required');
-      return probeModel({ ...input, ...(apiKey ? { apiKey } : {}) }, operation);
+      return probeModel(
+        { ...input, ...(apiKey ? { apiKey } : {}) },
+        operation,
+        undefined,
+        operation === 'model_sync' ? () => previousModelsFor(input) : [],
+      );
     }
 
     const resolveModel = (ref: ModelRef | undefined) =>
@@ -205,22 +215,24 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           },
           'model_sync',
           2_500,
+          saved.gateway.models,
         );
-        if (closed || synced.length === 0) return;
+        if (closed || synced.length === 0 || file.currentInput() !== saved) return;
         const excluded = new Set(saved.gateway.excludedModels ?? []);
         const filtered = synced.filter(m => !excluded.has(m.id));
         if (filtered.length === 0) return;
-        const merged = mergeThinkingPreferences(filtered, saved.gateway.models);
-        if (JSON.stringify(merged) === JSON.stringify(saved.gateway.models)) return;
-        const defaultModel = merged.some(m => m.id === saved.defaultModel)
+        if (JSON.stringify(filtered) === JSON.stringify(saved.gateway.models)) return;
+        const defaultModel = filtered.some(m => m.id === saved.defaultModel)
           ? saved.defaultModel
-          : merged[0]!.id;
+          : filtered[0]!.id;
         const previousThinking = new Map(current.thinking);
-        current = await file.save({
+        const updated = await file.saveIfCurrent(saved, {
           ...saved,
-          gateway: { ...saved.gateway, models: merged },
+          gateway: { ...saved.gateway, models: filtered },
           defaultModel,
         });
+        if (!updated || closed) return;
+        current = updated;
         for (const listener of listeners) await listener(previousThinking);
       } catch {
         // Gateway may be offline or restarting; keep cached models from config.json.
@@ -370,6 +382,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         onChange: listener => {
           listeners.push(listener);
         },
+        backgroundSyncSettled: () => backgroundSync,
       } satisfies ModelsApi,
       methods: serve(models, {
         readiness: async () => readiness(),
@@ -380,10 +393,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           for (const listener of listeners) await listener(previousThinking);
           return settings();
         },
-        sync: async input => {
-          const synced = await probe(input, 'model_sync');
-          return mergeThinkingPreferences(synced, file.currentInput()?.gateway.models);
-        },
+        sync: input => probe(input, 'model_sync'),
         detect: () => detectLocalMagpieGateway(env),
         test: async input => {
           await probe(input, 'model_test');
@@ -409,7 +419,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         ctx.harness().subscribeClose(() => {
           closed = true;
         });
-        void syncConfiguredGatewayInBackground();
+        backgroundSync = syncConfiguredGatewayInBackground();
       },
     };
   });

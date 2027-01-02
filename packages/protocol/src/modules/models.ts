@@ -52,8 +52,8 @@ export const GatewayModelSchema = z.strictObject({
   id: z.string().trim().min(1).max(200),
   label: z.string().trim().min(1).max(200).optional(),
   group: z.string().trim().min(1).max(100).optional(),
-  contextWindow: z.number().int().min(4_096).max(4_000_000),
-  maxTokens: z.number().int().min(256).max(256_000),
+  contextWindow: z.number().int().min(4_096),
+  maxTokens: z.number().int().min(256),
   reasoning: z.boolean().default(false),
   /** Default thinking level when a conversation picks this reasoning model. */
   thinking: ThinkingLevelSchema.optional(),
@@ -193,7 +193,7 @@ export const ComposerModelSchema = z.strictObject({
   label: z.string().min(1).max(200),
   provider: z.string().min(1).max(100),
   providerName: z.string().min(1).max(100).optional(),
-  contextWindow: z.number().int().min(4_096).max(4_000_000).optional(),
+  contextWindow: z.number().int().min(4_096).optional(),
   reasoning: z.boolean().optional(),
   thinkingLevels: z.array(ThinkingLevelSchema).min(1).max(8).optional(),
 });

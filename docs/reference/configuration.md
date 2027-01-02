@@ -21,8 +21,8 @@ See [setup and examples](../guides/configuration.md) for service requirements an
 | `gateway.models[].id` | string | yes | — |
 | `gateway.models[].label` | string | no | — |
 | `gateway.models[].group` | string | no | — |
-| `gateway.models[].contextWindow` | integer (4096–4000000) | yes | — |
-| `gateway.models[].maxTokens` | integer (256–256000) | yes | — |
+| `gateway.models[].contextWindow` | integer (>= 4096) | yes | — |
+| `gateway.models[].maxTokens` | integer (>= 256) | yes | — |
 | `gateway.models[].reasoning` | boolean | no | `false` |
 | `gateway.models[].thinking` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` | no | — |
 | `gateway.models[].thinkingLevels` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` array (1–8) | no | — |

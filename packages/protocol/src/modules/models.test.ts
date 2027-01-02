@@ -56,3 +56,93 @@ test('mcp and web contracts enforce strict bounds and never return web API keys'
   assert.ok(web.methods.save.input.safeParse({ provider: 'searxng', baseUrl: 'https://search.example' }).success);
   assert.equal(web.methods.settings.output.safeParse({ provider: 'brave', configured: true, source: 'file', apiKey: 'leak' }).success, false);
 });
+
+test('model contextWindow and maxTokens accept large provider limits while preserving lower bounds, strict relation, and safe-integer checks', () => {
+  const makeModel = (contextWindow: number, maxTokens: number) => ({
+    id: 'large-model',
+    contextWindow,
+    maxTokens,
+    reasoning: false,
+    images: false,
+  });
+  const makeSaveInput = (contextWindow: number, maxTokens: number) => ({
+    gateway: {
+      name: 'Magpie',
+      baseUrl: 'http://127.0.0.1:3425/v1',
+      models: [makeModel(contextWindow, maxTokens)],
+    },
+    defaultModel: 'large-model',
+    compaction: { enabled: true, thresholdPercent: 85 as const },
+  });
+  const makeSettingsOutput = (contextWindow: number, maxTokens: number) => ({
+    modelSource: 'file' as const,
+    model: {
+      gateway: {
+        name: 'Magpie',
+        api: 'openai-completions' as const,
+        baseUrl: 'http://127.0.0.1:3425/v1',
+        models: [makeModel(contextWindow, maxTokens)],
+        configured: true,
+        hasKey: false,
+      },
+      defaultModel: 'large-model',
+      compaction: { enabled: true, thresholdPercent: 85 as const },
+      configured: true,
+    },
+  });
+  const makeComposerOutput = (contextWindow: number) => ({
+    conversationId: randomUUID(),
+    models: [{ id: 'large-model', label: 'large-model', provider: 'wivyn-gateway', providerName: 'Magpie', contextWindow, reasoning: false }],
+    current: 'large-model',
+    currentProvider: 'wivyn-gateway',
+    context: null,
+    images: false,
+  });
+
+  const accepted: [number, number][] = [
+    [4_096, 256],
+    [4_096, 4_095],
+    [1_000_000, 384_000],
+    [1_000_000, 256_001],
+    [4_000_001, 384_000],
+    [8_000_000, 2_000_000],
+  ];
+  for (const [contextWindow, maxTokens] of accepted) {
+    assert.equal(models.methods.save.input.safeParse(makeSaveInput(contextWindow, maxTokens)).success, true, `save accept ${contextWindow}/${maxTokens}`);
+    assert.equal(models.methods.settings.output.safeParse(makeSettingsOutput(contextWindow, maxTokens)).success, true, `settings accept ${contextWindow}/${maxTokens}`);
+    assert.equal(models.methods.sync.output.safeParse([makeModel(contextWindow, maxTokens)]).success, true, `sync accept ${contextWindow}/${maxTokens}`);
+    assert.equal(models.methods.composer.output.safeParse(makeComposerOutput(contextWindow)).success, true, `composer accept ${contextWindow}`);
+  }
+
+  const aboveSafeInt = Number.MAX_SAFE_INTEGER + 1;
+  const rejected: [number, number][] = [
+    [4_095, 256],
+    [4_096, 255],
+    [1_000_000, 1_000_000],
+    [1_000_000, 1_000_001],
+    [0, 256],
+    [-4_096, 256],
+    [1_000_000, 0],
+    [1_000_000, -256],
+    [1_000_000.5, 384_000],
+    [1_000_000, 384_000.5],
+    [Number.NaN, 384_000],
+    [1_000_000, Number.NaN],
+    [Number.POSITIVE_INFINITY, 384_000],
+    [1_000_000, Number.POSITIVE_INFINITY],
+    [Number.NEGATIVE_INFINITY, 384_000],
+    [1_000_000, Number.NEGATIVE_INFINITY],
+    [aboveSafeInt, 384_000],
+    [aboveSafeInt + 2, aboveSafeInt],
+    [Number.MAX_SAFE_INTEGER, aboveSafeInt],
+  ];
+  for (const [contextWindow, maxTokens] of rejected) {
+    assert.equal(models.methods.save.input.safeParse(makeSaveInput(contextWindow, maxTokens)).success, false, `save reject ${contextWindow}/${maxTokens}`);
+    assert.equal(models.methods.settings.output.safeParse(makeSettingsOutput(contextWindow, maxTokens)).success, false, `settings reject ${contextWindow}/${maxTokens}`);
+    assert.equal(models.methods.sync.output.safeParse([makeModel(contextWindow, maxTokens)]).success, false, `sync reject ${contextWindow}/${maxTokens}`);
+  }
+
+  for (const invalidContext of [4_095, 0, -4_096, 4_096.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, aboveSafeInt]) {
+    assert.equal(models.methods.composer.output.safeParse(makeComposerOutput(invalidContext)).success, false, `composer reject ${invalidContext}`);
+  }
+});

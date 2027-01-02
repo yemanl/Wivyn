@@ -6,6 +6,7 @@ import {
   defaultThinkingLevel,
   inferModelCapabilities,
   ModuleError,
+  resolveThinkingLevel,
   THINKING_LEVEL_ORDER,
   ThinkingLevelSchema,
   type GatewayDetect,
@@ -28,6 +29,8 @@ const MAX_DISCOVERED_JSON_BYTES = 240_000;
 const ANTHROPIC_VERSION = '2023-06-01';
 const DEFAULT_MAGPIE_BASE_URL = 'http://127.0.0.1:3425/v1';
 
+const optionalPositiveInt = z.number().int().positive().optional().catch(undefined);
+
 const openAiModelEntry = z.object({
   id: z.string().trim().min(1).max(200),
   display_name: z.string().trim().min(1).max(200).optional(),
@@ -42,6 +45,19 @@ const openAiModelEntry = z.object({
   modalities: z.object({
     input: z.array(z.string()).optional(),
   }).optional(),
+  limit: z.object({
+    context: optionalPositiveInt,
+    output: optionalPositiveInt,
+  }).optional().catch(undefined),
+  capabilities: z.object({
+    reasoning: z.union([
+      z.boolean(),
+      z.object({
+        supported: z.boolean().optional().catch(undefined),
+        effort: z.array(z.string()).optional().catch(undefined),
+      }),
+    ]).optional().catch(undefined),
+  }).optional().catch(undefined),
 });
 
 const openAiModelList = z.object({
@@ -164,8 +180,10 @@ function parseSseFrames(text: string): { events: { event?: string; data: string 
   return { events };
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, Math.trunc(value)));
+function normalizeModelLimits(rawContext: number, rawMaxTokens: number) {
+  const contextWindow = Math.max(4_096, rawContext);
+  const maxTokens = Math.max(256, Math.min(rawMaxTokens, contextWindow - 1));
+  return { contextWindow, maxTokens };
 }
 
 function normalizeReasoningLevels(
@@ -198,34 +216,74 @@ function groupForModel(id: string, ownedBy?: string): string | undefined {
   return ownedBy?.trim() || undefined;
 }
 
-function toGatewayModel(entry: z.infer<typeof openAiModelEntry>): GatewayModel {
-  const inferred = inferModelCapabilities(entry.id);
-  const rawContext = entry.context_window ?? entry.context_length ?? entry.max_input_tokens ?? inferred.contextWindow;
-  const contextWindow = clamp(rawContext, 4_096, 4_000_000);
-  const rawMaxTokens = entry.max_output_tokens ?? inferred.maxTokens;
-  const maxTokens = clamp(rawMaxTokens, 256, Math.min(256_000, contextWindow - 1));
-  const parsedLevels = normalizeReasoningLevels(entry.reasoning_levels, entry.supported_reasoning_levels);
-  const reasoning = typeof entry.reasoning === 'boolean'
-    ? entry.reasoning
-    : (Boolean(parsedLevels?.some(level => level !== 'off')) || inferred.reasoning);
-  const images = Array.isArray(entry.modalities?.input)
-    ? entry.modalities.input.includes('image')
-    : inferred.images;
-  const label = entry.display_name && entry.display_name !== entry.id ? entry.display_name : undefined;
-  const group = groupForModel(entry.id, entry.owned_by);
-  const thinkingLevels = reasoning && parsedLevels ? parsedLevels : undefined;
-  const thinking = reasoning ? defaultThinkingLevel(thinkingLevels) : undefined;
+type DiscoveredModel = {
+  id: string;
+  label?: string;
+  group?: string;
+  contextWindow?: number;
+  maxTokens?: number;
+  reasoning?: boolean;
+  thinkingLevels?: ThinkingLevel[];
+  images?: boolean;
+};
+
+function resolveDiscoveredModel(reported: DiscoveredModel, previous?: GatewayModel): GatewayModel {
+  const inferred = inferModelCapabilities(reported.id);
+  const rawContext = reported.contextWindow ?? previous?.contextWindow ?? inferred.contextWindow;
+  const rawMaxTokens = reported.maxTokens ?? previous?.maxTokens ?? inferred.maxTokens;
+  const { contextWindow, maxTokens } = normalizeModelLimits(rawContext, rawMaxTokens);
+  const reasoning = reported.reasoning ?? previous?.reasoning ?? inferred.reasoning;
+  const images = reported.images ?? previous?.images ?? inferred.images;
+  const thinkingLevels = reasoning ? (reported.thinkingLevels ?? previous?.thinkingLevels) : undefined;
+  const thinking = !reasoning
+    ? undefined
+    : previous?.thinking
+      ? (reported.thinkingLevels
+        ? resolveThinkingLevel(previous.thinking, reported.thinkingLevels)
+        : previous.thinking)
+      : defaultThinkingLevel(thinkingLevels);
 
   return {
-    id: entry.id,
-    ...(label ? { label } : {}),
-    ...(group ? { group } : {}),
+    id: reported.id,
+    ...(reported.label ? { label: reported.label } : {}),
+    ...(reported.group ? { group: reported.group } : {}),
     contextWindow,
     maxTokens,
     reasoning,
     ...(thinking ? { thinking } : {}),
     ...(thinkingLevels ? { thinkingLevels } : {}),
     images,
+  };
+}
+
+function toDiscoveredModel(entry: z.infer<typeof openAiModelEntry>): DiscoveredModel {
+  const capability = entry.capabilities?.reasoning;
+  const nestedReasoning = typeof capability === 'boolean' ? capability : capability?.supported;
+  const nestedEfforts = capability && typeof capability === 'object' ? capability.effort : undefined;
+  const thinkingLevels =
+    normalizeReasoningLevels(entry.reasoning_levels, entry.supported_reasoning_levels) ??
+    normalizeReasoningLevels(nestedEfforts);
+  const reasoning =
+    entry.reasoning ??
+    nestedReasoning ??
+    (thinkingLevels?.some(level => level !== 'off') ? true : undefined);
+  const contextWindow = entry.context_window ?? entry.context_length ?? entry.limit?.context ?? entry.max_input_tokens;
+  const maxTokens = entry.max_output_tokens ?? entry.limit?.output;
+  const images = Array.isArray(entry.modalities?.input)
+    ? entry.modalities.input.includes('image')
+    : undefined;
+  const label = entry.display_name && entry.display_name !== entry.id ? entry.display_name : undefined;
+  const group = groupForModel(entry.id, entry.owned_by);
+
+  return {
+    id: entry.id,
+    ...(label ? { label } : {}),
+    ...(group ? { group } : {}),
+    ...(contextWindow !== undefined ? { contextWindow } : {}),
+    ...(maxTokens !== undefined ? { maxTokens } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...(thinkingLevels ? { thinkingLevels } : {}),
+    ...(images !== undefined ? { images } : {}),
   };
 }
 
@@ -266,9 +324,13 @@ function headersForApi(api: ProviderApi, apiKey?: string): Record<string, string
   }
 }
 
-async function syncGoogleModels(base: string, apiKey: string | undefined, signal: AbortSignal): Promise<GatewayModel[]> {
+async function syncGoogleModels(
+  base: string,
+  apiKey: string | undefined,
+  signal: AbortSignal,
+): Promise<DiscoveredModel[]> {
   const seenTokens = new Set<string>();
-  const collected: GatewayModel[] = [];
+  const collected: DiscoveredModel[] = [];
   let pageToken: string | undefined;
 
   for (let page = 0; page < 8 && collected.length < MAX_DISCOVERED_MODELS; page++) {
@@ -290,18 +352,12 @@ async function syncGoogleModels(base: string, apiKey: string | undefined, signal
     for (const entry of parsed.models) {
       const id = stripGoogleModelPrefix(entry.name);
       if (!id) continue;
-      const inferred = inferModelCapabilities(id);
-      const contextWindow = clamp(entry.inputTokenLimit ?? inferred.contextWindow, 4_096, 4_000_000);
-      const maxTokens = clamp(entry.outputTokenLimit ?? inferred.maxTokens, 256, Math.min(256_000, contextWindow - 1));
-      const reasoning = typeof entry.thinking === 'boolean' ? entry.thinking : inferred.reasoning;
       collected.push({
         id,
         ...(entry.displayName && entry.displayName !== id ? { label: entry.displayName } : {}),
-        contextWindow,
-        maxTokens,
-        reasoning,
-        ...(reasoning ? { thinking: 'medium' as const } : {}),
-        images: inferred.images,
+        ...(entry.inputTokenLimit !== undefined ? { contextWindow: entry.inputTokenLimit } : {}),
+        ...(entry.outputTokenLimit !== undefined ? { maxTokens: entry.outputTokenLimit } : {}),
+        ...(entry.thinking !== undefined ? { reasoning: entry.thinking } : {}),
       });
     }
     if (!parsed.nextPageToken) break;
@@ -310,7 +366,7 @@ async function syncGoogleModels(base: string, apiKey: string | undefined, signal
     pageToken = parsed.nextPageToken;
   }
 
-  return collectBoundedModels(collected);
+  return collected;
 }
 
 /**
@@ -354,6 +410,7 @@ export async function probeModel(
   input: ModelProbeInput & { apiKey?: string | undefined },
   operation: 'model_sync' | 'model_test',
   timeout = 10_000,
+  previousModels: readonly GatewayModel[] | (() => readonly GatewayModel[]) = [],
 ): Promise<GatewayModel[]> {
   const api: ProviderApi = input.api ?? 'openai-completions';
   const base = normalizedEndpoint(input.baseUrl, api);
@@ -361,22 +418,27 @@ export async function probeModel(
 
   try {
     if (operation === 'model_sync') {
+      let discovered: DiscoveredModel[];
       if (api === 'google-generative-ai') {
-        return await syncGoogleModels(base, input.apiKey, signal);
+        discovered = await syncGoogleModels(base, input.apiKey, signal);
+      } else {
+        const url = api === 'anthropic-messages' ? `${base}/v1/models` : `${base}/models`;
+        const response = await fetch(url, {
+          method: 'GET',
+          redirect: 'error',
+          signal,
+          headers: headersForApi(api, input.apiKey),
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new ModelProbeError(mapHttpStatusToProbeCode(response.status, 'model_sync'));
+        }
+        const parsed = openAiModelList.parse(JSON.parse(await readBoundedText(response)));
+        discovered = parsed.data.map(toDiscoveredModel);
       }
-      const url = api === 'anthropic-messages' ? `${base}/v1/models` : `${base}/models`;
-      const response = await fetch(url, {
-        method: 'GET',
-        redirect: 'error',
-        signal,
-        headers: headersForApi(api, input.apiKey),
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new ModelProbeError(mapHttpStatusToProbeCode(response.status, 'model_sync'));
-      }
-      const parsed = openAiModelList.parse(JSON.parse(await readBoundedText(response)));
-      return collectBoundedModels(parsed.data.map(toGatewayModel));
+      const previous = typeof previousModels === 'function' ? previousModels() : previousModels;
+      const previousById = new Map(previous.map(model => [model.id, model]));
+      return collectBoundedModels(discovered.map(model => resolveDiscoveredModel(model, previousById.get(model.id))));
     }
 
     // `model_test`

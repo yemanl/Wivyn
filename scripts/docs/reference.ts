@@ -75,7 +75,12 @@ function describe(field: Field): string {
     return describe(field.items) + ' array (' + (field.minItems ?? 0) + '–' + (field.maxItems ?? '∞') + ')';
   if (!field.type)
     throw new Error('Extend the configuration reference for this schema: ' + JSON.stringify(field));
-  if (field.minimum !== undefined) return field.type + ' (' + field.minimum + '–' + field.maximum + ')';
+  if (field.minimum !== undefined) {
+    if (field.maximum === undefined || field.maximum === Number.MAX_SAFE_INTEGER) {
+      return field.type + ' (>= ' + field.minimum + ')';
+    }
+    return field.type + ' (' + field.minimum + '–' + field.maximum + ')';
+  }
   return field.type;
 }
 

@@ -267,7 +267,7 @@ test('background mind calls omit artificial small maxTokens so reasoning models 
   let now = new Date(2026, 10, 1, 12).getTime();
   let ctx!: ModuleContext;
   const wireMaxTokens: number[] = [];
-  const modelMaxTokens = 65_536;
+  const modelMaxTokens = 384_000;
   const gatewayServer = await gateway((body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const isMind =
